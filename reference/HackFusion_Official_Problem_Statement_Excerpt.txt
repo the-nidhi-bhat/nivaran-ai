@@ -1,0 +1,369 @@
+
+Home
+Schedule
+Sponsors
+Problem Statement
+FAQ
+Contact
+Problem Statement
+Transform a traditional submit-and-wait grievance portal into an autonomous, proactive, multi-agent redressal ecosystem.
+
+📜 Overview
+⚡ 6 Agentic Powers
+📦 Mock Datasets
+📘 Guide PDF ↗
+👁️ Observability
+🖥️ UI & Workflows
+🛡️ Responsible AI
+📊 Rubric
+✅ Checklist
+📋 Copy Brief
+MISSION DIRECTIVE
+Executive Overview
+PARADIGM SHIFT
+You have to build an Agentic AI System that transforms a traditional submit-and-wait grievance portal (college or district) into an intelligent redressal ecosystem. The system should behave like an expert grievance officer: understand voice/text complaints in multiple languages, consult similar past cases, detect duplicates, enforce sensitivity and policy rules, predict delays, and autonomously execute backend tasks such as routing, status updates and notifications, with human review wherever risk or uncertainty is high.
+
+✕
+Traditional Portals
+• Rigid submit-and-wait forms
+• Language barriers & lost colloquial nuances
+• Siloed departments with manual dispatch delays
+• Duplicate complaints choke queues silently
+• Reactive triage only after deadlines breach
+✔
+HackFusion Agentic Redressal
+• Conversational intake in Marathi, Hindi & English
+• Voice-enabled messy human complaint structuring
+• Vector RAG memory referencing past precedents
+• Proactive SLA breach alerts before delays occur
+• Autonomous tool execution with policy gates
+CORE FUNCTIONAL REQUIREMENTS
+The 6 Agentic Capabilities
+Your system will be judged on its ability to autonomously orchestrate these six capabilities:
+
+VOICE + TEXT
+01
+Conversational Intake
+Multimodal & Multilingual Interface
+
+A natural interface (text-based and voice-based) that accepts messy, human-like complaints in Marathi, Hindi or English and converts them into a structured draft (category, description, location, urgency, missing details) for the citizen to confirm before submission.
+
+KEY SPECS & BEHAVIORS:
+Voice & text intake handling informal, colloquial complaints
+Fluent support for Marathi, Hindi, and English
+Extracts structured payload: Category, Description, Location, Urgency, & Missing Details
+Citizen confirmation gate before final ticket submission
+SOURCE OF TRUTH
+02
+Safety & Policy Enforcement
+Grievance Category Master Gatekeeper
+
+The system must use the provided Grievance Category Master Sheet as its "Source of Truth." It must autonomously decide whether a case can be auto-resolved or must stay under human review, based on the "Sensitive" and "Identity-Hiding" flags and a confidence threshold. Sensitive cases must never be auto-closed.
+
+KEY SPECS & BEHAVIORS:
+Grievance Category Master Sheet strictly enforced as ground truth
+Autonomous evaluation of "Sensitive" & "Identity-Hiding" policy flags
+Confidence threshold gating for automatic decisions
+CRITICAL RULE: Sensitive cases must NEVER be auto-closed under any circumstances
+⚠
+SENSITIVE CASES MUST NEVER BE AUTO-CLOSED!
+EVIDENCE-BASED
+03
+Case Memory (RAG)
+Vector Store Semantic Retrieval
+
+Embed grievances in a vector store and retrieve the top-k similar cases from the Mock Grievance History. Retrieved cases are supporting evidence, not the final decision.
+
+KEY SPECS & BEHAVIORS:
+Dense semantic vector embeddings of inbound complaints
+Top-k similarity retrieval from the Mock Grievance History dataset
+Synthesizes past resolutions and precedents as supporting context
+Explainable evidence rationale supplied to both agents and reviewers
+NO SILENT DROPS
+04
+Duplicate Detection & Grouping
+Semantic, Temporal & Geo Clustering
+
+Use semantic similarity, location and time windows to group related complaints into one incident. Every grievance keeps its own reference number and updates; never silently merge or discard a complaint.
+
+KEY SPECS & BEHAVIORS:
+Multi-factor clustering: semantic embeddings + geographic location + time windows
+Consolidates related reports into single root incidents
+Preserves unique tracking reference numbers for every citizen
+Zero silent drops: every grievance receives individual updates & status notifications
+PROACTIVE AI
+05
+Predictive Intelligence
+Proactive SLA Breach Escalation
+
+The system must be "Proactive." Based on the Mock Grievance History and configured SLAs, it should identify cases likely to breach their deadline or recur, and raise an escalation alert before the delay occurs.
+
+KEY SPECS & BEHAVIORS:
+Analyzes historical resolution durations against configured department SLAs
+Identifies tickets at high risk of deadline breach or chronic recurrence
+Dispatches pre-emptive escalation alerts before breaches materialize
+Surfaces bottleneck insights directly to department supervisors
+AGENTIC TOOLS
+06
+Real-world Action (Tool Use)
+Autonomous Backend Execution
+
+The system shouldn’t just "talk." It must execute actions such as updating your mock database, assigning the responsible department, triggering webhooks (mock webhooks or n8n/Zapier), or sending status updates via channels like email, WhatsApp.
+
+KEY SPECS & BEHAVIORS:
+Executes state changes directly in the mock database/backend
+Autonomous assignment to designated department assignees
+Dispatches webhooks to trigger external workflows (mock/n8n/Zapier)
+Delivers real-time status updates via simulated channels (email, WhatsApp)
+DATA & ENVIRONMENT // MOCK TEST PACK
+Data Assets & Mock Backend
+CSV DATASETS
+GUIDE PDF INCLUDED
+⚠️
+IMPORTANT NOTICE: SYNTHETIC MOCK DATA ONLY
+WILL NOT BE USED IN HACKATHON
+Please Note: All records across these CSV files (categories, grievance complaints, departments, SLAs, talukas, and contact channels) are purely synthetic data provided exclusively for local development, schema alignment, and prototyping. This dataset will NOT be used during the actual hackathon evaluation or live judging rounds. During final judging, agents will be evaluated on fresh, unseen evaluation scenarios.
+
+All email addresses, phone channels, and webhook IDs within the directory are non-operational mock placeholders. Do not attempt to contact or trigger real notifications to them.
+
+📘
+OFFICIAL GUIDE PDF
+PDF • 318 KB
+RECOMMENDED
+Dataset & Problem Statement Architecture Guide (PDF)
+Visual architecture guide detailing the district scenario, table schemas, join keys (category_id, department_id), SLA enforcement, policy rules for Sensitive / Identity-Hiding cases, and agent decision flow.
+
+📖 View Guide (PDF) ↗
+⬇ Download PDF
+A. Three Core Mock Data Sets Provided:
+Direct CSV Links & Sample Previews
+ASSET #1
+7.7 KB
+Grievance Category Master
+📄
+grievance_category_master.csv
+The single source of truth for categories and subcategories, responsible department mappings, default assignees, configured SLA days, and policy security flags.
+
+▪
+Enforces ground truth for classification and routing
+▪
+Configures SLA deadlines used by Predictive Intelligence
+▪
+Sensitive & Identity-Hiding flags determine auto-resolution vs human review
+#Source of Truth
+#SLA Config
+#Sensitive Flags
+#Auto-Resolution Eligibility
+👁️ View Raw ↗
+⬇ Download
+🔍 Quick Table Preview
+ASSET #2
+243 KB
+Mock Grievance History
+📄
+mock_grievance_history.csv
+Anonymised historical grievances containing complaint text, categories, broad talukas/localities, submission and resolution dates, resolution text, and feedback.
+
+▪
+Corpus for vector database semantic retrieval (top-k RAG context)
+▪
+Historical durations inform predictive delay and escalation models
+▪
+Demonstrates AI_SYSTEM_DEMO vs HUMAN_OFFICER resolution actor tagging
+#RAG Vector Store
+#Historical Durations
+#Resolution Precedents
+#800 Case Records
+👁️ View Raw ↗
+⬇ Download
+🔍 Quick Table Preview
+ASSET #3
+8.5 KB
+Department Directory
+📄
+department_directory.csv
+Directory of departments, service scopes, jurisdiction taluka mappings, and sample contact channels / mock webhook endpoints for routing and notifications.
+
+▪
+Maps sample talukas across the illustrative district geography
+▪
+Provides mock webhook IDs and email channels for action execution
+▪
+Target entity for routing, escalations, and inter-department transfers
+#Jurisdiction Map
+#Routing Channels
+#Mock Webhooks
+#16 Talukas
+👁️ View Raw ↗
+⬇ Download
+🔍 Quick Table Preview
+📦
+FULL DATA PACK DOWNLOADS:
+⬇ Categories (.csv)
+⬇ History (.csv)
+⬇ Directory (.csv)
+⬇ Notes (.txt)
+📘 Guide (.pdf)
+B. Mock Backend & Audit Actor Requirements:
+[01]
+No CMS Provided
+You must build a mock API / Backend service to host and serve the provided data assets.
+
+[02]
+Full Agent Interaction
+Agents must interact with this backend to read categories, check history, write new grievances, and update status and assignment.
+
+[03]
+Mandatory AI_SYSTEM Actor Logging
+Every AI action must be logged under a reserved AI_SYSTEM actor (model, confidence, timestamp, reasoning) so reviewers can tell whether a human or the AI handled the case.
+
+🤖
+AUDIT ACTOR FORMAT SPECIFICATION
+{ actor: "AI_SYSTEM", model: "gpt-4o / gemini", confidence: 0.94, timestamp: "...", reasoning: "..." }
+
+MANDATORY LOG
+CRITICAL COMPLIANCE
+C. Observability (Mandatory)
+TRACEABILITY IS NON-NEGOTIABLE
+“Since this is an agentic system, traceability is non-negotiable.”
+
+01
+Integrated Platform
+You must integrate an observability platform (e.g., Langfuse, LangSmith).
+
+02
+Chain of Thought (CoT)
+Judges must see how the Intake Agent talked to the Policy Agent, which cases were retrieved, and why auto-resolution was approved or rejected.
+
+03
+Live Trace Link
+Submissions without a live Trace Log link is a must. Include public dashboard access in your submission.
+
+EXPECTED AGENTIC TRACE PIPELINE:
+Intake Agent (Audio/Text)
+➜
+Vector RAG Retrieval
+➜
+Policy Agent (Master Gate)
+➜
+Decision (Auto-resolve or Human Queue)
+➜
+Webhook / Notification Action
+USER EXPERIENCE & INTEGRATIONS
+UI Specifications & Workflow Automation
+PARTS D & E
+🖥️
+D. Minimal UI Requirements
+▶
+Simple UI is enough: Focus on clear functionality, but enhancements that showcase agentic features are welcomed.
+▶
+Citizen Chat Portal: Chat-based interface to submit and track complaints. Voice and Marathi / Hindi language support are high-value priorities.
+▶
+Officer / Admin View: Queue showing grievance AI summary, sentiment, confidence, policy-gate reason, duplicate groups, and any generated SLA Breach / Escalation alerts.
+⚙️
+E. Workflow Automation & Dispute Loop
+▶
+Action Dispatch: When routed, resolved or escalated, agent must trigger a department work-order or escalation via mock Webhook or API.
+▶
+Citizen Dispute Mechanism: Citizen must be able to confirm or dispute a resolution; a dispute reopens the case automatically.
+★
+Optional Bonus Features: Automated confirmation emails or WhatsApp messages, a GIS hotspot map, or image-based before/after verification.
+SAFETY & ETHICS GATE
+F. Human Oversight & Responsible AI
+NON-NEGOTIABLE DIRECTIVES
+CRITICAL
+RULE 01
+No Automated Rejections or Liability
+AI must not automatically reject a grievance, determine legal liability, or close a sensitive case.
+
+POLICY
+RULE 02
+Holistic Priority Scoring
+Priority should reflect severity, urgency and affected population, not just the raw number of submissions.
+
+AUDIT
+RULE 03
+Full Explainability
+Every decision must be explainable: show confidence, retrieved past cases, and the exact policy rule applied.
+
+ETHICS
+RULE 04
+No Fabricated Truths
+Do not present AI summaries, risk scores or image assessments as verified facts.
+
+⛔
+CRITICAL: AI must not automatically reject a grievance, determine legal liability, or close a sensitive case. Priority must reflect severity & affected populace, not raw submission volume!
+
+SCORING WEIGHTAGE
+G. Evaluation Criteria
+TOTAL: 100% XP
+The judges will evaluate submissions across these seven core dimensions:
+
+01
+Real-world problem understanding
+20%
+02
+Technical quality & working agentic implementation
+20%
+03
+Innovation and appropriate AI use
+15%
+04
+Feasibility and integration potential
+15%
+05
+Security, privacy and responsible AI
+10%
+06
+Accessibility and inclusion (language, voice)
+10%
+07
+Observability, traceability and demo quality
+10%
+DELIVERY CRITERIA (post hackathon)
+H. Submission Checklist
+INTERACTIVE TRACKER
+Verify each deliverable before submitting your project on the HackFusion portal:
+
+✔
+GitHub Repository
+Clean code repository with comprehensive README for your Mock APIs and architecture.
+
+✔
+Observability Public Link
+Publicly accessible dashboard link to view your live agentic trace logs (e.g. Langfuse / LangSmith).
+
+✔
+Demo Walkthrough Video (2 to 5 minutes)
+Demonstrate: 1 auto-resolved routine case, 1 sensitive case kept in human review, and 1 duplicate or escalation scenario.
+
+DEMO VIDEO (2 TO 5 MINUTES) MANDATORY SCENARIOS:
+Scenario 1:
+1 auto-resolved routine grievance case
+Scenario 2:
+1 sensitive case kept in human review
+Scenario 3:
+1 duplicate grouping or escalation scenario
+▲ Return to Top of Brief
+BUILD YOUR NEXT ADVENTURE
+
+JOIN THE COMMUNITY
+BUILD. COLLABORATE. CREATE SOMETHING LEGENDARY.
+
+FIND US
+Shri Guru Gobind Singhji Institute of Engineering and Technology
+
+Vishnupuri, Nanded 431-606, Maharashtra, India
+OPEN MAPS
+CONNECT WITH US
+Follow SWAG for updates, projects, and community news.
+
+INSTAGRAM
+LINKEDIN
+QUICK LINKS
+HOME
+CONTACT
+FAQ
+© 2026 HACKFUSION. ALL RIGHTS RESERVED.
+
+POWERED BY BEESTACK
