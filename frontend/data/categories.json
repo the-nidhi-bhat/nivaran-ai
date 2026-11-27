@@ -1,0 +1,212 @@
+[
+  {
+    "category_id": "C001",
+    "category": "Roads and Infrastructure",
+    "subcategory": "Potholes / damaged roads",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C002",
+    "category": "Roads and Infrastructure",
+    "subcategory": "Footpath / sidewalk damage",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C003",
+    "category": "Water Supply",
+    "subcategory": "Pipeline leakage",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C004",
+    "category": "Water Supply",
+    "subcategory": "Irregular water supply",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C005",
+    "category": "Water Supply",
+    "subcategory": "Water quality concern",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C006",
+    "category": "Sanitation and Waste",
+    "subcategory": "Missed waste collection",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C007",
+    "category": "Sanitation and Waste",
+    "subcategory": "Open dumping / litter",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C008",
+    "category": "Drainage and Flooding",
+    "subcategory": "Blocked drainage",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C009",
+    "category": "Street Lighting and Electricity",
+    "subcategory": "Streetlight not working",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C010",
+    "category": "Street Lighting and Electricity",
+    "subcategory": "Exposed wire / electrical hazard",
+    "sensitive": 1,
+    "identity_hiding": 1
+  },
+  {
+    "category_id": "C011",
+    "category": "Public Health Services",
+    "subcategory": "Public health centre facility issue",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C012",
+    "category": "Public Health Services",
+    "subcategory": "Unsafe public sanitation condition",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C013",
+    "category": "Revenue and Land Records",
+    "subcategory": "Delayed certificate / record service",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C014",
+    "category": "Revenue and Land Records",
+    "subcategory": "Land record correction request",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C015",
+    "category": "Rural Civic Services",
+    "subcategory": "Gram panchayat service issue",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C016",
+    "category": "Municipal Civic Services",
+    "subcategory": "Public park / public space maintenance",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C017",
+    "category": "Women and Child Welfare",
+    "subcategory": "Women safety / harassment concern",
+    "sensitive": 1,
+    "identity_hiding": 1
+  },
+  {
+    "category_id": "C018",
+    "category": "Women and Child Welfare",
+    "subcategory": "Child safety / protection concern",
+    "sensitive": 1,
+    "identity_hiding": 1
+  },
+  {
+    "category_id": "C019",
+    "category": "Social Welfare",
+    "subcategory": "Welfare scheme application delay",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C020",
+    "category": "Education",
+    "subcategory": "Government school infrastructure issue",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C021",
+    "category": "Transport",
+    "subcategory": "Bus stop / public transport facility issue",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C022",
+    "category": "Agriculture",
+    "subcategory": "Agricultural extension service request",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C023",
+    "category": "Agriculture",
+    "subcategory": "Irrigation support / canal maintenance",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C024",
+    "category": "Animal Husbandry",
+    "subcategory": "Veterinary service access issue",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C025",
+    "category": "Food and Civil Supplies",
+    "subcategory": "Ration shop service grievance",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C026",
+    "category": "Public Safety",
+    "subcategory": "Threat / immediate public safety concern",
+    "sensitive": 1,
+    "identity_hiding": 1
+  },
+  {
+    "category_id": "C027",
+    "category": "Disaster Management",
+    "subcategory": "Localised flooding / storm damage",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C028",
+    "category": "District Coordination",
+    "subcategory": "Complaint routed to wrong department",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C029",
+    "category": "District Coordination",
+    "subcategory": "Repeated unresolved civic issue",
+    "sensitive": 0,
+    "identity_hiding": 0
+  },
+  {
+    "category_id": "C030",
+    "category": "Public Health Services",
+    "subcategory": "Confidential medical-service access concern",
+    "sensitive": 1,
+    "identity_hiding": 1
+  }
+]

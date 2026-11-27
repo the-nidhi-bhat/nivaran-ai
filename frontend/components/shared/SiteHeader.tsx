@@ -1,0 +1,2 @@
+import Link from 'next/link';import {ShieldCheck} from 'lucide-react';
+export default function SiteHeader(){return <header className="site-header"><div className="header-inner"><Link href="/" className="brand"><span className="brand-mark"><ShieldCheck size={21}/></span><span>NIVARAN <small>AI</small></span></Link><nav aria-label="Main"><Link href="/citizen">Report</Link><Link href="/track">Track</Link><Link href="/officer">Officer</Link><Link href="/about">About</Link></nav></div></header>}
