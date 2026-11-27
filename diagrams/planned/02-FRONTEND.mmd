@@ -1,0 +1,24 @@
+flowchart TD
+  A["Open lightweight responsive web app"] --> B["Choose Marathi, Hindi or English"]
+  B --> C["Three large actions: Report, Track, Get help"]
+  C --> D{"Action?"}
+  D -- "Report" --> E["Text or record voice"]
+  D -- "Track" --> F["Enter reference plus private access token"]
+  D -- "Get help" --> G["Saathi assisted mode with consent"]
+  G --> E
+  E --> H{"Online?"}
+  H -- "No" --> I["IndexedDB draft and unsent badge"]
+  I --> J["On open or reconnect retry with same draft key"]
+  H -- "Yes" --> J
+  J --> K["Online structured draft and read-back"]
+  K --> L{"Citizen confirms?"}
+  L -- "No" --> E
+  L -- "Yes" --> M["Server receipt and tracking ID"]
+  M --> F
+  F --> N["Plain-language progress timeline + listen button"]
+  N --> O{"Officer says work completed?"}
+  O -- "Yes" --> P["Resolution evidence summary and feedback"]
+  P --> Q["Fixed or still broken?"]
+  O -- "No" --> N
+  C --> R["Officer login separate from citizen route"]
+  R --> S["Queue - Incidents - SLA alerts - ProofLock - Audit"]

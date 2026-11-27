@@ -1,0 +1,13 @@
+stateDiagram-v2
+  [*] --> LOCAL_DRAFT
+  LOCAL_DRAFT --> DRAFT: Server creates pending draft after reconnect
+  DRAFT --> ASSIGNED: Citizen confirms and safe policy passes
+  DRAFT --> HUMAN_REVIEW: Confirmed with sensitive or uncertain policy
+  HUMAN_REVIEW --> ASSIGNED: Officer approves assignment
+  ASSIGNED --> IN_PROGRESS: Work starts
+  IN_PROGRESS --> AWAITING_CITIZEN: Officer completes mock work order
+  AWAITING_CITIZEN --> CLOSED: ProofLock pass and citizen confirms
+  AWAITING_CITIZEN --> REOPENED: Citizen disputes
+  REOPENED --> IN_PROGRESS: Officer reworks
+  HUMAN_REVIEW --> CLOSED: Explicit authorized human closure under policy
+  CLOSED --> [*]

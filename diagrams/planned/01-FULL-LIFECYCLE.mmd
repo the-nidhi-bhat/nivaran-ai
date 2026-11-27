@@ -1,0 +1,35 @@
+flowchart TD
+  A["Citizen opens NIVARAN"] --> B{"Network available?"}
+  B -- "No" --> C["Setu records local text or audio draft"]
+  C --> D["Display Saved locally - NOT submitted"]
+  D --> E["Reconnect and resume"]
+  E --> F["Send draft for online processing"]
+  B -- "Yes" --> F
+  F --> G["Voice transcription if audio; identify language"]
+  G --> H["AI suggests issue, location and category"]
+  H --> I["Citizen or Saathi reviews read-back"]
+  I --> J{"Citizen confirms?"}
+  J -- "No" --> H
+  J -- "Yes" --> K["Server creates tracked grievance once"]
+  K --> L["Policy gate reads Category Master"]
+  L --> M["RAG retrieves supporting historical cases"]
+  M --> N["RootCause Radar suggests related incident"]
+  N --> O{"Sensitive, hidden identity or uncertain?"}
+  O -- "Yes" --> P["Authorized human review"]
+  O -- "No" --> Q["Mock department assignment and work order"]
+  P --> Q
+  Q --> R["SLA Rescue checks due date and risk"]
+  R --> S{"Risk or deadline alert?"}
+  S -- "Yes" --> T["Escalation in officer queue and audit"]
+  S -- "No" --> U["Officer performs work"]
+  T --> U
+  U --> V["Officer submits completion statement and evidence"]
+  V --> W["ProofLock checks server-side evidence and policy"]
+  W --> X{"Closure eligible?"}
+  X -- "No" --> Y["Needs evidence or human review"]
+  Y --> U
+  X -- "Yes" --> Z["Citizen receives simple status and confirms"]
+  Z --> AA{"Fixed according to citizen?"}
+  AA -- "No" --> AB["Disputed - reopen and review"]
+  AB --> U
+  AA -- "Yes" --> AC["Permitted closure plus immutable-style audit history"]
