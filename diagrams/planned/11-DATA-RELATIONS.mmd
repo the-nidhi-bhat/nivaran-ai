@@ -1,0 +1,60 @@
+erDiagram
+  CATEGORY_MASTER ||--o{ GRIEVANCE : classifies
+  DEPARTMENT_DIRECTORY ||--o{ GRIEVANCE : receives
+  GRIEVANCE ||--o{ AUDIT_EVENT : logs
+  GRIEVANCE ||--o{ WORK_ORDER : has
+  GRIEVANCE ||--o{ EVIDENCE : has
+  GRIEVANCE ||--o{ STATUS_EVENT : tracks
+  INCIDENT ||--o{ INCIDENT_LINK : groups
+  GRIEVANCE ||--o{ INCIDENT_LINK : associated_with
+  GRIEVANCE ||--o{ SLA_ALERT : warns
+  GRIEVANCE ||--o{ OUTBOX_EVENT : notifies
+  CATEGORY_MASTER {
+    string category_id PK
+    boolean sensitive
+    boolean identity_hiding
+    int sla_days
+  }
+  GRIEVANCE {
+    string grievance_id PK
+    string category_id FK
+    string department_id FK
+    string status
+    datetime created_at
+  }
+  DEPARTMENT_DIRECTORY {
+    string department_id PK
+    string department_name
+  }
+  WORK_ORDER {
+    string id PK
+    string grievance_id FK
+  }
+  AUDIT_EVENT {
+    string id PK
+    string grievance_id FK
+  }
+  EVIDENCE {
+    string id PK
+    string grievance_id FK
+  }
+  STATUS_EVENT {
+    string id PK
+    string grievance_id FK
+  }
+  INCIDENT {
+    string id PK
+    string summary
+  }
+  INCIDENT_LINK {
+    string incident_id FK
+    string grievance_id FK
+  }
+  SLA_ALERT {
+    string id PK
+    string grievance_id FK
+  }
+  OUTBOX_EVENT {
+    string id PK
+    string grievance_id FK
+  }

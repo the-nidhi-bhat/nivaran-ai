@@ -1,0 +1,21 @@
+sequenceDiagram
+  participant C as Citizen browser PWA
+  participant L as Local IndexedDB
+  participant A as FastAPI server
+  participant O as Officer system
+  C->>L: Save text or audio draft locally
+  L-->>C: Local draft ID - NOT submitted
+  Note over C,L: Internet is unavailable
+  C->>L: Review and edit draft
+  Note over C,A: Network becomes available
+  C->>A: Submit draft with idempotency key
+  alt Network fails before receipt
+    A--xC: Response may be lost
+    C->>A: Retry same key - do not create duplicate
+  end
+  A-->>C: Intake suggestions and missing questions
+  C->>A: Citizen confirms structured content
+  A->>A: Policy checks, persistent grievance ID and audit
+  A-->>C: Registered receipt and private tracking token
+  A->>O: Mock assignment or human review
+  Note over C,L: Delete local raw draft only after receipt and safe policy

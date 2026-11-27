@@ -1,0 +1,16 @@
+flowchart TD
+  A["Officer marks work completed"] --> B["Store completion note and evidence metadata"]
+  B --> C["Load category policy from database"]
+  C --> D{"Sensitive, hidden identity, disabled or uncertain?"}
+  D -- "Yes" --> E["Human authorization required - no auto-close"]
+  D -- "No" --> F{"Work order completed and verified by officer?"}
+  F -- "No" --> G["Block and request missing evidence"]
+  F -- "Yes" --> H["Send accessible citizen completion summary"]
+  H --> I{"Citizen agrees issue is fixed?"}
+  I -- "No or dispute" --> J["Reopen and notify officer"]
+  I -- "Not yet" --> K["Awaiting citizen verification; follow escalation policy"]
+  I -- "Yes" --> L{"Unresolved dispute exists?"}
+  L -- "Yes" --> J
+  L -- "No" --> M["Policy-authorized closure + audit"]
+  E --> N["Officer reviews evidence and records explicit decision"]
+  G --> B

@@ -1,0 +1,15 @@
+flowchart TD
+  A["Submission confirmed"] --> B["Intake extraction: fields and confidence"]
+  B --> C["Category lookup from CSV master"]
+  C --> D{"Valid category and location?"}
+  D -- "No" --> E["Ask citizen or officer for clarification"]
+  D -- "Yes" --> F["Policy service checks sensitive, identity_hiding, auto_resolution_allowed"]
+  F --> G{"Human review mandatory?"}
+  G -- "Yes" --> H["Protected review queue; do not auto-close"]
+  G -- "No" --> I["Retrieval and incident suggestion"]
+  I --> J["Permitted tool call: mock assign or notify"]
+  J --> K["Verify tool result + audit event"]
+  K --> L["Officer action and ProofLock"]
+  H --> L
+  E --> B
+  L --> M["Structured trace events, never hidden chain-of-thought"]

@@ -1,0 +1,15 @@
+flowchart TD
+  A["800 synthetic historical complaints CSV"] --> B["Validate column names, IDs and dates"]
+  B --> C["Exclude or mask sensitive details for indexing"]
+  C --> D["Create normalized searchable records"]
+  D --> E["Embeddings if available; lexical fallback if not"]
+  E --> F["Index with grievance_id and category_id metadata"]
+  G["Confirmed new complaint"] --> H["Normalize language and broad locality"]
+  H --> I["Retrieve top-k relevant historical cases"]
+  F --> I
+  I --> J["Filter relevance, policy scope and stale matches"]
+  J --> K["Return IDs, similarity, short redacted summaries"]
+  K --> L["AI proposes explanation; cannot override policy"]
+  L --> M["Officer sees evidence references and limitations"]
+  I --> N{"No strong match?"}
+  N -- "Yes" --> O["No precedent found - proceed via policy and human route"]

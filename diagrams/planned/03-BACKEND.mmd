@@ -1,0 +1,24 @@
+flowchart TD
+  A["Frontend: typed API calls"] --> B["FastAPI routes + validation + authentication"]
+  B --> C["Idempotent command service"]
+  C --> D["SQLite starter, PostgreSQL target"]
+  D --> E["Grievances - work orders - audit - outbox"]
+  C --> F["Intake and orchestration service"]
+  F --> G["Deterministic policy engine from Category Master"]
+  F --> H["RAG retrieval over history index"]
+  F --> I["RootCause candidate engine"]
+  F --> J["SLA monitoring"]
+  G --> K{"Allowed operation?"}
+  K -- "No" --> L["Human review plus reason code"]
+  K -- "Yes" --> M["Authorized mock routing and actions"]
+  H --> N["Cited retrieved case IDs"]
+  I --> O["Reviewable incident suggestion"]
+  J --> P["Alert and escalation record"]
+  M --> E
+  L --> E
+  N --> E
+  O --> E
+  P --> E
+  E --> Q["Redacted audit and tracing adapter"]
+  Q --> R["Langfuse or compatible observability"]
+  E --> S["Status feed to citizen and officer"]

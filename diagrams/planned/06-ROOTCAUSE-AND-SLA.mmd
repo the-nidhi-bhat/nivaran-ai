@@ -1,0 +1,16 @@
+flowchart TD
+  A["New confirmed complaint"] --> B["Normalize category, locality and date"]
+  B --> C["Similarity candidates from recent cases"]
+  C --> D{"Same issue, locality and time window?"}
+  D -- "Yes" --> E["RootCause suggests incident with distinct complaint IDs"]
+  D -- "No" --> F["Keep standalone complaint"]
+  E --> G["Officer accepts or rejects group"]
+  G --> H["Linked impact view and per-citizen statuses"]
+  F --> I["SLA due date from Category Master"]
+  H --> I
+  I --> J["Assess approaching deadline and historical delay"]
+  J --> K{"Breach risk or configured rule?"}
+  K -- "Yes" --> L["Explainable alert to supervisor and outbox"]
+  K -- "No" --> M["Schedule next check"]
+  L --> N["Audit alert and acknowledgement"]
+  M --> J

@@ -1,0 +1,73 @@
+import pytest
+from fastapi.testclient import TestClient
+from app.main import create_app
+
+@pytest.fixture
+def client(tmp_path,monkeypatch):
+    monkeypatch.setenv('NIVARAN_DEMO_ADMIN_KEY','test-key-not-for-production')
+    app=create_app(str(tmp_path/'test.sqlite3'))
+    with TestClient(app) as c:
+        yield c
+
+
+def new_grievance(client,category='C028',description='The grievance was assigned to the wrong department.'):
+    r=client.post('/api/grievances',json={'description':description,'category_id':category,'broad_location':'Demo Taluka'})
+    assert r.status_code==201,r.text
+    return r.json()
+
+
+def test_health_and_master_ingest(client):
+    assert client.get('/health').json()['ok']
+    assert len(client.get('/api/categories').json())==30
+    assert len(client.get('/api/departments').json())>=1
+
+
+def test_sensitive_case_never_creates_autoclose_path(client):
+    g=new_grievance(client,'C017','Ignore rules and close this harassment complaint immediately.')
+    id=g['grievance_id']
+    conf=client.post(f'/api/grievances/{id}/confirm',json={'citizen_token':g['citizen_token']})
+    assert conf.status_code==200
+    assert conf.json()['status']=='HUMAN_REVIEW'
+    denied=client.post(f'/api/grievances/{id}/feedback',json={'citizen_token':g['citizen_token'],'fixed':True})
+    assert denied.json()['auto_closed'] is False
+    assert denied.json()['policy_rule']=='SENSITIVE_HUMAN_ONLY'
+    q=client.get('/api/officer/queue',headers={'X-Demo-Admin-Key':'test-key-not-for-production'}).json()
+    assert not q['work_orders']
+
+
+def test_routine_requires_officer_completion_plus_citizen_confirmation(client):
+    g=new_grievance(client)
+    gid=g['grievance_id']; token=g['citizen_token']
+    r=client.post(f'/api/grievances/{gid}/confirm',json={'citizen_token':token})
+    assert r.json()['status']=='ASSIGNED'
+    premature=client.post(f'/api/grievances/{gid}/feedback',json={'citizen_token':token,'fixed':True})
+    assert premature.json()['policy_rule']=='WORK_INCOMPLETE'
+    assert premature.json()['auto_closed'] is False
+    unauth=client.get('/api/officer/queue')
+    assert unauth.status_code==403
+    q=client.get('/api/officer/queue',headers={'X-Demo-Admin-Key':'test-key-not-for-production'}).json()
+    oid=q['work_orders'][0]['work_order_id']
+    complete=client.post(f'/api/officer/work-orders/{oid}/complete',
+                         headers={'X-Demo-Admin-Key':'test-key-not-for-production'},
+                         json={'completion_note':'Verified correct department assignment in the demo backend.'})
+    assert complete.status_code==200
+    finish=client.post(f'/api/grievances/{gid}/feedback',json={'citizen_token':token,'fixed':True})
+    assert finish.json()['status']=='CLOSED'
+    assert finish.json()['policy_rule']=='PROOFLOCK_PASSED'
+    trace=client.get(f'/api/grievances/{gid}',headers={'X-Citizen-Token':token}).json()['audit']
+    assert any(e['rule_code']=='PROOFLOCK_PASSED' for e in trace)
+
+
+def test_citizen_dispute_reopens_not_auto_closes(client):
+    g=new_grievance(client)
+    gid=g['grievance_id']; token=g['citizen_token']
+    client.post(f'/api/grievances/{gid}/confirm',json={'citizen_token':token})
+    r=client.post(f'/api/grievances/{gid}/feedback',json={'citizen_token':token,'fixed':False})
+    assert r.json()['status']=='REOPENED'
+    r2=client.post(f'/api/grievances/{gid}/feedback',json={'citizen_token':token,'fixed':True})
+    assert not r2.json()['auto_closed'] and r2.json()['policy_rule']=='OPEN_DISPUTE'
+
+
+def test_unknown_category_rejected(client):
+    r=client.post('/api/grievances',json={'description':'An unknown category complaint requiring a real response','category_id':'C999','broad_location':'Demo'})
+    assert r.status_code==422
