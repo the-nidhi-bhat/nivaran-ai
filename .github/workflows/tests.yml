@@ -1,0 +1,22 @@
+name: Backend & Synthetic Data Tests
+on:
+  push:
+  pull_request:
+jobs:
+  verify-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Python test dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Validate original synthetic data and join keys
+        run: python scripts/check_data.py
+      - name: Run policy and API tests
+        env:
+          PYTHONPATH: backend
+        run: python -m pytest backend/tests -q
+      - name: Run honest data audit
+        run: python evals/data_audit.py
