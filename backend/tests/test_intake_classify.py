@@ -67,7 +67,15 @@ class TestResolveCategory:
             "mode": "lexical_fallback",
             "results": [{"category_id": "C010", "score": 0.90, "basis": "lexical_overlap + category + exact broad_taluka (LEXICAL FALLBACK, NOT semantic RAG)"}],
         }
-        out = resolve_category(ctx, protected_categories={"C010", "C017", "C018", "C026", "C030"})
+        # protected_categories is now a dict mapping category_id -> {sensitive, identity_hiding, auto_resolution_allowed}
+        protected_flags = {
+            "C010": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+            "C017": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+            "C018": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+            "C026": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+            "C030": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+        }
+        out = resolve_category(ctx, protected_categories=protected_flags)
         assert out["is_protected"] is True
         assert out["abstention_reason"] == "SENSITIVE_HUMAN_ONLY"
 
@@ -76,7 +84,14 @@ class TestResolveCategory:
             "mode": "lexical_fallback",
             "results": [{"category_id": "C003", "score": 0.84997, "basis": "lexical_overlap + category + exact broad_taluka (LEXICAL FALLBACK, NOT semantic RAG)"}],
         }
-        out = resolve_category(ctx, protected_categories={"C010", "C017", "C018", "C026", "C030"})
+        protected_flags = {
+            "C010": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+            "C017": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+            "C018": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+            "C026": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+            "C030": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+        }
+        out = resolve_category(ctx, protected_categories=protected_flags)
         # raw_score 0.84997 < MIN_CONFIDENCE=0.85 → abstain
         assert out["abstention_reason"] == "LOW_CONFIDENCE"
         assert out["candidate_confidence"] == round(0.84997, 4)
@@ -86,7 +101,14 @@ class TestResolveCategory:
             "mode": "lexical_fallback",
             "results": [{"category_id": "C003", "score": 0.85001, "basis": "lexical_overlap + category + exact broad_taluka (LEXICAL FALLBACK, NOT semantic RAG)"}],
         }
-        out = resolve_category(ctx, protected_categories={"C010", "C017", "C018", "C026", "C030"})
+        protected_flags = {
+            "C010": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+            "C017": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+            "C018": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+            "C026": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+            "C030": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+        }
+        out = resolve_category(ctx, protected_categories=protected_flags)
         # raw_score 0.85001 >= MIN_CONFIDENCE=0.85 → proceed (but still rec-only)
         assert out["abstention_reason"] is None
         assert out["candidate_category_id"] == "C003"
@@ -100,3 +122,57 @@ class TestResolveCategory:
         out = resolve_category(ctx)
         assert out["candidate_category_id"] is None
         assert out["abstention_reason"] == "UNKNOWN_CATEGORY"
+
+
+class TestResolveCategoryExtended:
+    """Extended resolution tests for unfamiliar categories, renamed entries, and changed flags."""
+
+    def test_unfamiliar_category_id_returns_not_protected(self):
+        """Category ID not in protected_categories defaults to non-protected (not UNKNOWN_CATEGORY).
+        The function uses the category_id as-is; protection is determined by the Category Master."""
+        ctx = {
+            "mode": "lexical_fallback",
+            "results": [{"category_id": "C999", "score": 0.90}],
+        }
+        out = resolve_category(ctx, protected_categories={})
+        # C999 is returned as the candidate (not None); it is not protected since
+        # it is not in the protected_categories dict (defaults: sensitive=False, identity_hiding=False,
+        # auto_resolution_allowed=True).
+        assert out["candidate_category_id"] == "C999"
+        assert out["is_protected"] is False
+        assert out["abstention_reason"] is None
+
+    def test_renamed_category_preserves_flags(self):
+        """Category ID present in master with different sensitivity flags than before."""
+        ctx = {
+            "mode": "lexical_fallback",
+            "results": [{"category_id": "C010", "score": 0.90}],
+        }
+        protected_flags = {
+            "C010": {"sensitive": True, "identity_hiding": True, "auto_resolution_allowed": False},
+        }
+        out = resolve_category(ctx, protected_categories=protected_flags)
+        assert out["is_protected"] is True
+        assert out["abstention_reason"] == "SENSITIVE_HUMAN_ONLY"
+
+    def test_changed_sensitivity_flag_toggles_protection(self):
+        """Changing a sensitivity flag in the Category Master toggles protection status."""
+        # C003 normally not protected; with sensitive=True it becomes protected
+        ctx = {
+            "mode": "lexical_fallback",
+            "results": [{"category_id": "C003", "score": 0.90}],
+        }
+        protected_flags = {
+            "C003": {"sensitive": True, "identity_hiding": False, "auto_resolution_allowed": True},
+        }
+        out = resolve_category(ctx, protected_categories=protected_flags)
+        assert out["is_protected"] is True
+        assert out["abstention_reason"] == "SENSITIVE_HUMAN_ONLY"
+
+        # Now C003 with no sensitivity → not protected
+        protected_flags2 = {
+            "C003": {"sensitive": False, "identity_hiding": False, "auto_resolution_allowed": True},
+        }
+        out2 = resolve_category(ctx, protected_categories=protected_flags2)
+        assert out2["is_protected"] is False
+        assert out2["abstention_reason"] is None

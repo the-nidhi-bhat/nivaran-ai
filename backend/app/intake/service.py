@@ -35,26 +35,31 @@ from app.retrieval import embed, query
 from app.retrieval.index import redact
 
 
-def _load_protected_categories(data_dir: str | Path | None = None) -> set[str]:
-    """Load protected category IDs from the Category Master CSV.
+def _load_protected_categories(data_dir: str | Path | None = None) -> dict[str, dict[str, bool]]:
+    """Load protected category flags from the Category Master CSV.
 
-    Returns the set of category IDs where sensitive=True or identity_hiding=True
-    or auto_resolution_allowed=False.  These are the categories that must receive
-    mandatory human review and never auto-close.
+    Returns a dict mapping category_id -> {sensitive, identity_hiding, auto_resolution_allowed}.
+    The values are NOT combined into a single flag; each concept is tracked separately
+    per the specification.  A category requires mandatory human review when any of
+    sensitive=True, identity_hiding=True, or auto_resolution_allowed=False.
     """
     import csv
     from pathlib import Path
     master_path = Path(data_dir or "data") / "grievance_category_master.csv"
-    protected: set[str] = set()
+    flags: dict[str, dict[str, bool]] = {}
     if master_path.is_file():
         with open(master_path, encoding="utf-8-sig") as f:
             for row in csv.DictReader(f):
+                cat_id = row["category_id"]
                 sensitive = row.get("sensitive", "").strip().lower() == "true"
                 identity_hiding = row.get("identity_hiding", "").strip().lower() == "true"
                 auto_resolution = row.get("auto_resolution_allowed", "").strip().lower() == "true"
-                if sensitive or identity_hiding or not auto_resolution:
-                    protected.add(row["category_id"])
-    return protected
+                flags[cat_id] = {
+                    "sensitive": sensitive,
+                    "identity_hiding": identity_hiding,
+                    "auto_resolution_allowed": auto_resolution,
+                }
+    return flags
 
 
 @dataclass(frozen=True)
@@ -80,8 +85,9 @@ class IntakeService:
 
         # Resolve the top candidate category against the Category Master.
         from app.intake.classify import resolve_category
-        protected = _load_protected_categories(self._data_dir)
-        resolution = resolve_category(context, protected_categories=protected) if results else {
+        protected_flags = _load_protected_categories(self._data_dir)
+        # Pass per-category flag dict; resolve_category will check each concept separately.
+        resolution = resolve_category(context, protected_categories=protected_flags) if results else {
             "candidate_category_id": None,
             "candidate_confidence": 0.0,
             "retrieval_status": context.get("retrieval_status") or "NO_RELEVANT_RESULTS",
@@ -107,9 +113,14 @@ class IntakeService:
             "candidate_category_id": candidate_category_id,
             "candidate_confidence": candidate_confidence,
             "normalized_description": normalized,
-            "extracted_facts": [],
-            "open_questions": [],
+            "extracted_facts": resolution.get("extracted_facts", []),
+            "open_questions": resolution.get("open_questions", []),
             "abstention_reason": abstention_reason,
             "retrieval_context": context,
             "source_mode": source_mode,
+            "urgency": resolution.get("urgency", False),
+            "severity": resolution.get("severity", False),
+            "affected_population": resolution.get("affected_population", []),
+            "advisory_sentiment": resolution.get("advisory_sentiment", False),
+            "is_protected": resolution.get("is_protected", False),
         }

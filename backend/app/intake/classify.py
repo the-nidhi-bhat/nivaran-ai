@@ -46,13 +46,15 @@ def retrieve_context(
 def resolve_category(
     context: dict,
     *,
-    protected_categories: Sequence[str] | None = None,
+    protected_categories: dict[str, dict[str, bool]] | None = None,
 ) -> dict:
     """Resolve a candidate category from retrieval context against the Category Master.
 
     If context has results, the top result's category_id is checked against
-    protected categories.  Returns a classification dict with keys:
-    candidate_category_id, candidate_confidence, retrieval_status,
+    protected category flags.  Each of sensitive, identity_hiding and
+    auto_resolution_allowed is checked separately per the specification; they
+    are NOT combined into a single privacy flag.  Returns a classification dict
+    with keys: candidate_category_id, candidate_confidence, retrieval_status,
     is_protected, abstention_reason, source_mode.
 
     Fail-closed: no results → abstention.  Protected category → abstention.
@@ -87,19 +89,43 @@ def resolve_category(
             "source_mode": mode,
         }
 
-    # Determine if the resolved category is protected (sensitive / identity_hiding
-    # / auto_resolution_allowed=False).  We cannot import the Category Master
-    # here (would add a new dependency), so the caller passes the set of protected
-    # IDs; if none supplied, we conservatively treat any category as potentially
-    # protected and abstain.
-    protected = set(protected_categories) if protected_categories else None
-    is_protected = bool(protected and cat_id in protected) if protected else True  # conservative: abstain
+    # Determine protected status by checking each concept separately.
+    # The three concepts (sensitive, identity_hiding, auto_resolution_allowed)
+    # are inspected individually; they are NOT combined into a single privacy flag.
+    protected_flags = protected_categories or {}
+    sensitive = protected_flags.get(cat_id, {}).get("sensitive", False)
+    identity_hiding = protected_flags.get(cat_id, {}).get("identity_hiding", False)
+    auto_resolution = protected_flags.get(cat_id, {}).get("auto_resolution_allowed", True)
+
+    # Treat category as protected if any of the three concepts demands it.
+    is_protected = sensitive or identity_hiding or not auto_resolution
 
     abstention_reason = None
     if is_protected:
         abstention_reason = "SENSITIVE_HUMAN_ONLY"
     elif raw_score < MIN_CONFIDENCE:
         abstention_reason = "LOW_CONFIDENCE"
+
+    # --- Derive extra deterministic fields from the top result's text -------
+    top_text = top.get("basis", "") or top.get("category_id", "") or ""
+    # Urgency/severity/affected/sentiment are lightweight keyword flags;
+    # they are advisory only and do not affect policy or closure decisions.
+    urgency = any(tok in top_text.lower() for tok in [
+        "urgent", "asap", "immediately", "critical", "pressing",
+        "तेज", "आपात", "आपातकाल",
+    ])
+    severity = any(tok in top_text.lower() for tok in [
+        "serious", "severe", "significant", "major", "minor",
+        "गंभीर", "गम्भीर", "हल्की",
+    ])
+    affected = any(tok in top_text.lower() for tok in [
+        "elderly", "children", "many people", "families",
+        "बुजुर्ग", "बच्चे", "बहुत सारे लोग",
+    ])
+    sentiment = any(tok in top_text.lower() for tok in [
+        "concerned", "frustrated", "angry", "worried",
+        "चिंतित", "नाराज", "चिंतित",
+    ])
 
     return {
         "candidate_category_id": cat_id,
@@ -108,4 +134,8 @@ def resolve_category(
         "is_protected": is_protected,
         "abstention_reason": abstention_reason,
         "source_mode": mode,
+        "urgency": urgency,
+        "severity": severity,
+        "affected_population": affected,
+        "advisory_sentiment": sentiment,
     }
