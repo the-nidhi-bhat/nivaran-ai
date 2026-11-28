@@ -39,9 +39,29 @@
 - **Pending**: Hindi Devanagari description updates for full Devanagari classification
 - **PR**: Draft PR #3 should be updated with verified changes
 
-## Future M3 LangGraph Handoff
+## M3 LangGraph Handoff (IMPLEMENTED — branch `feature/m3-langgraph-orchestration`)
 
-- M3 LangGraph nodes will invoke M2 intake service via `IntakeService.build_structured_draft()`
-- Policy logic remains in M2 service layer; LangGraph nodes consume the draft output
-- No direct database writes from M3; all writes go through the deterministic draft → confirm → policy chain
-- Category Master reloads supported via `_load_protected_categories()` and `_load_category_master()`
+- **Graph**: `backend/app/agents/langgraph_orchestration.py` — `StateGraph` with typed `ComplaintState`, 8 nodes, `MemorySaver` checkpoint, `interrupt_before=['citizen_confirmation']`.
+- **Nodes invoke existing services**: `intake_node` → `IntakeService.build_structured_draft`; `policy_gate_node` → deterministic `app.policy`; `retrieval_node` → `app.retrieval.query.search` (privacy-filtered); `action_node` → typed backend adapter calling Samruddhi's REAL API. No duplicated policy logic, no direct DB writes.
+- **Confirmation is a real boundary**: graph pauses before `citizen_confirmation`; resume requires an explicit authenticated event (`confirmation_event(authenticated=True, actor=...)`). Confirmation is never inferred from complaint text. Unauthenticated confirmation is rejected.
+- **Human review**: sensitive/protected cases (e.g. C010) are still SUBMITTED (filing is never blocked) but route to `HUMAN_REVIEW` and can never be auto-closed/rejected.
+- **Evidence**: `python test_m3.py` → 33/33 pass; `python demo_m3_trace.py` → real traces (pause/resume at confirmation, 8 audit nodes, protected records excluded at index = 127). `python test_m2_cases.py` → 8/8 pass.
+
+### Contract gap for Samruddhi (backend owner — do NOT edit teammate files)
+
+- `POST /api/grievances` (`NewComplaint`) currently accepts only `description`, `category_id`, `broad_location`. It stores `category_source='CITIZEN_SELECTED'`, `category_confidence=1.0` (main.py line ~116).
+- Consequence: the M2 classifier's calibrated confidence (e.g. 0.849 for routine complaints) is not transmitted; backend `confirm` uses 1.0, so a non-protected low-confidence case becomes `ASSIGNED` while the graph's local advisory policy gate would request human review.
+- Safety holds in BOTH paths (sensitive cases still go to HUMAN_REVIEW because their flags are authoritative), but exact confidence parity requires a backend change.
+- **Requested change**: add optional `category_confidence: float | None` and `category_source: str | None` to `NewComplaint`; persist and use them in `confirm` instead of the hardcoded 1.0 / CITIZEN_SELECTED. This is a backward-compatible additive change; existing callers unaffected. No change was made to teammate-owned files.
+
+### Other teams
+
+- **Aarthi**: graph `final_state` exposes `policy_rule`, `human_review_required`, `auto_close_decision`, `action_result` (with real backend `status`) for evidence cards / confirmation UI states.
+- **Shreya**: utterance → transcript → `run_graph(transcript)` works; `open_questions` and `abstention_reason` from the draft feed accessibility readback and Easy Mode notices.
+
+## M2 Branch — feature/smart-complaint-assistant
+
+- **Base**: develop
+- **Current state**: M2 implementation with semantic classifier integration (verified, stacked under M3)
+- **Pending**: Hindi Devanagari description updates for full Devanagari classification
+- **PR**: Draft PR #3 should be updated with verified changes (M3 stacked on its head; retarget to develop after M2 merges)

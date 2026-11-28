@@ -41,3 +41,25 @@
 ### 8. Lexical Alias Separation from Policy Flags
 - **Decision**: Keep lexical aliases separate from policy flags (sensitive, identity_hiding, auto_resolution_allowed). Aliases support classification only; policy flags are separate.
 - **Rationale**: Prevents conflation of matching/text-retrieval concerns with policy authorization concerns.
+
+## M3 Decisions (LangGraph orchestration)
+
+### 9. Real StateGraph with a hard confirmation boundary
+- **Decision**: Use `StateGraph(ComplaintState)` compiled with `MemorySaver` and `interrupt_before=['citizen_confirmation']`. Resume requires an explicit authenticated event.
+- **Rationale**: Confirmation must be a real pause/resume boundary enforced by the graph runtime, never inferred from complaint text. Unauthenticated confirmation is rejected by `citizen_confirmation_node`.
+
+### 10. Nodes call existing services; no duplicated logic
+- **Decision**: `intake_node` calls `IntakeService`; `policy_gate_node` calls deterministic `app.policy`; `retrieval_node` calls `app.retrieval.query.search`; `action_node` calls a typed adapter to Samruddhi's REAL backend.
+- **Rationale**: M3 orchestrates M1/M2/backend implementations rather than reimplementing them; avoids policy drift.
+
+### 11. Human review does not block legitimate filing
+- **Decision**: Sensitive/protected cases are submitted to the real backend but route to `HUMAN_REVIEW`; they are never auto-closed or auto-rejected.
+- **Rationale**: Protection must prevent downstream automation, not deny a citizen's right to file.
+
+### 12. E5 cosine is never policy authority
+- **Decision**: Protected-meaning detection uses deterministic lexical evidence only; uncalibrated E5 cosine ranks categories but never authorizes policy. Margin (0.02) + confidence (0.85) abstention with a lexical tie-breaker; generic tokens filtered.
+- **Rationale**: multilingual-e5-small cosine is not calibrated (unrelated top-1 ~0.773); using it as confidence would produce false authorization.
+
+### 13. Backend adapter is honest about real vs offline calls
+- **Decision**: `GrievanceBackendAdapter` marks every result `real_call=True/False`; offline mode explicitly reports failure. Success is claimed only after a real persisted state read-back. Stable idempotency keys (`idem:` + sha256).
+- **Rationale**: Never present a test double or a simulated success as a persisted backend action.
