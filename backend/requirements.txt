@@ -4,7 +4,7 @@ pydantic>=2,<3
 pytest>=8,<10
 httpx>=0.27,<1
 # Later milestones (not required for first runnable slice):
-# langgraph
+langgraph==0.2.0  # M3 orchestration (imported by app.agents.langgraph_orchestration)
 # langfuse
 # sentence-transformers
 # pgvector

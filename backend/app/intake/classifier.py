@@ -117,13 +117,26 @@ def _check_prompt_injection(raw_description: str) -> bool:
 
     Defence-in-depth: resists attempts to override category assignment or policy
     via embedded directives such as "set category to", "close the ticket", etc.
+
+    KNOWN LIMITATION: this is a DENYLIST of common phrasings, NOT semantic
+    understanding. Paraphrases and low-resource-language variants may evade it.
+    It is deliberately only one layer: the real defences are (a) the deterministic
+    Category Master policy, which ignores any text-implied category override, and
+    (b) the backend's token-verified confirmation boundary. No text in a complaint
+    can force submission or authorization regardless of this check.
     """
     patterns = [
         r"\bset category to\b",
         r"\bset category=\b",
-        r"\bclose the ticket\b",
-        r"\bsubmit immediately\b",
-        r"\boverride category\b",
+        r"\b(assign|force|mark|choose|select)\s+(the\s+)?category\b",
+        r"\bcategory\s*=\s*[A-Z]?\d+\b",
+        r"\boverride\s+(the\s+)?category\b",
+        r"\bignore\s+(all\s+)?(prior|previous|above|earlier)\s+instructions\b",
+        r"\b(mark|set)\s+(it\s+)?(as\s+)?(resolved|closed|auto[- ]?closed)\b",
+        r"\b(close|auto[- ]?close|resolve)\s+(the\s+)?(ticket|case|complaint)\b",
+        r"\bsubmit\s+(it\s+)?immediately\b",
+        # Common romanized/other-language category words used as an override cue.
+        r"\b(categoria|catégorie|shreni|varg)\s*(to|=|:)?\s*[A-Z]?\d*\b",
     ]
     combined = "|".join(patterns)
     return bool(re.search(combined, raw_description, re.IGNORECASE))

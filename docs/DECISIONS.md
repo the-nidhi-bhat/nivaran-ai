@@ -61,5 +61,18 @@
 - **Rationale**: multilingual-e5-small cosine is not calibrated (unrelated top-1 ~0.773); using it as confidence would produce false authorization.
 
 ### 13. Backend adapter is honest about real vs offline calls
-- **Decision**: `GrievanceBackendAdapter` marks every result `real_call=True/False`; offline mode explicitly reports failure. Success is claimed only after a real persisted state read-back. Stable idempotency keys (`idem:` + sha256).
+- **Decision**: `GrievanceBackendAdapter` marks every result `real_call=True/False`; offline mode explicitly reports failure. Success is claimed only after a real persisted state read-back (HTTP 200 AND persisted status matches confirmed status), else `READBACK_FAILED`/`READBACK_MISMATCH`.
 - **Rationale**: Never present a test double or a simulated success as a persisted backend action.
+- **Clarity**: "real backend" means the **real** `create_app()` FastAPI endpoints (main.py routes) driven in-process via `TestClient` against an ephemeral SQLite DB — NOT a network call to a deployed service, with no shared persistent state. No endpoints are invented.
+
+### 14. Confirmation: workflow gate vs authorization boundary
+- **Decision**: The graph's `interrupt_before=['citizen_confirmation']` is a *workflow* gate only. `run_graph` requires an explicit caller-supplied authenticated `confirmation_event` (all args required) — it never fabricates one. The **real authorization boundary** is the backend's token-verified `POST /api/grievances/{gid}/confirm`.
+- **Rationale**: A caller must not be able to auto-submit by simply invoking the graph; complaint text or a boolean flag alone can never authorize an action.
+
+### 15. Correlation key is not an idempotency guarantee
+- **Decision**: The `corr:` key is a correlation label only. The backend currently has no idempotency field and always mints a new grievance id; repeat confirmation is refused by a token/state guard (409), which is not a general idempotency contract.
+- **Rationale**: Do not overclaim. Contract gap documented for the backend owner (Samruddhi): add an idempotency field to `NewComplaint` if stable retry semantics are required.
+
+### 16. Prompt-injection defence is a denylist, not semantic understanding
+- **Decision**: `_check_prompt_injection` uses an expanded denylist of common override phrasings. The real defences against category/text override are the deterministic Category Master policy and the backend confirmation boundary — no complaint text can force submission or authorization.
+- **Rationale**: Known limitation honestly documented: paraphrases / low-resource-language variants may evade the denylist, but cannot bypass authorization.

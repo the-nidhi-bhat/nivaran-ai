@@ -52,7 +52,8 @@ class ComplaintState(TypedDict, total=False):
     draft: Dict[str, Any]
     extracted_facts: List[str]
     candidate_category_id: Optional[str]
-    candidate_confidence: float
+    candidate_confidence: float  # RAW cosine — advisory evidence only, never policy authority
+    effective_category_id: Optional[str]  # category actually sent to backend (policy may override)
 
     # Clarification
     open_questions: List[str]
@@ -70,6 +71,7 @@ class ComplaintState(TypedDict, total=False):
     human_review_required: bool
     policy_rule: str
     route: str
+    policy_confidence: float  # deterministic (0.0/1.0) from abstention_reason, NOT raw cosine
 
     # Retrieval
     retrieval_ids: List[str]
@@ -77,7 +79,7 @@ class ComplaintState(TypedDict, total=False):
     retrieval_mode: str
 
     # Action
-    idempotency_key: str
+    correlation_key: str
     action_result: Dict[str, Any]
 
     # Audit
@@ -102,6 +104,7 @@ def _initial_state(
         "extracted_facts": [],
         "candidate_category_id": None,
         "candidate_confidence": 0.0,
+        "effective_category_id": None,
         "open_questions": [],
         "clarification_round": 0,
         "needs_clarification": False,
@@ -113,24 +116,49 @@ def _initial_state(
         "human_review_required": False,
         "policy_rule": "",
         "route": "",
+        "policy_confidence": 0.0,
         "retrieval_ids": [],
         "supporting_cases": [],
         "retrieval_mode": "",
-        "idempotency_key": "",
+        "correlation_key": "",
         "action_result": {},
         "audit_trace": [],
         "auto_close_decision": {},
     }
 
 
+# Only these named, non-sensitive fields may ever enter a trace. Anything not
+# on this allowlist is silently dropped (denylists miss new field names).
+_SAFE_AUDIT_KEYS = frozenset({
+    "node", "action", "candidate_category_id", "effective_category_id",
+    "retrieval_status", "abstention_reason", "is_protected", "question_count",
+    "needs_clarification", "outcome", "actor", "policy_rule", "human_review",
+    "sensitive", "identity_hiding", "auto_resolution_allowed", "reason_code",
+    "reason", "count", "mode", "protected_records_excluded_at_index", "route",
+    "citizen_confirmed", "candidate_present", "review_overrides_policy",
+    "real_call", "backend_status", "correlation_key", "success", "error_code",
+    "auto_close_allowed", "auto_close_rule", "human_review_required",
+    "trace_length", "margin", "protected_override",
+})
+
+
 def _audit(state: ComplaintState, node: str, action: str, **safe_fields: Any) -> List[Dict[str, Any]]:
-    """Append a privacy-safe audit entry (no raw private text, no tokens)."""
+    """Append a privacy-safe audit entry via an ALLOWLIST of non-sensitive keys.
+
+    Only scalar values are recorded and string values are capped at 80 chars,
+    so no raw complaint text, token or chain-of-thought can leak into a trace.
+    """
     entry = {"node": node, "action": action}
     for key, value in safe_fields.items():
-        # Never copy raw description or secrets into the trace.
-        if key in {"raw_description", "citizen_token", "description"}:
+        if key not in _SAFE_AUDIT_KEYS:
             continue
-        entry[key] = value
+        if value is None or isinstance(value, bool):
+            entry[key] = value
+        elif isinstance(value, (int, float)):
+            entry[key] = value
+        elif isinstance(value, str):
+            entry[key] = value[:80]
+        # nested structures, tokens and any other type are dropped
     return list(state.get("audit_trace", [])) + [entry]
 
 
@@ -154,6 +182,7 @@ def intake_node(state: ComplaintState) -> Dict[str, Any]:
         "extracted_facts": list(draft.get("extracted_facts", [])),
         "candidate_category_id": candidate,
         "candidate_confidence": confidence,
+        "effective_category_id": candidate,  # policy may override with protected meaning
         "open_questions": list(draft.get("open_questions", [])),
         "audit_trace": _audit(
             state, "intake", "structured_draft_generated",
@@ -219,7 +248,17 @@ def citizen_confirmation_node(state: ComplaintState) -> Dict[str, Any]:
 
 
 def policy_gate_node(state: ComplaintState) -> Dict[str, Any]:
-    """Node 4: Deterministic Category Master policy (app.policy), no LLM."""
+    """Node 4: Deterministic Category Master policy (app.policy), no LLM.
+
+    Two hard rules fixed after independent review:
+      * Protected *meaning* (e.g. exposed wire, women/child safety) is ENFORCED:
+        it forces human review and becomes the effective category sent to the
+        backend, even when the E5 candidate is a non-protected category or E5 is
+        unavailable. Protection must not depend on the ranking model.
+      * Raw E5 cosine is never policy confidence. Routing uses a deterministic
+        confidence derived from the classifier's abstention reason; the cosine
+        remains in state as advisory evidence only.
+    """
     from app.intake.classifier import (
         _load_category_master,
         _build_category_representations,
@@ -229,59 +268,84 @@ def policy_gate_node(state: ComplaintState) -> Dict[str, Any]:
 
     candidate = state.get("candidate_category_id")
     protected_ids = _load_protected_categories()
-    flags = protected_ids.get(candidate or "", {}) if candidate else {}
 
-    # Separate authoritative flags — never collapsed into one.
+    # --- Deterministic confidence (NOT raw cosine) -------------------------
+    # A candidate is only present when the classifier had deterministic lexical
+    # support (it abstains to None on LOW_CONFIDENCE/AMBIGUOUS). So presence of a
+    # candidate with an OK/SENSITIVE_HUMAN_ONLY abstention is the evidence.
+    abstention = str((state.get("draft") or {}).get("abstention_reason", ""))
+    policy_confidence = 1.0 if abstention in {"OK", "SENSITIVE_HUMAN_ONLY"} else 0.0
+
+    # --- Protected meaning detection (deterministic lexical evidence) ------
+    reps = _build_category_representations(_load_category_master())
+    meaning = _detect_protected_by_meaning(
+        state["raw_description"], None, reps, protected_ids  # e5_vectors=None: lexical only
+    )
+    meaning_protected = bool(meaning.get("is_protected"))
+    meaning_category = (meaning.get("evidence") or {}).get("category_id")
+
+    # Effective category: start from the ranked candidate, override with the
+    # protected category id when meaning detection found a reliable one.
+    effective = candidate
+    if meaning_protected and meaning_category in protected_ids:
+        effective = meaning_category
+
+    # Flags are read from the EFFECTIVE category (separate authoritative flags).
+    flags = protected_ids.get(effective or "", {}) if effective else {}
     sensitive = bool(flags.get("sensitive", False))
     identity_hiding = bool(flags.get("identity_hiding", False))
     auto_resolution_allowed = bool(flags.get("auto_resolution_allowed", False))
 
-    # Also detect protection by meaning (lexical/E5 fallback), never by ID alone.
-    is_protected = sensitive or identity_hiding or not auto_resolution_allowed
-    if candidate:
-        reps = _build_category_representations(_load_category_master())
-        meaning = _detect_protected_by_meaning(
-            state["raw_description"], None, reps, protected_ids
-        )
-        is_protected = is_protected or bool(meaning.get("is_protected"))
+    is_protected = (
+        sensitive or identity_hiding or not auto_resolution_allowed or meaning_protected
+    )
 
     policy = CategoryPolicy(
-        category_id=candidate or "UNKNOWN",
+        category_id=effective or "UNKNOWN",
         sensitive=sensitive,
         identity_hiding=identity_hiding,
         auto_resolution_allowed=auto_resolution_allowed,
     )
-    decision = requires_human_review(policy, state.get("candidate_confidence"))
+    decision = requires_human_review(policy, policy_confidence)
 
-    # Determine routing. Unknown/low-confidence → human review (never auto-close,
-    # never silently auto-reject); citizen can still submit for review.
-    if decision.human_review:
+    # Enforce human review whenever protection was found by meaning or the
+    # category disallows auto-resolution, regardless of what the ranker said.
+    # (Guards the latent gap where policy.py ignores auto_resolution_allowed.)
+    force_review = meaning_protected or (bool(effective) and not auto_resolution_allowed)
+
+    if force_review or decision.human_review or not decision.allowed:
         route = "human_review"
-    elif decision.allowed:
-        route = "eligible"
     else:
-        route = "human_review"
+        route = "eligible"
+
+    human_review_required = bool(decision.human_review or force_review)
+    policy_rule = decision.rule if decision.human_review else (
+        "SENSITIVE_HUMAN_ONLY" if meaning_protected else decision.rule
+    )
 
     return {
         "is_protected": is_protected,
+        "effective_category_id": effective,
+        "policy_confidence": policy_confidence,
         "policy_snapshot": {
             "category_id": policy.category_id,
             "sensitive": sensitive,
             "identity_hiding": identity_hiding,
             "auto_resolution_allowed": auto_resolution_allowed,
         },
-        "human_review_required": decision.human_review,
-        "policy_rule": decision.rule,
+        "human_review_required": human_review_required,
+        "policy_rule": policy_rule,
         "route": route,
         "audit_trace": _audit(
             state, "policy_gate", "policy_evaluated",
-            policy_rule=decision.rule,
-            human_review=decision.human_review,
+            policy_rule=policy_rule,
+            human_review=human_review_required,
             is_protected=is_protected,
             sensitive=sensitive,
             identity_hiding=identity_hiding,
             auto_resolution_allowed=auto_resolution_allowed,
             reason_code=decision.reason,
+            protected_override=meaning_protected and effective != candidate,
         ),
     }
 
@@ -289,8 +353,9 @@ def policy_gate_node(state: ComplaintState) -> Dict[str, Any]:
 def retrieval_node(state: ComplaintState) -> Dict[str, Any]:
     """Node 5: M1 privacy-filtered semantic case memory; cannot override policy."""
     from app.retrieval.query import search
+    from app.retrieval.index import redact
 
-    candidate = state.get("candidate_category_id")
+    candidate = state.get("effective_category_id") or state.get("candidate_category_id")
     if not candidate:
         return {
             "retrieval_ids": [],
@@ -299,11 +364,10 @@ def retrieval_node(state: ComplaintState) -> Dict[str, Any]:
             "audit_trace": _audit(state, "retrieval", "skipped", reason="no_candidate"),
         }
 
-    # search() normalizes internally and never gates policy. It labels its mode
-    # honestly (semantic vs lexical_fallback) and excludes protected records at
-    # index build time (verified in app.retrieval.index). Retrieved rows are
-    # untrusted evidence: IDs + non-sensitive metadata only.
-    context = search(state["raw_description"], k=5)
+    # Redact identifiers before embedding (defence in depth even though the
+    # model is local). search() normalizes internally and never gates policy; it
+    # labels its mode honestly and excludes protected records at index build.
+    context = search(redact(state["raw_description"]), k=5)
     mode = str(context.get("mode", "lexical_fallback"))
     excluded = int((context.get("stats") or {}).get("excluded_protected", 0))
 
@@ -335,7 +399,7 @@ def decision_node(state: ComplaintState) -> Dict[str, Any]:
     must not block legitimate filing). The backend decides assignment vs review.
     Only a confirmed case with a usable category reaches submission.
     """
-    candidate = state.get("candidate_category_id")
+    candidate = state.get("effective_category_id") or state.get("candidate_category_id")
     confirmed = state.get("citizen_confirmed", False)
 
     if not confirmed:
@@ -366,8 +430,11 @@ def action_node(state: ComplaintState) -> Dict[str, Any]:
             "audit_trace": _audit(state, "action", "skipped", reason="route_not_actionable"),
         }
 
-    idempotency_key = "idem:" + hashlib.sha256(
-        (state["raw_description"] + "|" + str(state.get("candidate_category_id")) + "|"
+    effective = state.get("effective_category_id") or state.get("candidate_category_id")
+    # Correlation label ONLY — the backend has no idempotency field (contract
+    # gap for Samruddhi). It is not a guarantee; it simply links our trace to a call.
+    correlation_key = "corr:" + hashlib.sha256(
+        (state["raw_description"] + "|" + str(effective) + "|"
          + state.get("broad_location", "")).encode("utf-8")
     ).hexdigest()[:16]
 
@@ -375,15 +442,15 @@ def action_node(state: ComplaintState) -> Dict[str, Any]:
     try:
         result: BackendResult = adapter.submit_and_confirm(
             description=state["raw_description"],
-            category_id=state["candidate_category_id"],
+            category_id=effective,
             broad_location=state.get("broad_location", "Nanded"),
-            idempotency_key=idempotency_key,
+            correlation_key=correlation_key,
         )
     finally:
         adapter.close()
 
     return {
-        "idempotency_key": idempotency_key,
+        "correlation_key": correlation_key,
         "action_result": {
             "status": result.status,
             "real_call": result.real_call,
@@ -396,7 +463,7 @@ def action_node(state: ComplaintState) -> Dict[str, Any]:
             real_call=result.real_call,
             backend_status=result.status,
             policy_rule=result.policy_rule,
-            idempotency_key=idempotency_key,
+            correlation_key=correlation_key,
             success=result.success,
             error_code=result.error.split(":")[0] if result.error else None,
         ),
@@ -413,6 +480,7 @@ def audit_node(state: ComplaintState) -> Dict[str, Any]:
         auto_resolution_allowed=bool(flags.get("auto_resolution_allowed", False)),
     )
     # No completion evidence exists at filing time → auto-close must be denied.
+    # Use deterministic policy_confidence, never raw E5 cosine.
     close_decision = evaluate_auto_close(
         policy,
         ClosureEvidence(
@@ -420,7 +488,7 @@ def audit_node(state: ComplaintState) -> Dict[str, Any]:
             officer_completion_verified=False,
             citizen_confirmed_fixed=False,
         ),
-        state.get("candidate_confidence"),
+        state.get("policy_confidence", 0.0),
     )
 
     return {
@@ -498,9 +566,19 @@ def build_complaint_graph(checkpointer: Optional[MemorySaver] = None):
     )
 
 
-def confirmation_event(*, authenticated: bool = True, actor: str = "citizen-1") -> Dict[str, Any]:
-    """Build an explicit, authenticated confirmation event (from an external API)."""
-    return {"confirmed": True, "authenticated": authenticated, "actor": actor}
+def confirmation_event(*, confirmed: bool, authenticated: bool, actor: str) -> Dict[str, Any]:
+    """Build a confirmation event. NO default that fabricates citizen consent.
+
+    The caller (an authenticated UI/API boundary) must supply every field. The
+    graph's confirmation node is a *workflow* gate; the REAL authorization
+    boundary is the backend's token-verified ``POST /api/grievances/{gid}/confirm``.
+    Nothing here derives confirmation from complaint text.
+    """
+    return {
+        "confirmed": bool(confirmed),
+        "authenticated": bool(authenticated),
+        "actor": str(actor or ""),
+    }
 
 
 def run_graph(
@@ -509,12 +587,16 @@ def run_graph(
     language: str = "en",
     broad_location: str = "Nanded",
     clarification_response: str = "",
-    confirm: bool = True,
+    confirmation_event: Optional[Dict[str, Any]] = None,
     thread_id: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Execute the graph, pausing at confirmation and resuming when confirmed.
+    """Execute the graph, pausing at the confirmation boundary.
 
-    Returns a compact, safe result with the final state and full audit trace.
+    CONFIRMATION IS NEVER SYNTHESIZED. The graph halts at ``citizen_confirmation``
+    unless the caller passes an explicit, externally-sourced ``confirmation_event``
+    (see :func:`confirmation_event`). With no event there is no action node and no
+    backend submission. This is the workflow gate; the authoritative authorization
+    remains the backend's token-verified confirm endpoint.
     """
     graph = build_complaint_graph()
     thread = thread_id or uuid.uuid4().hex
@@ -539,7 +621,9 @@ def run_graph(
         return {
             "route": values.get("route"),
             "category_candidate": values.get("candidate_category_id"),
+            "effective_category_id": values.get("effective_category_id"),
             "candidate_confidence": values.get("candidate_confidence"),
+            "policy_confidence": values.get("policy_confidence"),
             "is_protected": values.get("is_protected"),
             "human_review_required": values.get("human_review_required"),
             "policy_rule": values.get("policy_rule"),
@@ -549,11 +633,13 @@ def run_graph(
             "retrieval_ids": values.get("retrieval_ids", []),
         }
 
-    if not confirm:
+    # No explicit confirmation event → halt. Never fabricate consent.
+    if not confirmation_event:
         return {
             "thread_id": thread,
             "paused_at": paused_at,
             "resumed": False,
+            "awaiting_confirmation": True,
             "final_state": safe_final(first_values),
             "audit_trace": first_values.get("audit_trace", []),
         }
@@ -571,10 +657,11 @@ def run_graph(
             "audit_trace": first_values.get("audit_trace", []),
         }
 
-    # Inject the authenticated confirmation event and resume the paused graph.
+    # Resume with the CALLER-SUPPLIED event. citizen_confirmation_node re-validates
+    # it (confirmed + authenticated + actor); an unauthenticated event is rejected.
     graph.update_state(
         config,
-        {"citizen_confirmed": True, "confirmation_event": confirmation_event()},
+        {"citizen_confirmed": True, "confirmation_event": confirmation_event},
     )
     final_values = graph.invoke(None, config=config) or first_values
 

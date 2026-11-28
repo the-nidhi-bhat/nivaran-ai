@@ -98,7 +98,7 @@ class GrievanceBackendAdapter:
         description: str,
         category_id: str,
         broad_location: str,
-        idempotency_key: str,
+        correlation_key: str,
     ) -> BackendResult:
         """Create a server draft and confirm it via the REAL backend.
 
@@ -160,11 +160,36 @@ class GrievanceBackendAdapter:
             confirmed = confirm_resp.json()
 
             # 3. Read back the REAL persisted state via authenticated tracking.
+            #    Success is claimed ONLY when the read-back succeeds AND the
+            #    persisted status matches the confirm response — never on a
+            #    bare 200 from the confirm call alone.
             track_resp = self.client.get(
                 f"/api/grievances/{gid}",
                 headers={"X-Citizen-Token": token},
             )
-            persisted = track_resp.json() if track_resp.status_code == 200 else {}
+            if track_resp.status_code != 200:
+                return BackendResult(
+                    success=False,
+                    operation="submit_and_confirm",
+                    real_call=True,
+                    status="READBACK_FAILED",
+                    error=f"HTTP_{track_resp.status_code} on tracking read-back",
+                    payload={"grievance_id": gid, "correlation_key": correlation_key},
+                )
+            persisted = track_resp.json()
+            expected_status = confirmed.get("status", "")
+            if persisted.get("status") != expected_status:
+                return BackendResult(
+                    success=False,
+                    operation="submit_and_confirm",
+                    real_call=True,
+                    status="READBACK_MISMATCH",
+                    error=(
+                        f"persisted_status={persisted.get('status')} != "
+                        f"confirmed_status={expected_status}"
+                    ),
+                    payload={"grievance_id": gid, "correlation_key": correlation_key},
+                )
 
             return BackendResult(
                 success=True,
@@ -178,7 +203,7 @@ class GrievanceBackendAdapter:
                     "department_id": confirmed.get("department_id"),
                     "persisted_status": persisted.get("status"),
                     "audit_event_count": len(persisted.get("audit", [])),
-                    "idempotency_key": idempotency_key,
+                    "correlation_key": correlation_key,
                 },
             )
         except Exception as exc:  # pragma: no cover - defensive
@@ -195,9 +220,16 @@ class GrievanceBackendAdapter:
         *,
         grievance_id: str,
         citizen_token: str,
-        idempotency_key: str,
+        correlation_key: str,
     ) -> BackendResult:
-        """Retry a confirmation to prove idempotency / refusal of repeats."""
+        """Replay a confirmation to verify repeat-token refusal.
+
+        NOTE: the backend refuses a second confirm for the SAME grievance via a
+        token/state guard (HTTP 409). This is NOT a general idempotency-key
+        guarantee — the backend has no idempotency field and always mints a new
+        grievance_id for a new draft. ``correlation_key`` is a correlation label
+        only (contract gap for Samruddhi).
+        """
         if self.offline or self.client is None:
             return BackendResult(
                 success=False,
@@ -216,7 +248,7 @@ class GrievanceBackendAdapter:
                 real_call=True,
                 status="RETRY_REFUSED" if resp.status_code == 409 else "RETRY_UNEXPECTED",
                 error=f"HTTP_{resp.status_code}",
-                payload={"grievance_id": grievance_id, "idempotency_key": idempotency_key},
+                payload={"grievance_id": grievance_id, "correlation_key": correlation_key},
             )
         except Exception as exc:  # pragma: no cover
             return BackendResult(

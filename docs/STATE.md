@@ -21,10 +21,13 @@ Real `StateGraph` (`backend/App/agents/langgraph_orchestration.py`) with typed `
 
 ### Test evidence (executed)
 - `python test_m2_cases.py` → **8/8 PASS** (English pipeline→C003, Hindi water→C003, Marathi exposed wire→C010 protected, Romanized Hindi→C003, English exposed wire→C010 protected, unknown→None, prompt injection→None, explicit C010→C010).
-- `python test_m3.py` → **33/33 PASS** (Flows A/B/C; unauthenticated confirmation rejected; prompt injection; backend refusal; idempotent retry; offline labelled; missing-E5 fallback; empty input).
+- `python test_m3.py` → **43/43 PASS** (Flows A/B/C; unauthenticated confirmation rejected; no-event never auto-submits; E5-disabled exposed wire still C010+HUMAN_REVIEW; prompt injection; backend refusal; read-back failure → READBACK_FAILED; duplicate confirm refused; offline labelled; empty input).
 - `python demo_m3_trace.py` → real traces captured: both flows pause at `['citizen_confirmation']`, resume True, 8 audit nodes each; Flow C halts with no action; `protected_records_excluded_at_index=127`.
 
 ### Key safety decisions
+- Confirmation: graph `interrupt_before` is a workflow gate; `run_graph` requires an explicit authenticated `confirmation_event` (never fabricated). The REAL authorization boundary is the backend's token-verified `POST /api/grievances/{gid}/confirm`.
+- Backend adapter: real `create_app()` endpoints in-process via `TestClient` + ephemeral SQLite DB — NOT a network call to a deployed service, no shared persistent state. Success requires a verified read-back; `corr:` key is a correlation label only (backend has no idempotency field).
+- Protected meaning is *enforced* in `policy_gate_node` via `effective_category_id` (also when E5 unavailable); routing uses deterministic `policy_confidence`, not raw E5 cosine.
 - E5 cosine is NOT calibrated: protected-meaning detection uses deterministic lexical evidence only; E5 ranks categories, never authorizes policy.
 - Margin/confidence abstention (MIN_CONFIDENCE=0.85, MIN_MARGIN=0.02) with lexical tie-breaker; generic tokens filtered.
 - Sensitive/identity-protected cases remain submittable and route to mandatory human review; never auto-closed/rejected.

@@ -43,9 +43,10 @@
 
 - **Graph**: `backend/app/agents/langgraph_orchestration.py` — `StateGraph` with typed `ComplaintState`, 8 nodes, `MemorySaver` checkpoint, `interrupt_before=['citizen_confirmation']`.
 - **Nodes invoke existing services**: `intake_node` → `IntakeService.build_structured_draft`; `policy_gate_node` → deterministic `app.policy`; `retrieval_node` → `app.retrieval.query.search` (privacy-filtered); `action_node` → typed backend adapter calling Samruddhi's REAL API. No duplicated policy logic, no direct DB writes.
-- **Confirmation is a real boundary**: graph pauses before `citizen_confirmation`; resume requires an explicit authenticated event (`confirmation_event(authenticated=True, actor=...)`). Confirmation is never inferred from complaint text. Unauthenticated confirmation is rejected.
-- **Human review**: sensitive/protected cases (e.g. C010) are still SUBMITTED (filing is never blocked) but route to `HUMAN_REVIEW` and can never be auto-closed/rejected.
-- **Evidence**: `python test_m3.py` → 33/33 pass; `python demo_m3_trace.py` → real traces (pause/resume at confirmation, 8 audit nodes, protected records excluded at index = 127). `python test_m2_cases.py` → 8/8 pass.
+- **Confirmation — two boundaries**: the graph's `interrupt_before=['citizen_confirmation']` is a *workflow* gate; `run_graph` requires an explicit caller-supplied authenticated event (`confirmation_event(confirmed=True, authenticated=True, actor=...)`) and never fabricates one. The **real authorization boundary** is the backend's token-verified `POST /api/grievances/{gid}/confirm`. Confirmation is never inferred from complaint text; unauthenticated confirmation is rejected.
+- **Human review**: sensitive/protected cases (e.g. C010) are still SUBMITTED (filing is never blocked) but route to `HUMAN_REVIEW` and can never be auto-closed/rejected. Protected meaning is now *enforced* in `policy_gate_node` (effective category sent to backend), including when E5 is unavailable.
+- **Backend adapter honesty**: drives the real `create_app()` endpoints in-process via `TestClient` with an ephemeral SQLite DB — NOT a network call to a deployed service, no shared persistent state. Success requires a verified read-back. The `corr:` key is a correlation label only (backend has no idempotency field).
+- **Evidence**: `python test_m3.py` → 43/43 pass; `python demo_m3_trace.py` → real traces (pause/resume at confirmation, 8 audit nodes, protected records excluded at index = 127). `python test_m2_cases.py` → 8/8 pass. Reviewers were read-only and did not execute tests; counts are implementer-reported.
 
 ### Contract gap for Samruddhi (backend owner — do NOT edit teammate files)
 
