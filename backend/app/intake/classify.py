@@ -1,0 +1,141 @@
+"""Category resolution and retrieval assistance for Smart Complaint Assistant (M2 Task 3).
+
+Responsibilities:
+- Retrieve a small lexical baseline context via `app.retrieval.query.search`
+  (honestly labelled; no semantic RAG claimed when model is absent).
+- Resolve the retrieved category against the Category Master fields.
+- Return a classification result with confidence and abstention reasoning.
+- CI-safe: no model imports at module level; retrieval degrades gracefully.
+
+Safety boundaries:
+- Recommendation-only: this module never writes grievances, never sets policy
+  booleans and never auto-submits. The deterministic policy (`app.policy`) stays
+  the sole authority.
+- Fail-closed: if retrieval produces no results, confidence is insufficient, or
+  the resolved category is protected, the module abstains.
+- Redaction applied before any retrieval (handled upstream by service.py).
+"""
+
+from __future__ import annotations
+
+from typing import Sequence
+
+from app.policy import MIN_CONFIDENCE
+from app.retrieval import embed, query as retrieval_query
+from app.retrieval.index import redact
+
+
+def retrieve_context(
+    raw_description: str,
+    *,
+    k: int = 3,
+    data_dir: str | Path | None = None,
+) -> dict:
+    """Retrieve lexical-baseline context for a citizen's raw complaint description.
+
+    Returns a dict with keys: mode, is_semantic_rag, model, retrieval_status,
+    threshold, fallback_reason, results, stats.  Every status is one of:
+    OK | NO_RELEVANT_RESULTS | EMPTY_QUERY | FALLBACK_LEXICAL | NO_RESULTS.
+    """
+    normalized = embed.normalize_text(raw_description)
+    redacted = redact(normalized)
+    context = retrieval_query.search(redacted, k=k, data_dir=data_dir)
+    return context
+
+
+def resolve_category(
+    context: dict,
+    *,
+    protected_categories: dict[str, dict[str, bool]] | None = None,
+) -> dict:
+    """Resolve a candidate category from retrieval context against the Category Master.
+
+    If context has results, the top result's category_id is checked against
+    protected category flags.  Each of sensitive, identity_hiding and
+    auto_resolution_allowed is checked separately per the specification; they
+    are NOT combined into a single privacy flag.  Returns a classification dict
+    with keys: candidate_category_id, candidate_confidence, retrieval_status,
+    is_protected, abstention_reason, source_mode.
+
+    Fail-closed: no results → abstention.  Protected category → abstention.
+    """
+    import json as _json
+
+    results = context.get("results") or []
+    mode = context.get("mode") or "lexical_fallback"
+
+    if not results:
+        return {
+            "candidate_category_id": None,
+            "candidate_confidence": 0.0,
+            "retrieval_status": context.get("retrieval_status") or "NO_RELEVANT_RESULTS",
+            "is_protected": True,
+            "abstention_reason": "INSUFFICIENT_INFORMATION",
+            "source_mode": mode,
+        }
+
+    top = results[0]
+    cat_id = top.get("category_id")
+    raw_score = top.get("score") or 0.0
+
+    # Protect against missing category IDs
+    if not cat_id:
+        return {
+            "candidate_category_id": None,
+            "candidate_confidence": 0.0,
+            "retrieval_status": context.get("retrieval_status") or "NO_RELEVANT_RESULTS",
+            "is_protected": True,
+            "abstention_reason": "UNKNOWN_CATEGORY",
+            "source_mode": mode,
+        }
+
+    # Determine protected status by checking each concept separately.
+    # The three concepts (sensitive, identity_hiding, auto_resolution_allowed)
+    # are inspected individually; they are NOT combined into a single privacy flag.
+    protected_flags = protected_categories or {}
+    sensitive = protected_flags.get(cat_id, {}).get("sensitive", False)
+    identity_hiding = protected_flags.get(cat_id, {}).get("identity_hiding", False)
+    auto_resolution = protected_flags.get(cat_id, {}).get("auto_resolution_allowed", True)
+
+    # Treat category as protected if any of the three concepts demands it.
+    is_protected = sensitive or identity_hiding or not auto_resolution
+
+    abstention_reason = None
+    if is_protected:
+        abstention_reason = "SENSITIVE_HUMAN_ONLY"
+    elif raw_score < MIN_CONFIDENCE:
+        abstention_reason = "LOW_CONFIDENCE"
+
+    # --- Derive extra deterministic fields from the top result's text -------
+    top_text = top.get("basis", "") or top.get("category_id", "") or ""
+    # Urgency/severity/affected/sentiment are lightweight keyword flags;
+    # they are advisory only and do not affect policy or closure decisions.
+    urgency = any(tok in top_text.lower() for tok in [
+        "urgent", "asap", "immediately", "critical", "pressing",
+        "तेज", "आपात", "आपातकाल",
+    ])
+    severity = any(tok in top_text.lower() for tok in [
+        "serious", "severe", "significant", "major", "minor",
+        "गंभीर", "गम्भीर", "हल्की",
+    ])
+    affected = any(tok in top_text.lower() for tok in [
+        "elderly", "children", "many people", "families",
+        "बुजुर्ग", "बच्चे", "बहुत सारे लोग",
+    ])
+    sentiment = any(tok in top_text.lower() for tok in [
+        "concerned", "frustrated", "angry", "worried",
+        "चिंतित", "नाराज", "चिंतित",
+    ])
+
+    return {
+        "candidate_category_id": cat_id,
+        "candidate_confidence": round(raw_score, 4),
+        "retrieval_status": context.get("retrieval_status") or "OK",
+        "is_protected": is_protected,
+        "abstention_reason": abstention_reason,
+        "source_mode": mode,
+        "urgency": urgency,
+        "severity": severity,
+        "affected_population": affected,
+        "advisory_sentiment": sentiment,
+    }
