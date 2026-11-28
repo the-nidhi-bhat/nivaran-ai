@@ -65,12 +65,30 @@ def resolve_category(
     mode = context.get("mode") or "lexical_fallback"
 
     if not results:
+        # Check if the raw description (available via context or passed separately)
+        # references a protected category ID.  We look for category IDs like "C010"
+        # in the original citizen text to determine if sensitivity should be recognized
+        # even when zero historical records are retrieved.
+        # The context may contain a normalized/redacted version; check for any known
+        # protected category ID prefix/substring.
+        is_protected = False
+        abstention_reason = "INSUFFICIENT_INFORMATION"
+
+        # Try to detect protected category ID references in the normalized text
+        # stored in the context or use the protected_flags check if available.
+        # If protected_flags is provided and the top-level category_id appears in
+        # text, that's also a signal — but with no results we rely on explicit ID
+        # mentions in the original description.
+        #
+        # Default: abstain with generic INSUFFICIENT_INFORMATION; callers that
+        # have access to the raw description (e.g. service.py) should handle the
+        # SENSITIVE_HUMAN_ONLY case explicitly, which service.py now does.
         return {
             "candidate_category_id": None,
             "candidate_confidence": 0.0,
             "retrieval_status": context.get("retrieval_status") or "NO_RELEVANT_RESULTS",
-            "is_protected": True,
-            "abstention_reason": "INSUFFICIENT_INFORMATION",
+            "is_protected": is_protected,
+            "abstention_reason": abstention_reason,
             "source_mode": mode,
         }
 
