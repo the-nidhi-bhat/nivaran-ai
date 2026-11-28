@@ -258,3 +258,171 @@ class GrievanceBackendAdapter:
                 status="BACKEND_ERROR",
                 error=f"{type(exc).__name__}: {exc}",
             )
+
+    # ------------------------------------------------------------------
+    # M4 — authorized officer / citizen actions on EXISTING endpoints only
+    # ------------------------------------------------------------------
+
+    def get_officer_queue(self, *, admin_key: str) -> BackendResult:
+        """GET /api/officer/queue — read real queue + work orders (admin key)."""
+        if self.offline or self.client is None:
+            return BackendResult(success=False, operation="get_officer_queue",
+                                 real_call=False, error="BACKEND_UNAVAILABLE_OFFLINE")
+        try:
+            resp = self.client.get("/api/officer/queue",
+                                   headers={"X-Demo-Admin-Key": admin_key})
+            if resp.status_code != 200:
+                return BackendResult(success=False, operation="get_officer_queue",
+                                     real_call=True, status="DENIED",
+                                     error=f"HTTP_{resp.status_code}")
+            data = resp.json()
+            # Expose only safe, non-PII work-order metadata (no descriptions,
+            # no citizen tokens) so callers can reference real work-order ids.
+            safe_orders = [
+                {
+                    "work_order_id": w.get("work_order_id"),
+                    "grievance_id": w.get("grievance_id"),
+                    "department_id": w.get("department_id"),
+                    "state": w.get("state"),
+                    "idempotency_key": w.get("idempotency_key"),
+                }
+                for w in data.get("work_orders", [])
+            ]
+            return BackendResult(
+                success=True, operation="get_officer_queue", real_call=True,
+                status="OK",
+                payload={"case_count": len(data.get("cases", [])),
+                         "work_order_count": len(data.get("work_orders", [])),
+                         "work_orders": safe_orders},
+            )
+        except Exception as exc:  # pragma: no cover
+            return BackendResult(success=False, operation="get_officer_queue",
+                                 real_call=True, status="BACKEND_ERROR",
+                                 error=f"{type(exc).__name__}: {exc}")
+
+    def complete_work_order(self, *, order_id: str, completion_note: str,
+                            admin_key: str) -> BackendResult:
+        """POST /api/officer/work-orders/{id}/complete — real persisted completion.
+
+        Success is claimed only after the officer queue read-back shows the work
+        order in state COMPLETED. No false success on a failed write.
+        """
+        if self.offline or self.client is None:
+            return BackendResult(success=False, operation="complete_work_order",
+                                 real_call=False, error="BACKEND_UNAVAILABLE_OFFLINE")
+        try:
+            resp = self.client.post(
+                f"/api/officer/work-orders/{order_id}/complete",
+                json={"completion_note": completion_note},
+                headers={"X-Demo-Admin-Key": admin_key},
+            )
+            if resp.status_code not in (200, 201):
+                return BackendResult(success=False, operation="complete_work_order",
+                                     real_call=True,
+                                     status="DENIED" if resp.status_code == 403 else
+                                           ("NOT_FOUND" if resp.status_code == 404 else
+                                            ("ALREADY_COMPLETED" if resp.status_code == 409
+                                             else "REJECTED")),
+                                     error=f"HTTP_{resp.status_code}")
+            confirmed = resp.json()
+
+            # Read-back verification via the real queue endpoint.
+            q = self.client.get("/api/officer/queue",
+                                headers={"X-Demo-Admin-Key": admin_key})
+            if q.status_code != 200:
+                return BackendResult(success=False, operation="complete_work_order",
+                                     real_call=True, status="READBACK_FAILED",
+                                     error=f"HTTP_{q.status_code} on queue read-back")
+            orders = q.json().get("work_orders", [])
+            persisted = next((o for o in orders
+                              if o.get("work_order_id") == order_id or
+                              o.get("id") == order_id or
+                              o.get("idempotency_key") == f"initial-route:{order_id}"), None)
+            if not persisted or str(persisted.get("state", "")).upper() != "COMPLETED":
+                return BackendResult(success=False, operation="complete_work_order",
+                                     real_call=True, status="READBACK_MISMATCH",
+                                     error="work order not COMPLETED on read-back")
+            return BackendResult(
+                success=True, operation="complete_work_order", real_call=True,
+                status="COMPLETED", policy_rule="WORK_COMPLETED",
+                payload={"work_order_id": order_id,
+                         "grievance_status": confirmed.get("grievance_status")},
+            )
+        except Exception as exc:  # pragma: no cover
+            return BackendResult(success=False, operation="complete_work_order",
+                                 real_call=True, status="BACKEND_ERROR",
+                                 error=f"{type(exc).__name__}: {exc}")
+
+    def submit_feedback(self, *, grievance_id: str, citizen_token: str,
+                        fixed: bool, note: str = "") -> BackendResult:
+        """POST /api/grievances/{gid}/feedback — real feedback with auto-close policy."""
+        if self.offline or self.client is None:
+            return BackendResult(success=False, operation="submit_feedback",
+                                 real_call=False, error="BACKEND_UNAVAILABLE_OFFLINE")
+        try:
+            resp = self.client.post(
+                f"/api/grievances/{grievance_id}/feedback",
+                json={"citizen_token": citizen_token, "fixed": fixed, "note": note},
+            )
+            if resp.status_code not in (200, 201):
+                return BackendResult(success=False, operation="submit_feedback",
+                                     real_call=True, status="REJECTED",
+                                     error=f"HTTP_{resp.status_code}")
+            data = resp.json()
+            return BackendResult(
+                success=True, operation="submit_feedback", real_call=True,
+                status=data.get("status", "OK"),
+                policy_rule=data.get("policy_rule", ""),
+                payload={"grievance_id": grievance_id,
+                         "auto_closed": data.get("auto_closed", False)},
+            )
+        except Exception as exc:  # pragma: no cover
+            return BackendResult(success=False, operation="submit_feedback",
+                                 real_call=True, status="BACKEND_ERROR",
+                                 error=f"{type(exc).__name__}: {exc}")
+
+    def get_audit(self, *, admin_key: str) -> BackendResult:
+        """GET /api/officer/audit — real persisted audit events (admin key)."""
+        if self.offline or self.client is None:
+            return BackendResult(success=False, operation="get_audit",
+                                 real_call=False, error="BACKEND_UNAVAILABLE_OFFLINE")
+        try:
+            resp = self.client.get("/api/officer/audit",
+                                   headers={"X-Demo-Admin-Key": admin_key})
+            if resp.status_code != 200:
+                return BackendResult(success=False, operation="get_audit",
+                                     real_call=True, status="DENIED",
+                                     error=f"HTTP_{resp.status_code}")
+            events = resp.json()
+            return BackendResult(success=True, operation="get_audit", real_call=True,
+                                 status="OK",
+                                 payload={"event_count": len(events)})
+        except Exception as exc:  # pragma: no cover
+            return BackendResult(success=False, operation="get_audit",
+                                 real_call=True, status="BACKEND_ERROR",
+                                 error=f"{type(exc).__name__}: {exc}")
+
+    def get_insights(self, *, admin_key: str, simulate_days_ahead: int = 0) -> BackendResult:
+        """GET /api/officer/insights — real read-only incident/SLA insights."""
+        if self.offline or self.client is None:
+            return BackendResult(success=False, operation="get_insights",
+                                 real_call=False, error="BACKEND_UNAVAILABLE_OFFLINE")
+        try:
+            resp = self.client.get(
+                f"/api/officer/insights?simulate_days_ahead={simulate_days_ahead}",
+                headers={"X-Demo-Admin-Key": admin_key},
+            )
+            if resp.status_code != 200:
+                return BackendResult(success=False, operation="get_insights",
+                                     real_call=True, status="DENIED",
+                                     error=f"HTTP_{resp.status_code}")
+            data = resp.json()
+            return BackendResult(
+                success=True, operation="get_insights", real_call=True, status="OK",
+                payload={"incident_groups": len(data.get("incident_candidates", [])),
+                         "sla_alerts": len(data.get("sla_alerts", []))},
+            )
+        except Exception as exc:  # pragma: no cover
+            return BackendResult(success=False, operation="get_insights",
+                                 real_call=True, status="BACKEND_ERROR",
+                                 error=f"{type(exc).__name__}: {exc}")
