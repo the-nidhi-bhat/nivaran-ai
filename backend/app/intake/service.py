@@ -52,12 +52,13 @@ class IntakeService:
         results = list(context.get("results") or [])
 
         candidate_category_id = results[0].get("category_id") if results else None
-        candidate_confidence = round(float(results[0].get("score") or 0.0), 4) if results else 0.0
+        raw_score = float(results[0].get("score") or 0.0) if results else 0.0
+        candidate_confidence = round(raw_score, 4) if results else 0.0
 
         abstention_reason = None
         if not candidate_category_id:
             abstention_reason = "INSUFFICIENT_INFORMATION"
-        elif candidate_confidence < MIN_CONFIDENCE:
+        elif raw_score < MIN_CONFIDENCE:
             abstention_reason = "LOW_CONFIDENCE"
 
         return {
