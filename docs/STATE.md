@@ -3,7 +3,10 @@
 ## Current milestone: M3 LangGraph orchestration — COMPLETE (verified)
 
 - **Branch:** `feature/m3-langgraph-orchestration` (stacked on verified M2 head `f5db99f`; M2 not yet merged into `develop`)
-- **Status:** Implementation complete; all tests pass; pending independent review before push/PR.
+- **Status:** COMPLETE — implemented, tested, independently reviewed (all findings fixed), committed, pushed. Draft PR #4 open.
+- **Commits:** `f5b88cb` (implementation) → `ce0f0c0` (docs) → `f5c2507` (review fixes). Local/remote SHA `f5c2507f6f8cd343a1d10f620261d90fc398f418`.
+- **Draft PR #4:** https://github.com/the-nidhi-bhat/nivaran-ai/pull/4 — base `feature/smart-complaint-assistant` (M2 dependency), head `feature/m3-langgraph-orchestration`. Do NOT merge before PR #3 (M2).
+- **Review note:** two independent reviewers were READ-ONLY (no shell) so did NOT execute tests; 8/8 and 43/43 are implementer-reported. Reviewers found and I fixed all critical/major/minor findings.
 - **LangGraph:** `langgraph==0.2.0` (+ `langchain-core==0.2.43`, `langgraph-checkpoint==1.0.12`). Free, local, zero-cost.
 
 ## M3 — what is implemented and verified
@@ -46,7 +49,7 @@ Real `StateGraph` (`backend/App/agents/langgraph_orchestration.py`) with typed `
 - Multilingual-e5-small cosine is uncalibrated; abstention is deterministic, not a calibrated probability.
 
 ## Next actions
-1. Update DECISIONS.md / HANDOFF.md with M3 decisions and backend contract gap.
-2. Independent reviewer + security-reviewer findings.
-3. Commit verified changes on feature branch, push, prepare Draft PR targeting dependency branch (M2 head) until M2 merged.
-4. Continue to next feasible milestone (M4 backend adapters already partially realized by the typed adapter; M8 voice input) without editing teammate-owned files.
+1. ~~Update DECISIONS.md / HANDOFF.md with M3 decisions and backend contract gap.~~ DONE.
+2. ~~Independent reviewer + security-reviewer findings.~~ DONE (all findings fixed in f5c2507).
+3. ~~Commit, push, Draft PR #4 targeting M2 dependency branch.~~ DONE.
+4. Continue to next feasible milestone (M8 multilingual voice input — HackFusion requirement; M4 backend adapters partially realized by the typed adapter) without editing teammate-owned files.
