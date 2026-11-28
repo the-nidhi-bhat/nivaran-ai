@@ -18,6 +18,11 @@ Safety boundaries honoured here:
   abstains; uncertain/insufficient drafts are never submitted downstream.
 - CI-safe: no numpy / sentence-transformers imports at module level; retrieval degrades
   to the labelled lexical baseline instead of failing.
+- Protected-category awareness: categories flagged sensitive/identity_hiding/auto_resolution_allowed=False
+  in the Category Master are honoured with SENSITIVE_HUMAN_ONLY abstention; a protected
+  category may be correctly suggested but remains subject to deterministic privacy and
+  human-review policy.  Never make a grievance unclassifiable merely because its
+  historical records are protected.
 """
 from __future__ import annotations
 
@@ -28,6 +33,28 @@ from typing import Sequence
 from app.policy import MIN_CONFIDENCE
 from app.retrieval import embed, query
 from app.retrieval.index import redact
+
+
+def _load_protected_categories(data_dir: str | Path | None = None) -> set[str]:
+    """Load protected category IDs from the Category Master CSV.
+
+    Returns the set of category IDs where sensitive=True or identity_hiding=True
+    or auto_resolution_allowed=False.  These are the categories that must receive
+    mandatory human review and never auto-close.
+    """
+    import csv
+    from pathlib import Path
+    master_path = Path(data_dir or "data") / "grievance_category_master.csv"
+    protected: set[str] = set()
+    if master_path.is_file():
+        with open(master_path, encoding="utf-8-sig") as f:
+            for row in csv.DictReader(f):
+                sensitive = row.get("sensitive", "").strip().lower() == "true"
+                identity_hiding = row.get("identity_hiding", "").strip().lower() == "true"
+                auto_resolution = row.get("auto_resolution_allowed", "").strip().lower() == "true"
+                if sensitive or identity_hiding or not auto_resolution:
+                    protected.add(row["category_id"])
+    return protected
 
 
 @dataclass(frozen=True)
@@ -51,15 +78,30 @@ class IntakeService:
         source_mode = str(context.get("mode") or "lexical_fallback")
         results = list(context.get("results") or [])
 
-        candidate_category_id = results[0].get("category_id") if results else None
-        raw_score = float(results[0].get("score") or 0.0) if results else 0.0
-        candidate_confidence = round(raw_score, 4) if results else 0.0
+        # Resolve the top candidate category against the Category Master.
+        from app.intake.classify import resolve_category
+        protected = _load_protected_categories(self._data_dir)
+        resolution = resolve_category(context, protected_categories=protected) if results else {
+            "candidate_category_id": None,
+            "candidate_confidence": 0.0,
+            "retrieval_status": context.get("retrieval_status") or "NO_RELEVANT_RESULTS",
+            "is_protected": True,
+            "abstention_reason": "INSUFFICIENT_INFORMATION",
+            "source_mode": source_mode,
+        }
 
-        abstention_reason = None
+        candidate_category_id = resolution.get("candidate_category_id")
+        raw_score = resolution.get("candidate_confidence", 0.0)  # already rounded in resolve_category
+        candidate_confidence = raw_score
+
+        abstention_reason = resolution.get("abstention_reason")
+
+        # If resolution abstained for low confidence or protected category,
+        # preserve the fallback behaviour for the draft output.
         if not candidate_category_id:
-            abstention_reason = "INSUFFICIENT_INFORMATION"
-        elif raw_score < MIN_CONFIDENCE:
-            abstention_reason = "LOW_CONFIDENCE"
+            # keep existing fallback: INSUFFICIENT_INFORMATION if no candidate at all
+            if abstention_reason is None:
+                abstention_reason = "INSUFFICIENT_INFORMATION"
 
         return {
             "candidate_category_id": candidate_category_id,
