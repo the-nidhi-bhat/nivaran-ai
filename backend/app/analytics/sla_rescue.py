@@ -109,8 +109,14 @@ def assess_pre_breach(
         case = next((c for c in cases if c.get("grievance_id") == gid), {})
         cat = case.get("category_id", "")
         policy = slas.get(cat, {})
-        protected = bool(policy.get("sensitive") or policy.get("identity_hiding")) \
-            or bool(case.get("sensitive")) or bool(case.get("identity_hiding"))
+        # Parse both real bools and CSV-style strings ('True'/'False') safely:
+        # bool('False') is truthy, which would mislabel non-protected cases.
+        protected = any(
+            str(v) == "True" for v in (
+                policy.get("sensitive"), policy.get("identity_hiding"),
+                case.get("sensitive"), case.get("identity_hiding"),
+            )
+        )
         severity = "OVERDUE" if hours < 0 else "DUE_SOON"
         alerts.append({
             "grievance_id": gid,

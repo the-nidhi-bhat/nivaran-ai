@@ -202,7 +202,7 @@ def classify_complaint(
             "abstention_reason": "LOW_CONFIDENCE",
             "evidence": {
                 "method": "prompt_injection_resisted",
-                "raw_description": raw_description,
+                "raw_description_redacted": True,
             },
             "urgency": False,
             "severity": False,
@@ -710,6 +710,9 @@ def classify_complaint_with_policy(
 
     # Step 4: Encode the complaint and score categories
     normalized = embed.normalize_text(raw_description)
+    # encode() takes a list of texts; a bare string is iterated per-char.
+    # ModelUnavailable here intentionally propagates to the sole production
+    # caller (service.py broad except), which degrades to real lexical fallback.
     complaint_vec = embed.encode([normalized], "query")[0]
     complaint_vec = [float(x) for x in complaint_vec]
 
@@ -827,7 +830,9 @@ def classify_complaint_with_policy(
     else:
         reason = "OK"
 
-    method = "E5_SEMANTIC" if (e5_available and final_cat in e5_vectors) else "LEXICAL_FALLBACK"
+    method = "E5_SEMANTIC" if (
+        e5_available and final_cat and e5_vectors.get(final_cat) is not None
+    ) else "LEXICAL_FALLBACK"
     result: dict = {
         "candidate_category_id": final_cat,
         "candidate_confidence": final_conf,

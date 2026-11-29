@@ -68,7 +68,7 @@ def _lexical_fallback(query: str, k: int, data_dir, reason: str) -> dict:
             results=results,
             stats={
                 "history_rows": stats.get("loaded_rows", 0),
-                "excluded_protected": stats.get("loaded_rows", 0) - sum(
+                "excluded_protected": sum(
                     1 for r in rows if r["sensitive"] or r["identity_hiding"]
                 ),
             },
