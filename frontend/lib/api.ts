@@ -13,3 +13,12 @@ export async function request<T>(path:string, opts:RequestInit={}):Promise<T>{
 export function jsonRequest(method:string, body:unknown, token?:string):RequestInit{
   return {method,headers:{'Content-Type':'application/json',...(token?{'X-Citizen-Token':token}:{})},body:JSON.stringify(body)};
 }
+export type OfficerCase={grievance_id:string;description_redacted:string;category_id:string;broad_location:string;status:string;department_id:string|null;created_at:string;due_at?:string|null;sensitive:number;identity_hiding:number};
+export type WorkOrder={work_order_id:string;grievance_id:string;department_id:string;state:string;idempotency_key:string;completion_note?:string|null;officer_verified:number;completed_at?:string|null;created_at:string};
+export type OfficerQueue={cases:OfficerCase[];work_orders:WorkOrder[]};
+export type IncidentCandidate={candidate_key:string;category_id:string;broad_location:string;grievance_ids:string[];count:number;status:string;reason:string};
+export type SlaAlert={grievance_id:string;due_at:string;hours_remaining:number;severity:string;basis:string};
+export type Insights={incident_candidates:IncidentCandidate[];sla_alerts:SlaAlert[];analysis_mode:string;simulated_clock:boolean;simulated_days_ahead:number};
+export type SupportingCase={historical_grievance_id:string;category_id:string;score:number;past_status:string;resolution_text?:string|null;basis:string};
+export type CaseMemoryResult={grievance_id:string;retrieval_mode:string;supporting_cases:SupportingCase[]};
+export type Department={department_id:string;department_name:string;source:string;service_scope?:string|null;jurisdiction_type?:string|null;jurisdiction_mapping?:string|null;contact_channel?:string|null;mock_webhook_id?:string|null};
