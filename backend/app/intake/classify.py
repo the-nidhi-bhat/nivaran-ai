@@ -71,7 +71,10 @@ def resolve_category(
         # even when zero historical records are retrieved.
         # The context may contain a normalized/redacted version; check for any known
         # protected category ID prefix/substring.
-        is_protected = False
+        # Fail-closed: with zero retrieved records we cannot prove the complaint is
+        # non-sensitive. Treat as potentially protected so downstream policy applies
+        # mandatory human review (canonical policy + test_no_results_abstains expect True).
+        is_protected = True
         abstention_reason = "INSUFFICIENT_INFORMATION"
 
         # Try to detect protected category ID references in the normalized text

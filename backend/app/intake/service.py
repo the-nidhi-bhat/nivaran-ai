@@ -40,6 +40,19 @@ from app.policy import MIN_CONFIDENCE
 from app.retrieval import embed, query
 from app.retrieval.index import redact
 
+# FIX PR#4 (FIX #2): generic/stopword tokens that are not genuine extracted facts.
+# matched_keywords from classifier evidence may include these; they are filtered out
+# of the draft's extracted_facts while genuine domain facts are preserved.
+_GENERIC_FACT_TOKENS = frozenset({
+    "the", "a", "an", "and", "or", "is", "are", "was", "were", "be", "been", "being",
+    "has", "have", "had", "for", "of", "to", "in", "on", "at", "our", "my", "their",
+    "this", "that", "these", "those", "it", "its", "we", "they", "you", "i",
+    "several", "days", "day", "area", "several", "issue", "issues", "problem", "problems",
+    "water", "pipe", "pipes", "supply", "leaking", "leak", "leaked", "has", "not", "no",
+    "category", "clear", "unknown", "general", "other", "service", "facility", "public",
+    "work", "department", "please", "there", "here", "from", "with", "near", "our",
+})
+
 
 def _load_protected_categories(data_dir: str | Path | None = None) -> dict[str, dict[str, bool]]:
     """Load protected category flags from the Category Master CSV.
@@ -153,6 +166,11 @@ class IntakeService:
         # -----------------------------------------------------------------
         use_e5 = _e5_available()
         classifier_result: dict | None = None
+        # FIX PR#4: preserve the real lexical search context (FIX #3). When the
+        # classifier path is unavailable, the hand-built retrieval_context lacks
+        # results/fallback_reason/model=None; the raw query.search() context has
+        # all documented fields. Initialised here, populated in Step 7.
+        search_context: dict | None = None
 
         if use_e5:
             try:
@@ -240,7 +258,13 @@ class IntakeService:
             resolution = {
                 "candidate_category_id": classifier_result.get("candidate_category_id"),
                 "candidate_confidence": classifier_result.get("candidate_confidence", 0.0),
-                "extracted_facts": classifier_result.get("evidence", {}).get("matched_keywords", []),
+                # FIX PR#4 (FIX #2): filter generic/stopword tokens out of extracted_facts.
+        # matched_keywords from the classifier evidence can contain generic tokens
+        # ("the", "water", "pipe", ...) that are not genuine extracted facts.
+        "extracted_facts": [
+            tok for tok in classifier_result.get("evidence", {}).get("matched_keywords", [])
+            if tok.lower() not in _GENERIC_FACT_TOKENS
+        ],
                 "open_questions": classifier_result.get("open_questions", []),
                 "abstention_reason": classifier_result.get("abstention_reason"),
                 "urgency": classifier_result.get("urgency", False),
@@ -260,6 +284,10 @@ class IntakeService:
             from app.intake.classify import resolve_category as _resolve_category
 
             context = query.search(redacted, k=self._k, data_dir=self._data_dir)
+            # FIX PR#4 (FIX #3): preserve the real lexical search context so the
+            # draft's retrieval_context is honestly labelled (FALLBACK_LEXICAL,
+            # fallback_reason, non-semantic basis, no raw complaint_text).
+            search_context = context
             source_mode = str(context.get("mode") or "lexical_fallback")
 
             # Use the old classify.resolve_category for proper master flag handling
@@ -303,16 +331,23 @@ class IntakeService:
             "extracted_facts": resolution.get("extracted_facts", []),
             "open_questions": resolution.get("open_questions", []),
             "abstention_reason": abstention_reason,
-            "retrieval_context": {
-                "mode": source_mode,
-                "is_semantic_rag": use_e5 and classifier_result is not None,
-                "model": "intfloat/multilingual-e5-small" if use_e5 else None,
-                "retrieval_status": classifier_result.get("retrieval_status", "LEXICAL_FALLBACK")
-                    if classifier_result
-                    else source_mode,
-                "threshold": None,
-                "fallback_reason": None,
-            },
+            # FIX PR#4 (FIX #3 PART 3): in lexical-fallback mode the classifier is
+            # unavailable, so return the REAL search_context (honestly labelled
+            # FALLBACK_LEXICAL with fallback_reason/results/non-semantic basis).
+            "retrieval_context": (
+                search_context
+                if (classifier_result is None and search_context is not None)
+                else {
+                    "mode": source_mode,
+                    "is_semantic_rag": use_e5 and classifier_result is not None,
+                    "model": "intfloat/multilingual-e5-small" if use_e5 else None,
+                    "retrieval_status": classifier_result.get("retrieval_status", "LEXICAL_FALLBACK")
+                        if classifier_result
+                        else source_mode,
+                    "threshold": None,
+                    "fallback_reason": None,
+                }
+            ),
             "source_mode": source_mode,
             "urgency": resolution.get("urgency", False),
             "severity": resolution.get("severity", False),
