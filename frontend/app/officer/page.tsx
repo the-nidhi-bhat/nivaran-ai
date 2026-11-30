@@ -1,4 +1,5 @@
 'use client';
+import {useOfficerCopy} from '@/components/officer/officer-copy';
 import {useRef,useState} from 'react';
 import {ShieldCheck,RefreshCw,KeyRound,Users,FileCheck2,AlarmClock,Network,LayoutDashboard,ListChecks,FileSearch,History,BrainCircuit} from 'lucide-react';
 import {request,jsonRequest,ApiError,type AuditEvent,type OfficerQueue,type Insights,type CaseMemoryResult,type Department} from '@/lib/api';
@@ -8,6 +9,7 @@ import CaseDetail from '@/components/officer/CaseDetail';
 import InsightsPanel from '@/components/officer/InsightsPanel';
 import WorkOrders from '@/components/officer/WorkOrders';
 import CaseMemoryPanel from '@/components/officer/CaseMemory';
+import './officer.css';
 import cachedCategories from '@/data/categories.json';
 
 const SECTIONS=[
@@ -22,6 +24,8 @@ const SECTIONS=[
 ] as const;
 
 export default function Officer(){
+  const {locale,t,statusLabel}=useOfficerCopy();
+  const [menuOpen,setMenuOpen]=useState(false);
   const[key,setKey]=useState('');
   const generation=useRef(0);
   const auditInFlight=useRef<number|null>(null);
@@ -117,7 +121,7 @@ export default function Officer(){
       setInsightsDenied(e instanceof ApiError&&e.status===403);
       setInsightsError(String(e));
     }finally{
-      if(gen===generation.current)setInsightsLoading(false);
+      if(gen===generation.current&&seq===insightsSeq.current)setInsightsLoading(false);
     }
   }
 
@@ -171,7 +175,7 @@ export default function Officer(){
       setMemoryDenied(e instanceof ApiError&&e.status===403);
       setMemoryError(String(e));
     }finally{
-      if(gen===generation.current)setMemoryLoading(false);
+      if(gen===generation.current&&seq===memorySeq.current)setMemoryLoading(false);
     }
   }
 
@@ -189,6 +193,8 @@ export default function Officer(){
   }
 
   function selectCase(gid:string){
+    memorySeq.current++;
+    setMemoryLoading(false);
     setSelectedId(gid);
     setMemoryCaseId(gid);
     setMemory(null);setMemoryError(null);setMemoryDenied(false);
@@ -199,13 +205,13 @@ export default function Officer(){
 
   function showAuditFor(gid:string){
     setAuditScope(gid);
-    document.getElementById('audit')?.scrollIntoView({behavior:'smooth',block:'start'});
+    document.getElementById('audit')?.scrollIntoView({block:'start'});
   }
 
   function findMemoryFor(gid:string){
     setMemoryCaseId(gid);
     void loadMemory(gid);
-    document.getElementById('memory')?.scrollIntoView({behavior:'smooth',block:'start'});
+    document.getElementById('memory')?.scrollIntoView({block:'start'});
   }
 
   async function finish(){
@@ -221,7 +227,7 @@ export default function Officer(){
       const r=await request<{status:string;grievance_status?:string}>(`/api/officer/work-orders/${encodeURIComponent(gid)}/complete`,
         {...jsonRequest('POST',{completion_note:body}),headers:{'X-Demo-Admin-Key':key,'Content-Type':'application/json'}});
       if(gen!==generation.current)return;
-      setResultMessage(`Work order: ${r.status}. Grievance status: ${r.grievance_status||'updated'}. Citizen confirmation is still required before any case can close.`);
+      setResultMessage(`${t("Work order")} · ${statusLabel(r.status)}. ${r.grievance_status ? statusLabel(r.grievance_status) : ""}. ${t("Citizen confirmation is required.")}`);
       setNote('');
       await Promise.all([loadQueue(),loadAudit()]);
     }catch(e){
@@ -237,52 +243,46 @@ export default function Officer(){
   const caseWorkOrder=selectedId?queue?.work_orders.find(w=>w.grievance_id===selectedId)||null:null;
 
   const metrics=[
-    {label:'Cases in queue',Icon:Users,value:queue?queue.cases.length:null,sub:queue?`${queue.cases.filter(c=>c.status==='HUMAN_REVIEW').length} in human review`:'Awaiting dashboard load'},
-    {label:'Open work orders',Icon:FileCheck2,value:queue?queue.work_orders.filter(w=>w.state!=='COMPLETED').length:null,sub:queue?`${queue.work_orders.length} work order(s) total`:'Awaiting dashboard load'},
-    {label:simulateDays>0?'SLA alerts (simulated)':'SLA alerts',Icon:AlarmClock,value:insights?insights.sla_alerts.length:null,sub:insights?`${insights.sla_alerts.filter(a=>a.severity==='OVERDUE').length} overdue${simulateDays>0?' (simulated clock)' :''}`:'Awaiting dashboard load'},
-    {label:'Incident candidates',Icon:Network,value:insights?insights.incident_candidates.length:null,sub:insights?'Heuristic groups · officer review required':'Awaiting dashboard load'},
+    {label:t("Cases in queue"),Icon:Users,value:queue?queue.cases.length:null,sub:queue?`${queue.cases.filter(c=>c.status==='HUMAN_REVIEW').length} · ${t("Human review")}`:t("Awaiting dashboard load")},
+    {label:t("Open work orders"),Icon:FileCheck2,value:queue?queue.work_orders.filter(w=>w.state!=='COMPLETED').length:null,sub:queue?`${queue.work_orders.length} · ${t("Total work orders")}`:t("Awaiting dashboard load")},
+    {label:simulateDays>0?t("SLA alerts (simulated)"):t("SLA alerts"),Icon:AlarmClock,value:insights?insights.sla_alerts.length:null,sub:insights?`${insights.sla_alerts.filter(a=>a.severity==='OVERDUE').length} · ${t("Overdue")}`:t("Awaiting dashboard load")},
+    {label:t("Incident candidates"),Icon:Network,value:insights?insights.incident_candidates.length:null,sub:insights?t("Heuristic groups · officer review required"):t("Awaiting dashboard load")},
   ];
 
-  return <main className="wrap page officer-page">
+  return <main className="wrap page officer-page" lang={locale}>
     <header className="officer-head" id="overview">
       <div>
-        <span className="officer-eyebrow"><ShieldCheck size={15} aria-hidden="true"/> OFFICER COMMAND CENTER · DEMO ACCESS ONLY</span>
-        <h1>From tickets to accountable action.</h1>
-        <p>Review synthetic complaints, mock work orders, incident suggestions and SLA warnings — every decision traceable, nothing auto-closed.</p>
-      </div>
-      <div className="officer-head-meta">
-        <span className="o-flag o-flag--light">Synthetic Nanded demo data</span>
-        <span className="o-flag o-flag--light">Deterministic baseline</span>
-        <span className="o-flag o-flag--light">No real department messages</span>
+        <span className="officer-eyebrow"><ShieldCheck size={16} aria-hidden="true"/> {t("Nanded district · Local demo")}</span>
+        <h1>{t("Officer workspace")}</h1>
+        <p>{t("Review grievances, monitor deadlines and record completed work.")}</p>
       </div>
     </header>
 
-    <div className="notice">Never deploy this demo key mechanism publicly or use real citizen data. Production requires real RBAC, encryption, and protected audit access.</div>
-
     <div className="officer-shell">
-      <nav className="officer-side" aria-label="Officer sections">
-        <p className="officer-side-title">Sections</p>
-        <ul>
-          {SECTIONS.map(({href,label,Icon})=><li key={href}><a href={href}><Icon size={16} aria-hidden="true"/>{label}</a></li>)}
+      <nav className="officer-side" aria-label={t("Officer sections")}>
+        <button type="button" className="officer-menu" aria-expanded={menuOpen} aria-controls="officer-links" onClick={()=>setMenuOpen(!menuOpen)}>{t("Workspace sections")}</button>
+        <p className="officer-side-title">{t("Workspace sections")}</p>
+        <ul id="officer-links" className={menuOpen ? 'is-open' : undefined}>
+          {SECTIONS.map(({href,label,Icon})=><li key={href}><a href={href} onClick={()=>setMenuOpen(false)}><Icon size={16} aria-hidden="true"/>{t(label)}</a></li>)}
         </ul>
-        <p className="micro officer-side-note">All metrics are derived from authorized local API responses. Nothing is predicted or fabricated.</p>
+
       </nav>
 
       <div className="officer-main">
         <section className="card o-card o-command" aria-labelledby="cmd-heading">
           <div className="o-card-head">
-            <div className="icon-heading"><KeyRound size={20} aria-hidden="true"/><h2 id="cmd-heading">Demo access</h2></div>
-            <span className="o-flag o-flag--navy">Key stays in memory only</span>
+            <div className="icon-heading"><KeyRound size={20} aria-hidden="true"/><h2 id="cmd-heading">{t("Demo access")}</h2></div>
+            <span className="o-flag o-flag--navy">{t("Key stays in memory only")}</span>
           </div>
-          <div className="o-command-row">
-            <label className="field o-field"><span>Local demo officer key</span>
-              <input type="password" value={key} onChange={e=>changeKey(e.target.value)} placeholder="Value of NIVARAN_DEMO_ADMIN_KEY" autoComplete="off" spellCheck={false}/>
+          <form className="o-command-row" onSubmit={e=>{e.preventDefault();if(!busy&&key.trim())void refresh();}}>
+            <label className="field o-field"><span>{t("Local demo officer key")}</span>
+              <input type="password" value={key} onChange={e=>changeKey(e.target.value)} placeholder="NIVARAN_DEMO_ADMIN_KEY" autoComplete="off" spellCheck={false}/>
             </label>
-            <button type="button" className="button primary" disabled={busy||!key.trim()} onClick={()=>void refresh()}>
-              <RefreshCw size={17} aria-hidden="true"/> {busy?'Loading…':'Load dashboard'}
+            <button type="submit" className="button primary" disabled={busy||!key.trim()}>
+              <RefreshCw size={17} aria-hidden="true"/> {busy?t("Loading…"):t("Load dashboard")}
             </button>
-          </div>
-          <p className="micro">Editing the key clears all loaded officer data immediately. The key is never persisted to storage, URLs or logs.</p>
+          </form>
+          <p className="micro">{t("Use the local demo key with synthetic cases only. Changing it clears loaded records.")}</p>
         </section>
 
         <div className="metric-grid">
@@ -330,7 +330,7 @@ export default function Officer(){
             simulateDays={simulateDays}
             onSimulateDays={changeSimulateDays}
             onRetry={()=>void loadInsights(simulateDays)}
-            onSelectCase={selectCase}
+            onSelectCase={id=>{selectCase(id);document.getElementById('case-detail')?.focus();}}
           />
           <WorkOrders
             orders={queue?.work_orders||[]}
@@ -350,7 +350,7 @@ export default function Officer(){
           />
           <CaseMemoryPanel
             caseId={memoryCaseId}
-            onCaseIdChange={v=>{setMemoryCaseId(v);setMemory(null);setMemoryError(null);setMemoryDenied(false);}}
+            onCaseIdChange={v=>{memorySeq.current++;setMemoryLoading(false);setMemoryCaseId(v);setMemory(null);setMemoryError(null);setMemoryDenied(false);}}
             memory={memory}
             loading={memoryLoading}
             error={memoryError}

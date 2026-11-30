@@ -5,8 +5,11 @@ export type Grievance={grievance_id:string;description_redacted:string;category_
 export type AuditEvent={event_id:string;grievance_id:string;actor:string;action:string;rule_code:string|null;reason:string;created_at:string};
 export class ApiError extends Error{readonly status:number;constructor(message:string,status:number){super(message);this.status=status;}}
 export async function request<T>(path:string, opts:RequestInit={}):Promise<T>{
-  const res=await fetch(API+path,{...opts,cache:'no-store'});
-  const data=await res.json().catch(()=>({}));
+  const res=await fetch(API+path,{...opts,signal:opts.signal ?? AbortSignal.timeout(15000),cache:'no-store'});
+  const data=await res.json().catch(()=>{
+    if(res.ok) throw new ApiError('The service returned an unreadable response.',502);
+    return {};
+  });
   if(!res.ok)throw new ApiError(typeof data.detail==='string'?data.detail:`Request failed (${res.status}).`,res.status);
   return data as T;
 }

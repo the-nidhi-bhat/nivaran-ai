@@ -1,16 +1,182 @@
 'use client';
-import {useCallback,useEffect,useState} from 'react';import Link from 'next/link';import {ArrowRight,LockKeyhole,Mic,Save,Send} from 'lucide-react';
-import LanguageSwitcher from '@/components/citizen/LanguageSwitcher';import OfflineNotice from '@/components/citizen/OfflineNotice';
-import {type Locale,copy} from '@/lib/i18n';import {request,jsonRequest,type Category,type DraftResponse} from '@/lib/api';import {saveDraft,listDrafts,deleteDraft,type OfflineDraft} from '@/lib/offline';
-import cachedCategories from '@/data/categories.json';
-import VoiceRecorder from '@/components/citizen/VoiceRecorder';
+
+import {useEffect, useRef, useState} from 'react';
+import Link from 'next/link';
+import {FileText, Mic, Save, ShieldCheck} from 'lucide-react';
+import OfflineNotice from '@/components/citizen/OfflineNotice';
 import SaathiConsent from '@/components/citizen/SaathiConsent';
-export default function Citizen(){const [locale,setLocale]=useState<Locale>('en'),[categories,setCategories]=useState<Category[]>([]),[description,setDescription]=useState(''),[category,setCategory]=useState(''),[location,setLocation]=useState(''),[online,setOnline]=useState(true),[assisted,setAssisted]=useState(false),[consent,setConsent]=useState(false),[confirmConsent,setConfirmConsent]=useState(false),[result,setResult]=useState<DraftResponse|null>(null),[error,setError]=useState(''),[info,setInfo]=useState(''),[busy,setBusy]=useState(false),[stored,setStored]=useState<OfflineDraft[]>([]),[resumedId,setResumedId]=useState<string|null>(null);
-const reload=useCallback(()=>{listDrafts().then(setStored).catch(()=>{});},[]);
-useEffect(()=>{setOnline(navigator.onLine);setCategories(cachedCategories);setCategory(cachedCategories[0]?.category_id||'');request<Category[]>('/api/categories').then(d=>{setCategories(d);setCategory(v=>v||d[0]?.category_id||'');}).catch(()=>setInfo('Using locally bundled category labels. Actual server confirmation needs an internet connection.'));reload();},[reload]);
-const t=copy(locale);const chosen=categories.find(x=>x.category_id===category);const protectedCase=!!(chosen?.sensitive||chosen?.identity_hiding);
-async function save(){setError('');setInfo('');if(protectedCase){setError('For privacy, protected complaints cannot be stored in the unencrypted offline demo. Use online assisted filing.');return;}if(!description.trim()||!category||!location.trim()){setError('Complete your complaint, category and broad locality first.');return;}try{await saveDraft({id:crypto.randomUUID(),description,category_id:category,broad_location:location,created_at:new Date().toISOString()});setInfo(t.saved);reload();}catch(e){setError(String(e));}}
-async function create(){setError('');setInfo('');if(!online){setError('You are offline. Save a local draft instead.');return;}if(!consent){setError('Please confirm that you understand this is a synthetic demonstration.');return;}setBusy(true);try{const res=await request<DraftResponse>('/api/grievances',jsonRequest('POST',{description,category_id:category,broad_location:location}));setResult(res);setInfo('Server draft created. Read and confirm before routing.');}catch(e){setError(String(e));}finally{setBusy(false);}}
-async function confirm(){if(!result)return;if(!confirmConsent){setError('Please read the draft and confirm the details first.');return;}setBusy(true);setError('');try{const d=await request<{status:string;policy_rule:string}>(`/api/grievances/${encodeURIComponent(result.grievance_id)}/confirm`,jsonRequest('POST',{citizen_token:result.citizen_token}));setInfo(`Confirmed! Status: ${d.status}. Policy rule: ${d.policy_rule}. Save your ID and private token to track this complaint.`);if(resumedId){await deleteDraft(resumedId);setResumedId(null);reload();}}catch(e){setError(String(e));}finally{setBusy(false);}}
-function restore(d:OfflineDraft){setDescription(d.description);setCategory(d.category_id);setLocation(d.broad_location);setResult(null);setInfo('Offline draft loaded. Review, create an online server draft, then confirm.');setResumedId(d.id);}
-return <main className="wrap page"><div className="page-head"><span className="eyebrow">CITIZEN EXPERIENCE · SETU + SAATHI</span><h1>Tell us what happened.</h1><p>Short steps, clear language, no need to know which department handles the issue.</p></div><div className="two-column"><section className="card form-card"><div className="space-between"><h2>Report a problem</h2><LanguageSwitcher value={locale} onChange={setLocale}/></div><OfflineNotice onChange={setOnline}/><p className="micro">Typed complaints are sent to the mock backend. Optional browser audio capture below is <b>local preview only</b> — not transcribed or submitted.</p><VoiceRecorder /><label className="field">{t.record}<textarea value={description} onChange={e=>setDescription(e.target.value)} placeholder="Example: Our village has had no drinking water for four days." minLength={12} maxLength={4000} rows={5}/></label><label className="field">{t.category}<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">Select category</option>{categories.map(c=><option key={c.category_id} value={c.category_id}>{c.category_id} — {c.subcategory}{c.sensitive?' (private review)':''}</option>)}</select></label><label className="field">{t.location}<input value={location} onChange={e=>setLocation(e.target.value)} placeholder="e.g., Bhokar" maxLength={120}/></label><SaathiConsent label={t.assistant} assisted={assisted} onChange={setAssisted} /><label className="checkline"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/><span>{t.consent}</span></label><div className="action-row"><button className="button secondary" type="button" onClick={save}><Save size={17}/> Save draft locally</button><button disabled={busy||!online} className="button primary" type="button" onClick={create}><Send size={17}/>{busy?'Please wait…':t.create}</button></div>{protectedCase&&<p className="warning">Protected category: local offline saving is disabled to protect privacy.</p>}{error&&<p role="alert" className="error">{error}</p>}{info&&<p role="status" className="success-note">{info}</p>}</section><aside className="side-stack"><section className="card"><div className="icon-heading"><LockKeyhole size={21}/><h2>Confirm the draft</h2></div>{result?<><p className="micro">This is a server draft, not a routed complaint. Check before submitting.</p><div className="ticket">{result.grievance_id}</div><p className="micro"><b>Private tracking token:</b> Save the token below securely. It is shown only now; not stored by this app.</p><code className="token">{result.citizen_token}</code><label className="checkline"><input type="checkbox" checked={confirmConsent} onChange={e=>setConfirmConsent(e.target.checked)}/><span>I reviewed this complaint and confirm it is accurate.</span></label><button disabled={busy} className="button primary full" onClick={confirm}>Confirm and route <ArrowRight size={17}/></button><Link className="text-link" href="/track">Go to tracking</Link></>:<p>No online draft created yet. You will review it here before official submission.</p>}</section><section className="card"><div className="icon-heading"><Save size={21}/><h2>Drafts on this device</h2></div><p className="micro">Stored text is not encrypted at rest; do not enter real personal or sensitive information in this demo.</p>{stored.length===0?<p>No offline drafts yet.</p>:stored.map(d=><div className="saved-draft" key={d.id}><span>{d.description.slice(0,90)}…</span><button className="button small secondary" onClick={()=>restore(d)}>Resume online</button></div>)}</section></aside></div></main>}
+import VoiceRecorder from '@/components/citizen/VoiceRecorder';
+import master from '@/data/categories.json';
+import {ApiError, jsonRequest, request, type Category, type DraftResponse} from '@/lib/api';
+import {citizenText, errorPhrase, langIndex, nextSteps, stages, type CitizenPhrase} from '@/lib/citizen-copy';
+import {categoryName} from '@/lib/category-name';
+import {copy} from '@/lib/i18n';
+import {useLocale} from '@/lib/locale-context';
+import {deleteDraft, listDrafts, saveDraft, type OfflineDraft} from '@/lib/offline';
+import styles from './service.module.css';
+
+export default function Citizen() {
+  const {locale} = useLocale();
+  const t = citizenText(locale);
+  const labels = copy(locale);
+  const [categories, setCategories] = useState<Category[]>(master);
+  const [cached, setCached] = useState(false);
+  const [description, setDescription] = useState('');
+  const [category, setCategory] = useState('');
+  const [location, setLocation] = useState('');
+  const [online, setOnline] = useState(true);
+  const [assisted, setAssisted] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [step, setStep] = useState(0);
+  const [draft, setDraft] = useState<DraftResponse|null>(null);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState<CitizenPhrase|null>(null);
+  const [notice, setNotice] = useState<CitizenPhrase|null>(null);
+  const [busy, setBusy] = useState(false);
+  const [stored, setStored] = useState<OfflineDraft[]>([]);
+  const [localId, setLocalId] = useState<string|null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const panel = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(step);
+  const sending = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    request<Category[]>('/api/categories', {signal:controller.signal}).then(items => {
+      if (Array.isArray(items) && items.length) setCategories(items);
+      else setCached(true);
+    }).catch(() => {
+      if (!controller.signal.aborted) setCached(true);
+    });
+    listDrafts().then(setStored).catch(() => setNotice('storage'));
+    const showRecorder = () => { if (window.location.hash === '#voice-reporting') setVoiceOpen(true); };
+    showRecorder();
+    window.addEventListener('hashchange', showRecorder);
+    return () => { controller.abort(); window.removeEventListener('hashchange', showRecorder); };
+  }, []);
+  useEffect(() => {
+    if (previousStep.current !== step) panel.current?.focus();
+    previousStep.current = step;
+  }, [step]);
+  const chosen = categories.find(item => item.category_id === category);
+  const protectedCase = Boolean(chosen?.sensitive || chosen?.identity_hiding);
+  const valid = description.trim().length >= 12 && chosen && location.trim().length >= 2;
+
+  async function save() {
+    setError(null);
+    setNotice(null);
+    if (!valid || protectedCase) { setError(protectedCase ? 'protected' : 'validate'); return; }
+    setBusy(true);
+    try {
+      const id = localId ?? crypto.randomUUID();
+      await saveDraft({id, description, category_id:category, broad_location:location, created_at:new Date().toISOString()});
+      setLocalId(id);
+      setStored(await listDrafts());
+      setNotice('saved');
+    } catch { setError('storage'); }
+    finally { setBusy(false); }
+  }
+  function review() {
+    setNotice(null);
+    if (!valid) { setError('validate'); return; }
+    setError(null);
+    setConsent(false);
+    setStep(1);
+  }
+  async function prepare() {
+    if (!valid || !online || sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const current = await request<DraftResponse>('/api/grievances', {
+        ...jsonRequest('POST', {description:description.trim(), category_id:category, broad_location:location.trim()}),
+        signal:AbortSignal.timeout(15000),
+      });
+      if (!current.grievance_id || !current.citizen_token || current.status !== 'DRAFT') throw Error();
+      setDraft(current);
+      setStep(2);
+    } catch (e) { setError(errorPhrase(e)); }
+    finally { sending.current = false; setBusy(false); }
+  }
+  async function submit() {
+    if (!consent || !draft || !online || sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const current = draft;
+      const path = '/api/grievances/' + encodeURIComponent(current.grievance_id);
+      let confirmed;
+      try {
+        confirmed = await request<{status:string}>(path + '/confirm', {
+          ...jsonRequest('POST', {citizen_token:current.citizen_token}), signal:AbortSignal.timeout(15000),
+        });
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 409) throw e;
+        confirmed = await request<{status:string}>(path, {headers:{'X-Citizen-Token':current.citizen_token}, signal:AbortSignal.timeout(15000)});
+        if (confirmed.status === 'DRAFT') throw e;
+      }
+      if (!confirmed.status || confirmed.status === 'DRAFT') throw Error();
+      setStatus(confirmed.status);
+      setStep(3);
+      if (localId) {
+        try { await deleteDraft(localId); setStored(await listDrafts()); }
+        catch { setNotice('storage'); }
+      }
+    } catch (e) { setError(errorPhrase(e)); }
+    finally { sending.current = false; setBusy(false); }
+  }
+  function resume(item:OfflineDraft) {
+    setDescription(item.description);
+    setLocation(item.broad_location);
+    setCategory(item.category_id);
+    setLocalId(item.id);
+    setConsent(false);
+    setAssisted(false);
+    setNotice(null);
+    setError(null);
+    panel.current?.focus();
+  }
+  const steps = [t('describe'), t('review'), t('submit'), t('receipt')];
+  return <main className={styles.page}>
+    <header className={styles.intro}><p className={styles.kicker}>NIVARAN / SETU</p><h1>{step===0?t('question'):step===3?t('submitted'):steps[step]}</h1><p>{t('demo')}</p></header>
+    <ol className={styles.progress}>{steps.map((label,i) => <li key={i} aria-current={step===i?'step':undefined}><b>{i+1}</b>{label}</li>)}</ol>
+    <div className={styles.grid}><section className={styles.panel}>
+      <h2 ref={panel} tabIndex={-1}>{steps[step]}</h2>
+      <div hidden><OfflineNotice onChange={setOnline}/></div>
+      {!online && <p role="status" className={styles.note}>{t('offline')}</p>}
+      {step===0 && <form onSubmit={event => {event.preventDefault(); review();}} noValidate>
+        <fieldset disabled={busy}><label className={styles.field}>{labels.record}<textarea required rows={5} maxLength={4000} aria-describedby="issue-hint" value={description} onChange={e=>setDescription(e.target.value)}/></label>
+          <p id="issue-hint">{t('hint')} {t('example')}</p>
+          <details id="voice-reporting" className={styles.details} open={voiceOpen} onToggle={e=>setVoiceOpen(e.currentTarget.open)}>
+            <summary><Mic size={19} aria-hidden="true"/> {t('voice')}</summary><p>{t('voiceHelp')}</p><div lang="en"><VoiceRecorder/></div>
+          </details>
+          <label className={styles.field}>{labels.category}<select required value={category} onChange={e=>setCategory(e.target.value)}>
+            <option value="">{t('choose')}</option>{categories.map(c=><option value={c.category_id} key={c.category_id}>{categoryName(c,locale)}</option>)}
+          </select></label><p>{cached?t('cached'):t('catHelp')}</p>
+          {protectedCase && <p className={styles.note}>{t('protected')}</p>}
+          <label className={styles.field}>{t('place')}<input required maxLength={120} value={location} onChange={e=>setLocation(e.target.value)}/></label>
+          {locale==='en' ? <SaathiConsent label={t('helper')} assisted={assisted} onChange={setAssisted}/> :
+            <><label className={styles.check}><input type="checkbox" checked={assisted} onChange={e=>setAssisted(e.target.checked)}/>{t('helper')}</label>{assisted && <p>{t('helperInfo')}</p>}</>}
+          <div className={styles.actions}><button className={styles.primary}>{t('proceed')}</button>
+            <button type="button" disabled={protectedCase} onClick={save}><Save size={17} aria-hidden="true"/>{t('save')}</button></div>
+        </fieldset></form>}
+      {(step===1 || step===2) && <><p>{t(step===1?'reviewHelp':'routeHelp')}</p><dl className={styles.facts}><dt>{labels.record}</dt><dd>{description}</dd><dt>{labels.category}</dt><dd>{chosen && categoryName(chosen,locale)}</dd><dt>{t('place')}</dt><dd>{location}</dd></dl>
+        {protectedCase && <p className={styles.note}>{t('protected')}</p>}</>}
+      {step===1 && <div className={styles.actions}><button disabled={busy||!online} className={styles.primary} onClick={prepare}>{t(busy?'wait':'prepare')}</button><button disabled={busy} onClick={()=>{setStep(0);setError(null);}}>{t('edit')}</button></div>}
+      {step===2 && <>
+        <label className={styles.check}><input type="checkbox" disabled={busy} checked={consent} onChange={e=>setConsent(e.target.checked)}/>{t('confirm')}</label>
+        <div className={styles.actions}><button disabled={!online||busy||!consent} className={styles.primary} onClick={submit}>{t(busy?'wait':error?'retry':'submit')}</button></div></>}
+      {step===3 && draft && <><p className={styles.badge}><ShieldCheck size={18}/>{stages[status]?.[langIndex[locale]]??status}</p>
+        <dl className={styles.facts}><dt>{t('ref')}</dt><dd><strong>{draft.grievance_id}</strong></dd><dt>{t('token')}</dt><dd><code>{draft.citizen_token}</code></dd></dl>
+        <p>{t('keep')}</p><p>{nextSteps[status]?.[langIndex[locale]]}</p>
+        <div className={styles.actions}><button onClick={async()=>{try{await navigator.clipboard.writeText(draft.grievance_id);setNotice('copied');}catch{setNotice('copyManual');}}}>{t('copyRef')}</button><Link href="/track" className={styles.primary}>{t('track')}</Link><Link className={styles.homeLink} href="/">{t('home')}</Link></div></>}
+      {error && <p role="alert" className={styles.error}>{t(error)}</p>}{notice && <p role="status" className={styles.note}>{t(notice)}</p>}
+    </section><aside id="local-drafts" className={styles.aside}><FileText aria-hidden="true"/><h2>{t('local')}</h2><p>{t('localInfo')}</p>
+      {!stored.length && <p>{t('empty')}</p>}
+      {stored.map(d=><div className={styles.saved} key={d.id}><strong>{d.broad_location}</strong><small>{new Date(d.created_at).toLocaleDateString(locale)}</small>
+        <button disabled={busy||step!==0} onClick={()=>resume(d)}>{t('resume')}</button></div>)}
+    </aside></div>
+  </main>;
+}

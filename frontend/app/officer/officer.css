@@ -1,0 +1,79 @@
+.officer-page {
+  --o-navy: #102d2c;
+  --o-navy-2: #174e43;
+  --o-teal: #11665b;
+  --o-teal-soft: #e8f1e8;
+  --o-muted: #526a60;
+  --o-line: #d6e0d9;
+  --o-amber: #805515;
+  --o-red: #b42318;
+  --o-shadow: 0 2px 6px #102d2c08;
+  max-width: 92rem;
+  padding-top: 1.5rem;
+  background: #faf9f5;
+  overflow-wrap: anywhere;
+}
+.officer-page .officer-head {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-bottom: 1px solid var(--o-line);
+  border-radius: 0;
+  padding: 0 0 1.25rem;
+}
+.officer-page .officer-head h1 {
+  font: 750 clamp(1.85rem,4vw,3rem)/1.2 system-ui,"Noto Sans Devanagari",sans-serif;
+  color: var(--o-navy);
+  margin: .35rem 0;
+}
+.officer-page .officer-head p { color: var(--o-muted); font-size: 1rem; }
+.officer-page .officer-eyebrow { color: var(--o-teal); font-size: .875rem; letter-spacing: .025em; }
+.officer-page .officer-side {
+  display: block;
+  background: var(--o-navy);
+  border-radius: .85rem;
+}
+.officer-page .officer-side-title { color: #c3d7cd; font-size: .8rem; }
+.officer-page .officer-side a { color: #fff; min-height: 3rem; font-size: .95rem; }
+.officer-page .officer-side a svg { color: #9ed6bf; }
+.officer-page .officer-side a:hover,.officer-page .officer-side a:focus-visible { background: #245349; }
+.officer-menu { display: none; }
+.officer-page .metric-grid { border: 1px solid var(--o-line); border-radius: .85rem; overflow: hidden; background: var(--o-line); gap: 1px; }
+.officer-page .metric-card { border: 0; border-radius: 0; box-shadow: none; padding: 1rem; }
+.officer-page .metric-value { font: 720 2rem/1.12 system-ui,sans-serif; font-variant-numeric: tabular-nums; }
+.officer-page .metric-label, .officer-page .metric-sub { font-size: .875rem; letter-spacing: normal; text-transform: none; }
+.officer-page .metric-top { align-items: flex-start; }
+.officer-page .metric-top svg { flex: none; }
+.officer-page .micro,.officer-page .o-queue-desc,.officer-page .o-radar-reason { font-size: .94rem; line-height: 1.55; }
+.officer-page .field,.officer-page .o-queue-top strong,.officer-page .o-fields dd { font-size: .95rem; }
+.officer-page .o-queue-meta,.officer-page .o-fields dt,.officer-page .o-pill,.officer-page .o-flag { font-size: .8rem; letter-spacing: normal; }
+.officer-page .o-flag,.officer-page .o-pill { white-space: normal; }
+.officer-page .o-command-row .o-field,.officer-page .o-field { min-width: 0; }
+.officer-page .button,.officer-page input,.officer-page select { min-height: 3rem; }
+.officer-page .o-chip { min-height: 2.75rem; }
+.officer-page .o-state,.officer-page .o-sim-control,.officer-page .o-detail-desc,.officer-page .o-subcard { background: #f3f6f1; }
+.officer-page .o-state--error { background: #fff2ef; }
+.officer-page .o-state--denied { background: #fff5e1; }
+.officer-page .o-memory-res { max-height: none; overflow: visible; }
+.officer-page .o-command-row { align-items: flex-end; }
+.officer-page :is(section,header)[id] { scroll-margin-top: 7rem; }
+.officer-page .o-card { min-width: 0; border-radius: .85rem; }
+.officer-page .o-form .field { margin-bottom: .7rem; }
+.officer-page .o-pill--navy,.officer-page .o-flag--navy { background: #e8eee9; border-color: var(--o-line); }
+.officer-page .o-skeleton,.officer-page .audit-skeleton { background: #e8eee9; animation: none; }
+.officer-page .o-count:empty { display: none; }
+@media (max-width: 61.25rem) {
+  .officer-page .officer-side { padding: .25rem .75rem; }
+  .officer-side .officer-side-title { display: none; }
+  .officer-menu { display: block; width: 100%; min-height: 3rem; text-align: start; color: white; border: 0; background: transparent; font-weight: 700; }
+  .officer-menu::after { content: '⌄'; float: inline-end; }
+  .officer-page .officer-side ul { display: none; }
+  .officer-page .officer-side ul.is-open { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); }
+  .officer-page .officer-side a { background: transparent; border-color: transparent; white-space: normal; }
+}
+@media (max-width: 35rem) {
+  .officer-page .o-command-row { align-items: stretch; }
+  .officer-page .metric-card { padding: .85rem; }
+  .officer-page .metric-top svg { display: none; }
+  .officer-page .o-controls { align-items: stretch; }
+}

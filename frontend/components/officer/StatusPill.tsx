@@ -1,4 +1,5 @@
 'use client';
+import {useOfficerCopy} from '@/components/officer/officer-copy';
 /** Maps only statuses actually produced by the backend (grievances.status, work_orders.state, insights severity/status). Unknown values fall back to a neutral pill showing the raw value. */
 const TONE:Record<string,'neutral'|'teal'|'navy'|'amber'|'red'|'green'>={
   DRAFT:'neutral',
@@ -14,6 +15,7 @@ const TONE:Record<string,'neutral'|'teal'|'navy'|'amber'|'red'|'green'>={
   REVIEW_REQUIRED:'amber',
 };
 export default function StatusPill({label,tone,className}:{label:string;tone?:'neutral'|'teal'|'navy'|'amber'|'red'|'green';className?:string}){
-  const t=tone||TONE[label]||'neutral';
-  return <span className={`o-pill o-pill--${t}${className?' '+className:''}`}>{label}</span>;
+  const {statusLabel}=useOfficerCopy();
+  const color=tone||TONE[label]||'neutral';
+  return <span className={`o-pill o-pill--${color}${className?' '+className:''}`}>{statusLabel(label)}</span>;
 }

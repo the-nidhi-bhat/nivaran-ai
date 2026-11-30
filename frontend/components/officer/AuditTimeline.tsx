@@ -1,4 +1,5 @@
 'use client';
+import {useOfficerCopy} from '@/components/officer/officer-copy';
 import {useMemo,type ReactNode} from 'react';
 import {History,RefreshCw,ShieldAlert,Inbox} from 'lucide-react';
 import type{AuditEvent} from '@/lib/api';
@@ -20,9 +21,9 @@ const ACTOR_LABEL:Record<string,string>={
   CITIZEN:'Citizen',
 };
 
-function formatTime(iso:string){
+function formatTime(iso:string,locale:string){
   const d=new Date(iso);
-  return Number.isNaN(d.getTime())?iso:d.toLocaleString();
+  return Number.isNaN(d.getTime())?iso:d.toLocaleString(locale);
 }
 
 export type AuditTimelineProps={
@@ -40,6 +41,7 @@ export type AuditTimelineProps={
 };
 
 export default function AuditTimeline({events,loading,error,unauthorized,canRefresh=true,onRetry,caseStatus,grievanceId,onClearScope,filter='',onFilterChange}:AuditTimelineProps){
+  const {locale,t,statusLabel}=useOfficerCopy();
   const query=filter.trim().toLowerCase();
   const scoped=useMemo(()=>{
     if(!events)return null;
@@ -54,42 +56,42 @@ export default function AuditTimeline({events,loading,error,unauthorized,canRefr
 
   const controls=(
     <div className="audit-controls">
-      <label className="field audit-filter"><span>Filter by grievance, actor or rule</span>
+      <label className="field audit-filter"><span>{t("Filter by grievance, actor or rule")}</span>
         <input value={filter} onChange={e=>onFilterChange?.(e.target.value)} placeholder="e.g. NIV-… or AUTO_CLOSE" maxLength={80} type="search"/>
       </label>
-      {grievanceId&&<span className="o-flag o-flag--navy audit-scope">Scoped to <strong>{grievanceId}</strong>
-        {onClearScope&&<button type="button" className="o-scope-clear" onClick={onClearScope}>Show all cases</button>}
+      {grievanceId&&<span className="o-flag o-flag--navy audit-scope">{t("Scoped to")} <strong>{grievanceId}</strong>
+        {onClearScope&&<button type="button" className="o-scope-clear" onClick={onClearScope}>{t("Show all cases")}</button>}
       </span>}
-      <button type="button" className="button secondary small audit-refresh" onClick={onRetry} disabled={loading||!canRefresh} title={canRefresh?'Reload the audit trail':'Enter the demo officer key first'}>
-        <RefreshCw size={15}/> {loading?'Loading…':'Refresh audit'}
+      <button type="button" className="button secondary small audit-refresh" onClick={onRetry} disabled={loading||!canRefresh} title={canRefresh?t("Reload the audit trail"):t("Enter the demo officer key first")}>
+        <RefreshCw size={15}/> {loading?t("Loading…"):t("Refresh audit")}
       </button>
     </div>
   );
 
   let body:ReactNode=null;
   if(loading&&!scoped){
-    body=<div aria-live="polite"><p className="micro" role="status">Loading audit trail…</p>
+    body=<div aria-live="polite"><p className="micro" role="status">{t("Loading audit trail…")}</p>
       <div className="audit-skeleton" aria-hidden="true"/><div className="audit-skeleton" aria-hidden="true"/><div className="audit-skeleton" aria-hidden="true"/></div>;
   }else if(unauthorized){
     body=<div className="audit-state audit-state--denied" role="status">
       <ShieldAlert size={20} aria-hidden="true"/>
-      <div><strong>Audit access denied (403).</strong>
-      <p className="micro">The demo officer key was rejected. Check that <code>NIVARAN_DEMO_ADMIN_KEY</code> matches the value entered above, then refresh.</p>
-      <button type="button" className="button secondary small" onClick={onRetry} disabled={!canRefresh}>Retry</button></div>
+      <div><strong>{t("Audit access denied (403).")}</strong>
+      <p className="micro">{t("Check your demo officer key and try again.")}</p>
+      <button type="button" className="button secondary small" onClick={onRetry} disabled={!canRefresh}>{t("Retry")}</button></div>
     </div>;
   }else if(error){
     body=<div className="audit-state audit-state--error" role="status">
-      <div><strong>Audit trail could not be loaded.</strong>
+      <div><strong>{t("Audit trail could not be loaded.")}</strong>
       <p className="micro">{error}</p>
-      <button type="button" className="button secondary small" onClick={onRetry} disabled={!canRefresh}>Retry</button></div>
+      <button type="button" className="button secondary small" onClick={onRetry} disabled={!canRefresh}>{t("Retry")}</button></div>
     </div>;
   }else if(!scoped){
-    body=<p className="micro" role="status">Enter the demo officer key and load the dashboard to retrieve the audit trail from <code>/api/officer/audit</code>.</p>;
+    body=<p className="micro" role="status">{t("Load the workspace to view recorded decisions.")}</p>;
   }else if(scoped.length===0){
     body=<div className="audit-state" role="status"><Inbox size={20} aria-hidden="true"/>
-      <p className="micro">{grievanceId?<>No audit events recorded yet for <strong>{grievanceId}</strong>. Events appear once a citizen creates and confirms a server draft.</>:<>No audit events recorded yet. Events appear once a citizen creates and confirms a server draft.</>}</p></div>;
+      <p className="micro">{t("No audit events in this view.")}</p></div>;
   }else if(visible.length===0){
-    body=<p className="micro" role="status">No events match “{filter}”. Clear the filter to see all {scoped.length} events.</p>;
+    body=<p className="micro" role="status">{t("No matching events. Clear the filter to see the full list.")}</p>;
   }else{
     body=<ol className="audit-list">
       {visible.map(e=>{
@@ -100,29 +102,29 @@ export default function AuditTimeline({events,loading,error,unauthorized,canRefr
           <div className="audit-meta">
             <div className="audit-case">
               <strong>{e.grievance_id}</strong>
-              {caseStatusValue&&<span className="audit-current-status"><span className="audit-current-status__label">Current case status</span><span className="status-tag audit-status">{caseStatusValue}</span></span>}
+              {caseStatusValue&&<span className="audit-current-status"><span className="audit-current-status__label">{t("Current case status")}</span><span className="status-tag audit-status">{statusLabel(caseStatusValue)}</span></span>}
             </div>
-            <time className="audit-time" dateTime={e.created_at} title={e.created_at}>{formatTime(e.created_at)}</time>
+            <time className="audit-time" dateTime={e.created_at} title={e.created_at}>{formatTime(e.created_at,locale)}</time>
           </div>
           <div className="audit-actor-row">
             <span className={`audit-actor audit-actor--${group}`}>{e.actor}</span>
-            {caption&&<span className="audit-actor-caption">{caption}</span>}
+            {caption&&<span className="audit-actor-caption">{statusLabel(caption)}</span>}
           </div>
           <p className="audit-action">{e.action}
             {e.rule_code&&<span className="audit-rule">{e.rule_code}</span>}
           </p>
           <p className="audit-reason">{e.reason}</p>
-          <small className="audit-event-id">event {e.event_id.slice(0,8)}</small>
+          <small className="audit-event-id">{t("event")} {e.event_id.slice(0,8)}</small>
         </li>;
       })}
     </ol>;
   }
 
   return <section className="card" id="audit" aria-labelledby="audit-heading" aria-busy={loading}>
-    <div className="icon-heading"><History size={21} aria-hidden="true"/><h2 id="audit-heading">Audit trail &amp; decision explainability</h2></div>
-    <p className="micro">Up to <b>200 most recent audit events</b> are returned by <code>/api/officer/audit</code>, newest first: actor, action, timestamp, policy rule and reason. This limits what the endpoint returns per response; it does not limit how many events are stored in the database. <code>POLICY_ENGINE</code> and <code>SYSTEM_ROUTER</code> entries are deterministic policy and routing records, not AI-model decisions. Citizen tokens, raw complaint text and personal identifiers are never part of this feed.</p>
+    <div className="icon-heading"><History size={21} aria-hidden="true"/><h2 id="audit-heading">{t("Decision audit trail")}</h2></div>
+    <p className="micro">{t("The latest 200 events show the actor, time, action, policy rule and reason. The server records policy and routing decisions.")}</p>
     {controls}
     {body}
-    {events&&scoped&&scoped.length>0&&<p className="micro audit-count">{visible.length} of {scoped.length} event(s) shown{grievanceId?` for ${grievanceId}`:''}{query?` matching “${filter}”`:''}. Up to 200 most recent events are returned per refresh.</p>}
+    {events&&scoped&&scoped.length>0&&<p className="micro audit-count">{t("Events shown")} · {visible.length} / {scoped.length}</p>}
   </section>;
 }
