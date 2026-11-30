@@ -86,3 +86,10 @@ CREATE TABLE IF NOT EXISTS closure_contracts (contract_id TEXT PRIMARY KEY, grie
 
 CREATE INDEX IF NOT EXISTS idx_history_category ON history_cases(category_id);
 CREATE INDEX IF NOT EXISTS idx_history_location ON history_cases(broad_location_taluka);
+
+-- Schema version tracking. Singleton row enforced by id PRIMARY KEY CHECK (id = 1).
+CREATE TABLE IF NOT EXISTS schema_version (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  version INTEGER NOT NULL,
+  applied_at TEXT NOT NULL
+);
