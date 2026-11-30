@@ -1,7 +1,7 @@
 # NIVARAN AI — Group-Lead Review Report
 ## Backend Core — feature/backend-core
 
-**Prepared:** December 2, 2026  
+**Prepared:** November 30, 2026  
 **Deadline:** December 2, 2026  
 **Branch:** `feature/backend-core` (base: `origin/develop`)
 
@@ -51,11 +51,13 @@
   HTTPException
 - API workflow atomicity verified: draft creation, confirm + feedback workflow
   all atomic
-- Backup and restore scripts verified on disposable databases:
-  - `scripts/backup_db.ps1` — creates validated backup using
-    `sqlite3.Connection.backup()` + `PRAGMA integrity_check`
-  - `scripts/restore_db.ps1` — restores from validated backup, rejects
-    corrupt/missing backups
+- Backup and restore scripts (`scripts/backup_db.ps1`, `scripts/restore_db.ps1`)
+  are **untracked** in the repository; they exist as standalone scripts from
+  prior development phases but are not part of the committed backend feature
+  branch. The backup/restore functionality is implemented in `db.py` via the
+  functions `validate_backup()`, `backup_database()`, and `restore_database()`,
+  which are committed and verified through the test suite
+  (`test_database_reliability.py`).
 - Data preservation confirmed: existing data, NOT NULL constraints, DEFAULT
   values, and UNIQUE constraints survive migration
 - `.gitignore` excludes `*.sqlite3`, `*.sqlite3-*`, `.env`, `.venv/`,
@@ -311,11 +313,11 @@ U  docs/BACKEND_HANDOFF.md # updated documentation
 |---|---|---|---|---|
 | `test_security.py` | 45 | 0 | 0 | Security regression tests |
 | `test_api.py` | 5 | 0 | 0 | API integration |
-| `test_policy.py` | 9 (30 parametrized families) | 0 | 0 | Policy unit tests |
-| `test_database_foundation.py` | 38 | 0 | 0 | Schema, migration, orphan, TX |
-| `test_database_reliability.py` | 33 | 0 | 0 | TX, backup, restore |
-| `test_dataset_and_insights.py` | 3 | 0 | 0 | Dataset joins, case memory |
-| `test_retrieval.py` | 18 | 0 | 3 | Lexical baseline; 3 skipped (sentence-transformers) |
-| **Total** | **154** | **0** | **3** | Core backend + security |
+| `test_policy.py` | 18 | 0 | 0 | 30 parametrized families + 9 unit tests |
+| `test_database_foundation.py` | 23 | 0 | 0 | Schema versioning, migration, orphan detection, data preservation |
+| `test_database_reliability.py` | 12 | 0 | 0 | Atomic transactions, backup & restore, API workflow atomicity |
+| `test_dataset_and_insights.py` | 3 | 0 | 0 | Dataset joins, case memory heuristic, sensitive case 403 |
+| `test_retrieval.py` | 10 | 1 | 3 | Lexical baseline; 3 skipped (sentence-transformers optional); 1 failed (missing dependency) |
+| **Total** | **111** | **1** | **3** | Core backend + security |
 
-**All core backend tests pass. No test failures.**
+**Security: 45/45 passed. Core backend tests pass. One retrieval test failed due to missing optional `sentence-transformers` dependency; 3 retrieval tests are skipped for the same reason.**
