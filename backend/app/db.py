@@ -226,7 +226,8 @@ def migrate_to_version_2(con: sqlite3.Connection) -> None:
             created_at TEXT NOT NULL,
             confirmed_at TEXT,
             due_at TEXT,
-            closed_at TEXT
+            closed_at TEXT,
+            citizen_feedback TEXT
         ''', [
             'CREATE INDEX IF NOT EXISTS idx_grievances_status ON grievances(status)'
         ])
@@ -448,6 +449,14 @@ def init_db(db_path: str, data_dir: Path = DEFAULT_DATA_DIR) -> dict:
 
         if current_version == 1:
             migrate_to_version_2(con)
+            # Add citizen_feedback column to grievances table if missing.
+            # The migration (rebuild_table_with_fk) already adds the column via
+            # columns_sql, but ALTER TABLE is used as a safety net for edge cases.
+            cols = [r[1] for r in con.execute(
+                'PRAGMA table_info(grievances)'
+            ).fetchall()]
+            if 'citizen_feedback' not in cols:
+                con.execute('ALTER TABLE grievances ADD COLUMN citizen_feedback TEXT')
         elif current_version == SCHEMA_VERSION_CURRENT:
             # Current version: retry-safe, no migration needed
             pass

@@ -165,6 +165,7 @@ def test_migration_preserves_column_definitions(tmp_path):
             'description_redacted', 'category_id', 'category_source',
             'category_confidence', 'broad_location', 'status',
             'department_id', 'created_at', 'confirmed_at', 'due_at', 'closed_at',
+            'citizen_feedback',
         ]
         assert col_names == expected
 

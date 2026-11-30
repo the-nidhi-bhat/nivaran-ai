@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS grievances (
   created_at TEXT NOT NULL,
   confirmed_at TEXT,
   due_at TEXT,
-  closed_at TEXT
+  closed_at TEXT,
+  citizen_feedback TEXT
 );
 CREATE TABLE IF NOT EXISTS work_orders (
   work_order_id TEXT PRIMARY KEY,

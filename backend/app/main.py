@@ -238,7 +238,7 @@ def create_app(db_path=None,data_dir=None):
                     raise HTTPException(409,'Already closed. A separate appeal workflow is needed.')
                 work=con.execute('SELECT * FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC LIMIT 1',(gid,)).fetchone()
                 if not body.fixed:
-                    con.execute("UPDATE grievances SET status='REOPENED' WHERE grievance_id=?",(gid,))
+                    con.execute("UPDATE grievances SET status='REOPENED', citizen_feedback=? WHERE grievance_id=?",(body.note,gid))
                     log(con,gid,'CITIZEN','DISPUTE','CITIZEN_DISPUTE','Citizen says not fixed; assigned to follow-up queue.')
                     return {'status':'REOPENED','auto_closed':False,'reason':'Citizen dispute triggers follow-up.'}
                 # Check audit events for an unresolved dispute.

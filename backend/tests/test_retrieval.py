@@ -191,6 +191,7 @@ def test_unrelated_query_returns_no_relevant_results():
 
 def test_repeated_index_loading_uses_cache(monkeypatch, tmp_path):
     pytest.importorskip("numpy")  # CI installs only backend/requirements.txt (no numpy)
+    pytest.importorskip("sentence_transformers")  # optional; skip if absent
     monkeypatch.setenv("NIVARAN_RETRIEVAL_CACHE_DIR", str(tmp_path))
     first = index.load_or_build(DATA_DIR)
     assert first["stats"]["cache_hit"] is False
