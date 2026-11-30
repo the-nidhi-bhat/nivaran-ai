@@ -94,9 +94,27 @@ export const guides = {
         "Inside the prototype",
         "प्रोटोटाइप की तकनीक",
         "प्रात्यक्षिकातील तंत्रज्ञान",
-        "Next.js, React and TypeScript power the interface. FastAPI handles requests and SQLite stores demo actions. Case Memory uses word matching. Voice transcription, vector search and AI orchestration await integration.",
-        "इंटरफ़ेस Next.js, React और TypeScript में है। FastAPI अनुरोध संभालता है और SQLite डेमो की कार्रवाइयां सहेजता है। पुराने उदाहरण शब्दों से खोजे जाते हैं। वाणी से लेखन, वेक्टर खोज और AI एजेंट अभी जुड़े नहीं हैं।",
-        "इंटरफेस Next.js, React आणि TypeScript मध्ये आहे. FastAPI विनंत्या हाताळते आणि SQLite डेमोच्या कृती साठवते. जुनी उदाहरणे शब्दांवरून शोधली जातात. आवाजाचे लेखन, व्हेक्टर शोध आणि AI एजंट अजून जोडलेले नाहीत."
+        "This portal uses Next.js, FastAPI and SQLite. The demo records confirmed complaints, policy decisions and officer actions. Its Case Memory uses word matching.",
+        "यह पोर्टल Next.js, FastAPI और SQLite पर चलता है। डेमो में पुष्ट शिकायतें, नियमों के फैसले और अधिकारियों की कार्रवाई दर्ज होती है। पुराने मामले शब्दों से खोजे जाते हैं।",
+        "हे पोर्टल Next.js, FastAPI आणि SQLite वापरते. डेमोमध्ये पुष्टी केलेल्या तक्रारी, नियमांनुसार घेतलेले निर्णय आणि अधिकाऱ्यांच्या कृती नोंदवल्या जातात. जुनी प्रकरणे शब्दांवरून शोधली जातात."
+      ],
+      [
+        "ai-services",
+        "AI services and the citizen form",
+        "AI सेवाएँ और नागरिक फ़ॉर्म",
+        "AI सेवा आणि नागरिकांचा फॉर्म",
+        "The separate AI implementation includes E5 embedding retrieval with a lexical fallback, structured intake, LangGraph orchestration and local speech transcription. The citizen form currently supports typed reports and local recording preview. Category suggestions, follow-up questions and transcription still need citizen API connections.",
+        "अलग AI कार्यान्वयन में E5 एम्बेडिंग से खोज, विकल्प के रूप में शब्द खोज, शिकायत विश्लेषण, LangGraph और स्थानीय वाणी से लेखन शामिल हैं। इस फ़ॉर्म में शिकायत लिख सकते हैं और अपनी रिकॉर्डिंग सुन सकते हैं। श्रेणी सुझाव, अतिरिक्त सवाल और वाणी से लेखन के लिए अभी नागरिक API जुड़ना बाकी है।",
+        "स्वतंत्र AI अंमलबजावणीत E5 एम्बेडिंगवर आधारित शोध, पर्यायी शब्दशोध, तक्रारीचे विश्लेषण, LangGraph आणि स्थानिक आवाजाचे लेखन आहे. या फॉर्ममध्ये तक्रार लिहिता येते आणि रेकॉर्डिंग ऐकता येते. वर्ग सुचवणे, पुढील प्रश्न आणि आवाजाचे लेखन यांसाठी नागरिक API जोडणे बाकी आहे."
+      ],
+      [
+        "integration-contracts",
+        "Missing contracts for AI and backend integration",
+        "AI और बैकएंड एकीकरण के लिए अनुबंध अनुपलब्ध",
+        "AI आणि बॅकएंड एकत्रीकरणासाठी करार उपलब्ध नाहीत",
+        "Nidhi's AI modules (retrieval, intake, orchestration, transcription) run as Python imports but have no citizen HTTP endpoints yet. Samruddhi's backend still needs escalation, outbox, incident approval, persisted SLA alerts, trace publishing and optional confidence fields.",
+        "निधि के AI मॉड्यूल (खोज, विश्लेषण, ऑर्केस्ट्रेशन, लेखन) अभी पायथन इंपोर्ट के रूप में चलते हैं, जिनके नागरिक HTTP एंडपॉइंट अभी नहीं हैं। समृद्धि के बैकएंड को अभी वृद्धि, आउटबॉक्स, घटना मंजूरी, स्थिर एसएलए अलर्ट, ट्रेस प्रकाशन और वैकल्पिक भरोसेमंद फ़ील्ड चाहिए।",
+        "निधीच्या AI गटांत (खोज, विश्लेषण, ऑर्केस्ट्रेशन, लेखन) पायथन आयंपॉट म्हणून चालते, पण नागरिक HTTP एंडपॉइंट अद्याप नाहीत. समृद्धीच्या बॅकएंडला अद्याप वाढीव, बाहेर पाठवणे, घटना मंजूरी, स्थिर एसएलए अलर्ट, ट्रेस प्रकाशन आणि वैकल्पिक भरोसेमंद क्षेत्रांची गरज आहे."
       ]
     ]
   },

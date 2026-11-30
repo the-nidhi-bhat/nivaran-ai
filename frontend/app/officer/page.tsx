@@ -6,7 +6,10 @@ import {request,jsonRequest,ApiError,type AuditEvent,type OfficerQueue,type Insi
 import AuditTimeline from '@/components/officer/AuditTimeline';
 import CaseQueue from '@/components/officer/CaseQueue';
 import CaseDetail from '@/components/officer/CaseDetail';
+import HumanReviewWorkbench from '@/components/officer/HumanReviewWorkbench';
+import IncidentEvidenceCard from '@/components/officer/IncidentEvidenceCard';
 import InsightsPanel from '@/components/officer/InsightsPanel';
+import NotificationsPanel from '@/components/officer/NotificationsPanel';
 import WorkOrders from '@/components/officer/WorkOrders';
 import CaseMemoryPanel from '@/components/officer/CaseMemory';
 import './officer.css';
@@ -64,6 +67,7 @@ export default function Officer(){
   const[selectedId,setSelectedId]=useState<string|null>(null);
   const[selectedOrder,setSelectedOrder]=useState('');
   const[note,setNote]=useState('');
+  const[citizenToken,setCitizenToken]=useState('');
   const[resultMessage,setResultMessage]=useState<string|null>(null);
   const[busy,setBusy]=useState(false);
   const[completing,setCompleting]=useState(false);
@@ -80,7 +84,7 @@ export default function Officer(){
     setSimulateDays(0);
     setAudit(null);setAuditLoading(false);setAuditError(null);setAuditDenied(false);setAuditScope(null);
     setMemory(null);setMemoryLoading(false);setMemoryError(null);setMemoryDenied(false);setMemoryCaseId('');
-    setSelectedId(null);setSelectedOrder('');setNote('');setResultMessage(null);
+    setSelectedId(null);setSelectedOrder('');setNote('');setCitizenToken('');setResultMessage(null);
     setQuery('');setStatusFilter('');setAuditFilter('');
     departmentsLoaded.current=false;
     setBusy(false);
@@ -283,6 +287,9 @@ export default function Officer(){
             </button>
           </form>
           <p className="micro">{t("Use the local demo key with synthetic cases only. Changing it clears loaded records.")}</p>
+          <label className="field o-field"><span>Citizen token (for agent actions)</span>
+            <input type="password" value={citizenToken} onChange={e=>setCitizenToken(e.target.value)} placeholder="Private tracking token" autoComplete="off" spellCheck={false}/>
+          </label>
         </section>
 
         <div className="metric-grid">
@@ -358,7 +365,11 @@ export default function Officer(){
             canLoad={!!key.trim()}
             onSearch={()=>void loadMemory(memoryCaseId)}
           />
+          <IncidentEvidenceCard key={key} grievanceId={selectedId} />
         </div>
+
+        <HumanReviewWorkbench key={key} grievanceId={selectedId} citizenToken={citizenToken} />
+        <NotificationsPanel key={key} grievanceId={selectedId} />
 
         <AuditTimeline
           events={audit}

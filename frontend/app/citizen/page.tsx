@@ -60,12 +60,19 @@ export default function Citizen() {
   }, [step]);
   const chosen = categories.find(item => item.category_id === category);
   const protectedCase = Boolean(chosen?.sensitive || chosen?.identity_hiding);
-  const valid = description.trim().length >= 12 && chosen && location.trim().length >= 2;
+  const missing = description.trim().length < 12 ? 'description' : !chosen ? 'category' : location.trim().length < 2 ? 'location' : null;
+  const valid = missing === null;
+  function explainMissing() {
+    if (missing === null) return;
+    setError(({description:'needDescription', category:'needCategory', location:'needLocation'} as const)[missing]);
+    document.getElementById('complaint-' + missing)?.focus();
+  }
 
   async function save() {
     setError(null);
     setNotice(null);
-    if (!valid || protectedCase) { setError(protectedCase ? 'protected' : 'validate'); return; }
+    if (!valid) { explainMissing(); return; }
+    if (protectedCase) { setError('protected'); return; }
     setBusy(true);
     try {
       const id = localId ?? crypto.randomUUID();
@@ -78,7 +85,7 @@ export default function Citizen() {
   }
   function review() {
     setNotice(null);
-    if (!valid) { setError('validate'); return; }
+    if (!valid) { explainMissing(); return; }
     setError(null);
     setConsent(false);
     setStep(1);
@@ -147,16 +154,16 @@ export default function Citizen() {
       <div hidden><OfflineNotice onChange={setOnline}/></div>
       {!online && <p role="status" className={styles.note}>{t('offline')}</p>}
       {step===0 && <form onSubmit={event => {event.preventDefault(); review();}} noValidate>
-        <fieldset disabled={busy}><label className={styles.field}>{labels.record}<textarea required rows={5} maxLength={4000} aria-describedby="issue-hint" value={description} onChange={e=>setDescription(e.target.value)}/></label>
+        <fieldset disabled={busy}><label className={styles.field}>{labels.record}<textarea id="complaint-description" required rows={5} maxLength={4000} aria-describedby="issue-hint" aria-invalid={error==='needDescription'} value={description} onChange={e=>{setDescription(e.target.value);setError(null);}}/></label>
           <p id="issue-hint">{t('hint')} {t('example')}</p>
           <details id="voice-reporting" className={styles.details} open={voiceOpen} onToggle={e=>setVoiceOpen(e.currentTarget.open)}>
             <summary><Mic size={19} aria-hidden="true"/> {t('voice')}</summary><p>{t('voiceHelp')}</p><div lang="en"><VoiceRecorder/></div>
           </details>
-          <label className={styles.field}>{labels.category}<select required value={category} onChange={e=>setCategory(e.target.value)}>
+          <label className={styles.field}>{labels.category}<select id="complaint-category" required value={chosen?.category_id ?? ''} aria-invalid={error==='needCategory'} onChange={e=>{setCategory(e.target.value);setError(null);}}>
             <option value="">{t('choose')}</option>{categories.map(c=><option value={c.category_id} key={c.category_id}>{categoryName(c,locale)}</option>)}
           </select></label><p>{cached?t('cached'):t('catHelp')}</p>
           {protectedCase && <p className={styles.note}>{t('protected')}</p>}
-          <label className={styles.field}>{t('place')}<input required maxLength={120} value={location} onChange={e=>setLocation(e.target.value)}/></label>
+          <label className={styles.field}>{t('place')}<input id="complaint-location" required maxLength={120} aria-invalid={error==='needLocation'} value={location} onChange={e=>{setLocation(e.target.value);setError(null);}}/></label>
           {locale==='en' ? <SaathiConsent label={t('helper')} assisted={assisted} onChange={setAssisted}/> :
             <><label className={styles.check}><input type="checkbox" checked={assisted} onChange={e=>setAssisted(e.target.checked)}/>{t('helper')}</label>{assisted && <p>{t('helperInfo')}</p>}</>}
           <div className={styles.actions}><button className={styles.primary}>{t('proceed')}</button>
