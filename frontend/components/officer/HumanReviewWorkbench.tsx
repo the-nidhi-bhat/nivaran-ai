@@ -6,21 +6,27 @@ import {agentRun,getCaseMemory} from '@/lib/api';
 import StatusPill from '@/components/officer/StatusPill';
 
 export type HumanReviewWorkbenchProps={
-  key:string;
+  adminKey:string;
   grievanceId?:string|null;
-  citizenToken?:string|null;
 };
 
-const ACTIONS=[
-  {value:'confirm_complaint',label:'Confirm complaint (DRAFT \u2192 ASSIGNED/HUMAN_REVIEW)',needsToken:true},
-  {value:'submit_feedback',label:'Submit feedback (fixed / dispute)',needsToken:true},
+type ActionDef={
+  value:string;
+  label:string;
+  needsToken:boolean;
+  blocked?:boolean;
+};
+
+const ACTIONS:ActionDef[]=[
   {value:'complete_work_order',label:'Complete work order (officer assertion)',needsToken:false},
   {value:'get_case_status',label:'Get case status & audit trace',needsToken:false},
-  {value:'clear_dispute',label:'Clear dispute (authorized admin only)',needsToken:false},
-] as const;
+  {value:'clear_dispute',label:'Clear dispute (blocked - backend not operational)',needsToken:false,blocked:true},
+];
 
-export default function HumanReviewWorkbench({key,grievanceId,citizenToken}:HumanReviewWorkbenchProps){
-  const [action,setAction]=useState<string>('get_case_status');
+type ActionType=ActionDef['value'];
+
+export default function HumanReviewWorkbench({adminKey,grievanceId}:HumanReviewWorkbenchProps){
+  const [action,setAction]=useState<ActionType>('get_case_status');
   const [payload,setPayload]=useState<Record<string,string>>({});
   const [result,setResult]=useState<Record<string,unknown>|null>(null);
   const [loading,setLoading]=useState(false);
@@ -33,14 +39,13 @@ export default function HumanReviewWorkbench({key,grievanceId,citizenToken}:Huma
     e.preventDefault();
     setError(null);setResult(null);setCaseMemory(null);setLoading(true);
     try{
-      const body:any={action,payload:Object.fromEntries(Object.entries(payload).filter(([,v])=>v!=''))};
-      if(citizenToken)body.citizen_token=citizenToken;
-      const r=await agentRun(action,body,citizenToken??undefined,key);
+      const cleanPayload=Object.fromEntries(Object.entries(payload).filter(([,v])=>v!==''&&v!==null));
+      const r=await agentRun(action,cleanPayload,undefined,adminKey);
       setResult(r);
       // Also fetch case memory if we have a grievance id
       if(grievanceId){
         try{
-          setCaseMemory(await getCaseMemory(grievanceId,key));
+          setCaseMemory(await getCaseMemory(grievanceId,adminKey));
         }catch{}
       }
     }catch(e:any){
@@ -57,25 +62,11 @@ export default function HumanReviewWorkbench({key,grievanceId,citizenToken}:Huma
     <div className="o-form" style={{marginTop:'10px'}}>
       <label className="field o-field"><span>Action</span>
         <select value={action} onChange={e=>{setAction(e.target.value);setPayload({});}} disabled={loading}>
-          {ACTIONS.map(a=><option key={a.value} value={a.value} disabled={a.needsToken&&!citizenToken}>{a.label}{a.needsToken&&!citizenToken?' \u2014 citizen token required':''}</option>)}
+          {ACTIONS.map(a=><option key={a.value} value={a.value} disabled={a.blocked}>{a.label}{a.blocked?' \u2014 blocked':''}</option>)}
         </select>
       </label>
       {selectedAction&&(
         <>
-        {selectedAction.value==='confirm_complaint'&&(
-          <>
-          <label className="field o-field"><span>Grievance ID</span><input value={payload.grievanceId??(grievanceId??'')} onChange={e=>setPayload({...payload,grievanceId:e.target.value})} placeholder="NIV-..." className="o-mono"/></label>
-          <label className="field o-field"><span>Citizen token</span><input value={payload.citizenToken??citizenToken??''} onChange={e=>setPayload({...payload,citizenToken:e.target.value})} type="password" placeholder="Private tracking token"/></label>
-          </>
-        )}
-        {selectedAction.value==='submit_feedback'&&(
-          <>
-          <label className="field o-field"><span>Grievance ID</span><input value={payload.grievanceId??(grievanceId??'')} onChange={e=>setPayload({...payload,grievanceId:e.target.value})} placeholder="NIV-..." className="o-mono"/></label>
-          <label className="field o-field"><span>Citizen token</span><input value={payload.citizenToken??citizenToken??''} onChange={e=>setPayload({...payload,citizenToken:e.target.value})} type="password" placeholder="Private tracking token"/></label>
-          <label className="field o-field"><span>Fixed?</span><select value={payload.fixed??'true'} onChange={e=>setPayload({...payload,fixed:e.target.value})}><option value="true">Yes, fixed</option><option value="false">Not fixed / dispute</option></select></label>
-          <label className="field o-field"><span>Note</span><input value={payload.note??''} onChange={e=>setPayload({...payload,note:e.target.value})} placeholder="Optional note"/></label>
-          </>
-        )}
         {selectedAction.value==='complete_work_order'&&(
           <>
           <label className="field o-field"><span>Work order ID</span><input value={payload.orderId??''} onChange={e=>setPayload({...payload,orderId:e.target.value})} placeholder="e2b82f00-..." className="o-mono"/></label>
@@ -90,12 +81,13 @@ export default function HumanReviewWorkbench({key,grievanceId,citizenToken}:Huma
         {selectedAction.value==='clear_dispute'&&(
           <>
           <label className="field o-field"><span>Grievance ID</span><input value={payload.grievanceId??(grievanceId??'')} onChange={e=>setPayload({...payload,grievanceId:e.target.value})} placeholder="NIV-..." className="o-mono"/></label>
+          <p className="micro o-note">Clear dispute is blocked on the backend (returns HTTP 500). Not available.</p>
           </>
         )}
         </>
       )}
       <div className="action-row" style={{marginTop:'10px'}}>
-        <button type="submit" className="button primary" onClick={handleRun} disabled={loading||(selectedAction?.needsToken&&!citizenToken)}>
+        <button type="submit" className="button primary" onClick={handleRun} disabled={loading||selectedAction?.blocked}>
           <Timer size={15} aria-hidden="true"/> Run {action.replace(/_/g,' ')}
         </button>
       </div>

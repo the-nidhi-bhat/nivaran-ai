@@ -32,7 +32,14 @@ export type Notification={notification_id:string;grievance_id:string;channel:str
 export type AgentActionRequest={action:string;payload?:Record<string,unknown>;citizen_token?:string};
 export type AgentActionResult=Record<string,unknown>;
 export function adminRequest(method:string,path:string,body?:unknown,key?:string):RequestInit{
-  return {method,headers:{'Content-Type':'application/json',...(key?{'X-Demo-Admin-Key':key}:{}),...(body?{body:JSON.stringify(body)}:{})}};
+  return {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(key ? { 'X-Demo-Admin-Key': key } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  };
 }
 export async function createIncidentGroup(incident_id:string,rationale:string,key:string):Promise<IncidentGroup>{
   return request<IncidentGroup>('/api/incident-groups',adminRequest('POST','/api/incident-groups',{incident_id,rationale},key));

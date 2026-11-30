@@ -6,11 +6,11 @@ import {createIncidentGroup,getIncidentGroup,addIncidentMember,listIncidentMembe
 import StatusPill from '@/components/officer/StatusPill';
 
 export type IncidentEvidenceCardProps={
-  key:string;
+  adminKey:string;
   grievanceId?:string|null;
 };
 
-export default function IncidentEvidenceCard({key,grievanceId}:IncidentEvidenceCardProps){
+export default function IncidentEvidenceCard({adminKey,grievanceId}:IncidentEvidenceCardProps){
   const [groups,setGroups]=useState<IncidentGroupDetail[]>([]);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState<string|null>(null);
@@ -20,20 +20,20 @@ export default function IncidentEvidenceCard({key,grievanceId}:IncidentEvidenceC
   const [newMemberId,setNewMemberId]=useState('');
 
   useEffect(()=>{
-    if(!key)return;
+    if(!adminKey)return;
     setLoading(true);setError(null);
     // We cannot list all groups without a list endpoint; groups are discovered per-incident.
     // If a grievance is provided, try to find groups containing it is not supported by backend;
     // instead we show the create form and any group the user opens.
     setLoading(false);
-  },[key]);
+  },[adminKey]);
 
   async function handleCreate(e:React.FormEvent){
     e.preventDefault();
     if(!newIncidentId.trim()||!newRationale.trim())return;
     setError(null);
     try{
-      const g=await createIncidentGroup(newIncidentId.trim(),newRationale.trim(),key);
+      const g=await createIncidentGroup(newIncidentId.trim(),newRationale.trim(),adminKey);
       setGroups([{...g,members:[]},...groups]);
       setNewIncidentId('');setNewRationale('');
       if(!selectedGroup)setSelectedGroup(g.incident_id);
@@ -45,7 +45,7 @@ export default function IncidentEvidenceCard({key,grievanceId}:IncidentEvidenceC
   async function handleOpen(id:string){
     setError(null);setLoading(true);
     try{
-      const g=await getIncidentGroup(id,key);
+      const g=await getIncidentGroup(id,adminKey);
       setGroups(prev=>prev.some(x=>x.incident_id===id)?prev.map(x=>x.incident_id===id?g:x):[g,...prev]);
       setSelectedGroup(id);
     }catch(e:any){
@@ -58,7 +58,7 @@ export default function IncidentEvidenceCard({key,grievanceId}:IncidentEvidenceC
     if(!selectedGroup||!newMemberId.trim())return;
     setError(null);
     try{
-      await addIncidentMember(selectedGroup,newMemberId.trim(),key);
+      await addIncidentMember(selectedGroup,newMemberId.trim(),adminKey);
       setNewMemberId('');
       await handleOpen(selectedGroup);
     }catch(e:any){

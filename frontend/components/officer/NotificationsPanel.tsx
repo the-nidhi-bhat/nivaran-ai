@@ -6,33 +6,31 @@ import {createNotification,listNotifications} from '@/lib/api';
 import StatusPill from '@/components/officer/StatusPill';
 
 export type NotificationsPanelProps={
-  key:string;
+  adminKey:string;
   grievanceId?:string|null;
 };
 
-export default function NotificationsPanel({key,grievanceId}:NotificationsPanelProps){
+export default function NotificationsPanel({adminKey,grievanceId}:NotificationsPanelProps){
   const [notifications,setNotifications]=useState<Notification[]>([]);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState<string|null>(null);
-  const [newChannel,setNewChannel]=useState('sms');
-  const [newState,setNewState]=useState('pending');
 
   useEffect(()=>{
-    if(!key)return;
+    if(!adminKey)return;
     setLoading(true);setError(null);
-    listNotifications(key).then(d=>setNotifications(d.notifications)).catch(e=>{
+    listNotifications(adminKey).then(d=>setNotifications(d.notifications)).catch(e=>{
       setError(e instanceof Error?e.message:String(e));
     }).finally(()=>setLoading(false));
-  },[key]);
+  },[adminKey]);
 
   async function handleCreate(e:React.FormEvent){
     e.preventDefault();
     if(!grievanceId){setError('Select a grievance first.');return;}
     setError(null);
     try{
-      await createNotification(grievanceId,newChannel,newState,key);
+      await createNotification(grievanceId,'in_app','pending',adminKey);
       setLoading(true);setError(null);
-      listNotifications(key).then(d=>{setNotifications(d.notifications);setLoading(false);}).catch(e=>{
+      listNotifications(adminKey).then(d=>{setNotifications(d.notifications);setLoading(false);}).catch(e=>{
         setError(e instanceof Error?e.message:String(e));setLoading(false);
       });
     }catch(e:any){
@@ -43,7 +41,7 @@ export default function NotificationsPanel({key,grievanceId}:NotificationsPanelP
   return <section className="card o-card" id="notifications" aria-labelledby="notifications-heading">
     <div className="o-card-head">
       <div className="icon-heading"><ClipboardList size={20} aria-hidden="true"/><h2 id="notifications-heading">NIVARAN Trust Trail</h2></div>
-      <button type="button" className="button secondary small" onClick={()=>{setLoading(true);listNotifications(key).then(d=>setNotifications(d.notifications)).finally(()=>setLoading(false));}} disabled={loading}>
+      <button type="button" className="button secondary small" onClick={()=>{setLoading(true);listNotifications(adminKey).then(d=>setNotifications(d.notifications)).finally(()=>setLoading(false));}} disabled={loading}>
         <RefreshCw size={15} aria-hidden="true"/> Refresh
       </button>
     </div>
@@ -53,24 +51,21 @@ export default function NotificationsPanel({key,grievanceId}:NotificationsPanelP
       {grievanceId?(
         <form onSubmit={handleCreate}>
           <label className="field o-field"><span>Channel</span>
-            <select value={newChannel} onChange={e=>setNewChannel(e.target.value)}>
-              <option value="sms">SMS</option><option value="email">Email</option><option value="in_app">In-app</option><option value="letter">Letter</option>
-            </select>
+            <span className="o-mono">in-app (outbox)</span>
           </label>
           <label className="field o-field"><span>State</span>
-            <select value={newState} onChange={e=>setNewState(e.target.value)}>
-              <option value="pending">Pending</option><option value="sent">Sent</option><option value="delivered">Delivered</option><option value="failed">Failed</option>
-            </select>
+            <span className="o-mono">pending (delivery not verified)</span>
           </label>
           <div className="action-row" style={{marginTop:'8px'}}>
             <button type="submit" className="button primary" disabled={loading||!grievanceId}>
-              <ShieldAlert size={15} aria-hidden="true"/> Create notification
+              <ShieldAlert size={15} aria-hidden="true"/> Record notification
             </button>
           </div>
         </form>
       ):(
-        <p className="micro">Select a grievance from the case queue to create notifications for it.</p>
+        <p className="micro">Select a grievance from the case queue to record a notification for it.</p>
       )}
+      <p className="micro o-note">Notification records are outbox entries only. A created record does not mean the message was delivered or read.</p>
       {error&&<p className="notice" style={{marginTop:'8px'}}>{error}</p>}
     </div>
 
