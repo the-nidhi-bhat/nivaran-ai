@@ -1,14 +1,17 @@
 """SQLite MVP repository. Replace adapter with Postgres before production use."""
 import csv
+import shutil
 import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / 'schema.sql'
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / 'data'
 
 
-def connect(path: str) -> sqlite3.Connection:
-    con = sqlite3.connect(path, timeout=30)
+def connect(path: str, isolation_level: str = "") -> sqlite3.Connection:
+    con = sqlite3.connect(path, timeout=30, isolation_level=isolation_level)
     con.row_factory = sqlite3.Row
     con.execute('PRAGMA foreign_keys=ON')
     return con
@@ -23,6 +26,382 @@ def boolean(v: str) -> int:
     if v not in ('True', 'False', 'true', 'false'):
         raise ValueError(f'Invalid Boolean CSV value: {v!r}')
     return int(v.lower() == 'true')
+
+
+def timestamp() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+# Schema version constants
+SCHEMA_VERSION_UNVERSIONED = 0
+SCHEMA_VERSION_CURRENT = 2
+
+
+@contextmanager
+def atomic_transaction(con: sqlite3.Connection):
+    """SQLite-native atomic transaction.
+
+    Must only be used on connections created with isolation_level=None (autocommit).
+    Rolls back on BaseException.
+    """
+    con.execute('BEGIN IMMEDIATE')
+    try:
+        yield con
+        con.execute('COMMIT')
+    except BaseException:
+        con.execute('ROLLBACK')
+        raise
+
+
+def get_schema_version(con: sqlite3.Connection) -> int | None:
+    """Return current schema version from schema_version table.
+
+    Returns None if the schema_version table does not exist (unversioned
+    database). Raises ValueError if the table exists but is empty
+    (partially initialized / corrupt) or has multiple rows (corrupt).
+    """
+    row = con.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_version'"
+    ).fetchone()
+    if row is None:
+        return None
+    rows = con.execute('SELECT version FROM schema_version WHERE id = 1').fetchall()
+    if len(rows) == 0:
+        raise ValueError(
+            'schema_version table exists but is empty: partially initialized database'
+        )
+    if len(rows) > 1:
+        raise ValueError(
+            'schema_version table has multiple rows: corrupt database'
+        )
+    return rows[0]['version']
+
+
+def set_schema_version(con: sqlite3.Connection, version: int) -> None:
+    con.execute(
+        'INSERT INTO schema_version (id, version, applied_at) VALUES (1, ?, ?)'
+        ' ON CONFLICT(id) DO UPDATE SET version=excluded.version, applied_at=excluded.applied_at',
+        (version, timestamp())
+    )
+
+
+def check_orphans(con: sqlite3.Connection) -> dict[str, int]:
+    """Check all tables for orphaned references before adding FK constraints.
+
+    Returns a dict of reference_name -> orphan_count. Any non-zero count means
+    the migration must fail entirely.
+    """
+    orphans = {}
+
+    # grievances.department_id -> departments (nullable column, exclude NULL)
+    orphans['grievances.department_id'] = con.execute('''
+        SELECT COUNT(*) FROM grievances g
+        LEFT JOIN departments d ON g.department_id = d.department_id
+        WHERE g.department_id IS NOT NULL AND d.department_id IS NULL
+    ''').fetchone()[0]
+
+    # work_orders.department_id -> departments (NOT NULL)
+    orphans['work_orders.department_id'] = con.execute('''
+        SELECT COUNT(*) FROM work_orders w
+        LEFT JOIN departments d ON w.department_id = d.department_id
+        WHERE d.department_id IS NULL
+    ''').fetchone()[0]
+
+    # audit_events.grievance_id -> grievances (NOT NULL)
+    orphans['audit_events.grievance_id'] = con.execute('''
+        SELECT COUNT(*) FROM audit_events a
+        LEFT JOIN grievances g ON a.grievance_id = g.grievance_id
+        WHERE g.grievance_id IS NULL
+    ''').fetchone()[0]
+
+    # history_cases.category_id -> categories (NOT NULL)
+    orphans['history_cases.category_id'] = con.execute('''
+        SELECT COUNT(*) FROM history_cases h
+        LEFT JOIN categories c ON h.category_id = c.category_id
+        WHERE c.category_id IS NULL
+    ''').fetchone()[0]
+
+    # history_cases.department_id -> departments (NOT NULL)
+    orphans['history_cases.department_id'] = con.execute('''
+        SELECT COUNT(*) FROM history_cases h
+        LEFT JOIN departments d ON h.department_id = d.department_id
+        WHERE d.department_id IS NULL
+    ''').fetchone()[0]
+
+    # incident_members.incident_id -> incident_groups (NOT NULL, composite PK)
+    orphans['incident_members.incident_id'] = con.execute('''
+        SELECT COUNT(*) FROM incident_members im
+        LEFT JOIN incident_groups ig ON im.incident_id = ig.incident_id
+        WHERE ig.incident_id IS NULL
+    ''').fetchone()[0]
+
+    # incident_members.grievance_id -> grievances (NOT NULL, composite PK)
+    orphans['incident_members.grievance_id'] = con.execute('''
+        SELECT COUNT(*) FROM incident_members im
+        LEFT JOIN grievances g ON im.grievance_id = g.grievance_id
+        WHERE g.grievance_id IS NULL
+    ''').fetchone()[0]
+
+    # notifications.grievance_id -> grievances (NOT NULL)
+    orphans['notifications.grievance_id'] = con.execute('''
+        SELECT COUNT(*) FROM notifications n
+        LEFT JOIN grievances g ON n.grievance_id = g.grievance_id
+        WHERE g.grievance_id IS NULL
+    ''').fetchone()[0]
+
+    # closure_contracts.grievance_id -> grievances (NOT NULL UNIQUE)
+    orphans['closure_contracts.grievance_id'] = con.execute('''
+        SELECT COUNT(*) FROM closure_contracts cc
+        LEFT JOIN grievances g ON cc.grievance_id = g.grievance_id
+        WHERE g.grievance_id IS NULL
+    ''').fetchone()[0]
+
+    return orphans
+
+
+def rebuild_table_with_fk(
+    con: sqlite3.Connection,
+    table_name: str,
+    columns_sql: str,
+    indexes_sql: list[str] | None = None
+) -> None:
+    """Rebuild a table with FK constraints using the SQLite table-rebuild pattern.
+
+    SQLite does not support ALTER TABLE ... ADD CONSTRAINT, so FK constraints
+    require creating a new table, copying data, dropping the old table, and
+    renaming. Column order and definitions are preserved exactly; only FK
+    clauses are added.
+    """
+    con.execute(f'CREATE TABLE {table_name}_new ({columns_sql})')
+    con.execute(f'INSERT INTO {table_name}_new SELECT * FROM {table_name}')
+    con.execute(f'DROP TABLE {table_name}')
+    con.execute(f'ALTER TABLE {table_name}_new RENAME TO {table_name}')
+    if indexes_sql:
+        for idx_sql in indexes_sql:
+            con.execute(idx_sql)
+
+
+def check_foreign_key_integrity(con: sqlite3.Connection) -> list[dict]:
+    """Run PRAGMA foreign_key_check and return any violations."""
+    return [dict(r) for r in con.execute('PRAGMA foreign_key_check')]
+
+
+def migrate_to_version_2(con: sqlite3.Connection) -> None:
+    """Migration 1->2: Add FK constraints to existing tables via table rebuilds.
+
+    Fails entirely if any orphaned references exist. Does not silently skip
+    individual constraints. Runs PRAGMA foreign_key_check before COMMIT and
+    rolls back if violations exist.
+    """
+    current = get_schema_version(con)
+    if current is None:
+        raise ValueError('Cannot migrate: schema_version table does not exist')
+    if current >= 2:
+        return  # Already applied — retry-safe
+
+    # Check orphans before any rebuild
+    orphans = check_orphans(con)
+    orphan_tables = {k: v for k, v in orphans.items() if v > 0}
+    if orphan_tables:
+        raise ValueError(
+            'Migration 1->2 blocked: orphaned references found in '
+            f'{orphan_tables}. Resolve orphaned data before migrating.'
+        )
+
+    with atomic_transaction(con):
+        # Rebuild tables in dependency order
+
+        # 1. grievances: add department_id -> departments FK (nullable)
+        rebuild_table_with_fk(con, 'grievances', '''
+            grievance_id TEXT PRIMARY KEY,
+            token_sha256 TEXT NOT NULL,
+            description_private TEXT NOT NULL,
+            description_redacted TEXT NOT NULL,
+            category_id TEXT NOT NULL REFERENCES categories(category_id),
+            category_source TEXT NOT NULL,
+            category_confidence REAL,
+            broad_location TEXT NOT NULL,
+            status TEXT NOT NULL,
+            department_id TEXT REFERENCES departments(department_id),
+            created_at TEXT NOT NULL,
+            confirmed_at TEXT,
+            due_at TEXT,
+            closed_at TEXT
+        ''', [
+            'CREATE INDEX IF NOT EXISTS idx_grievances_status ON grievances(status)'
+        ])
+
+        # 2. work_orders: add department_id -> departments FK
+        rebuild_table_with_fk(con, 'work_orders', '''
+            work_order_id TEXT PRIMARY KEY,
+            grievance_id TEXT NOT NULL REFERENCES grievances(grievance_id),
+            department_id TEXT NOT NULL REFERENCES departments(department_id),
+            state TEXT NOT NULL,
+            idempotency_key TEXT NOT NULL UNIQUE,
+            completion_note TEXT,
+            officer_verified INTEGER NOT NULL DEFAULT 0,
+            completed_at TEXT,
+            created_at TEXT NOT NULL
+        ''', [
+            'CREATE INDEX IF NOT EXISTS idx_work_orders_grievance ON work_orders(grievance_id)'
+        ])
+
+        # 3. audit_events: add grievance_id -> grievances FK
+        rebuild_table_with_fk(con, 'audit_events', '''
+            event_id TEXT PRIMARY KEY,
+            grievance_id TEXT NOT NULL REFERENCES grievances(grievance_id),
+            actor TEXT NOT NULL,
+            action TEXT NOT NULL,
+            rule_code TEXT,
+            reason TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        ''', [
+            'CREATE INDEX IF NOT EXISTS idx_audit_grievance ON audit_events(grievance_id)'
+        ])
+
+        # 4. history_cases: add category_id -> categories, department_id -> departments FK
+        rebuild_table_with_fk(con, 'history_cases', '''
+            grievance_id TEXT PRIMARY KEY,
+            complaint_text TEXT NOT NULL,
+            category_id TEXT NOT NULL REFERENCES categories(category_id),
+            department_id TEXT NOT NULL REFERENCES departments(department_id),
+            broad_location_taluka TEXT,
+            broad_location_locality TEXT,
+            submission_date TEXT,
+            resolution_date TEXT,
+            status TEXT,
+            resolution_text TEXT,
+            citizen_feedback TEXT,
+            sla_days INTEGER,
+            sensitive INTEGER,
+            identity_hiding INTEGER,
+            ai_auto_closed INTEGER
+        ''', [
+            'CREATE INDEX IF NOT EXISTS idx_history_category ON history_cases(category_id)',
+            'CREATE INDEX IF NOT EXISTS idx_history_location ON history_cases(broad_location_taluka)'
+        ])
+
+        # 5. incident_members: add incident_id -> incident_groups, grievance_id -> grievances FK
+        rebuild_table_with_fk(con, 'incident_members', '''
+            incident_id TEXT NOT NULL REFERENCES incident_groups(incident_id),
+            grievance_id TEXT NOT NULL REFERENCES grievances(grievance_id),
+            PRIMARY KEY(incident_id, grievance_id)
+        ''')
+
+        # 6. notifications: add grievance_id -> grievances FK
+        rebuild_table_with_fk(con, 'notifications', '''
+            notification_id TEXT PRIMARY KEY,
+            grievance_id TEXT NOT NULL REFERENCES grievances(grievance_id),
+            channel TEXT NOT NULL,
+            state TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        ''')
+
+        # 7. closure_contracts: add grievance_id -> grievances FK
+        rebuild_table_with_fk(con, 'closure_contracts', '''
+            contract_id TEXT PRIMARY KEY,
+            grievance_id TEXT NOT NULL REFERENCES grievances(grievance_id) UNIQUE,
+            requirements_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        ''')
+
+        # Run foreign_key_check before committing
+        violations = check_foreign_key_integrity(con)
+        if violations:
+            raise ValueError(
+                f'Foreign key violations after migration: {violations}'
+            )
+
+        # Advance schema version
+        set_schema_version(con, 2)
+
+
+def validate_backup(backup_path: str) -> bool:
+    """Validate a backup SQLite database using PRAGMA integrity_check.
+
+    Returns True if the backup is valid, False otherwise.
+    """
+    try:
+        con = sqlite3.connect(backup_path)
+        try:
+            result = con.execute('PRAGMA integrity_check').fetchone()[0]
+            return result == 'ok'
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return False
+
+
+def backup_database(src_path: str, dst_path: str) -> None:
+    """Create a consistent backup of a SQLite database using Connection.backup().
+
+    Works with WAL mode databases. The backup is validated with
+    PRAGMA integrity_check before the function returns.
+
+    Raises:
+        sqlite3.Error: If the source database cannot be read.
+        ValueError: If the backup fails integrity validation.
+    """
+    src = sqlite3.connect(src_path)
+    dst = sqlite3.connect(dst_path)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+
+    if not validate_backup(dst_path):
+        # Remove invalid backup to avoid leaving a corrupt file
+        try:
+            Path(dst_path).unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise ValueError(f'Backup integrity check failed: {dst_path}')
+
+
+def restore_database(backup_path: str, dst_path: str) -> None:
+    """Restore a database from a validated backup file.
+
+    Validates the backup with PRAGMA integrity_check before replacing the
+    destination. On Windows, the destination database file must not have any
+    active connections, otherwise the file replacement will fail.
+
+    Raises:
+        ValueError: If the backup is invalid or missing.
+        sqlite3.Error: If the destination file cannot be replaced.
+    """
+    backup_path = str(backup_path)
+    dst_path = str(dst_path)
+
+    if not Path(backup_path).exists():
+        raise ValueError(f'Backup file not found: {backup_path}')
+
+    if not validate_backup(backup_path):
+        raise ValueError(f'Backup integrity check failed: {backup_path}')
+
+    # Validate destination can be replaced: attempt to open it read-only
+    # to detect active locks on Windows
+    dst_exists = Path(dst_path).exists()
+    if dst_exists:
+        try:
+            test_con = sqlite3.connect(dst_path)
+            test_con.close()
+        except sqlite3.Error as exc:
+            raise ValueError(
+                f'Cannot replace active database {dst_path}: {exc}'
+            ) from exc
+
+    # Replace destination with validated backup
+    shutil.copy2(backup_path, dst_path)
+
+    # Clean up WAL/SHM sidecar files if they exist alongside the destination
+    for suffix in ('-wal', '-shm'):
+        sidecar = Path(dst_path + suffix)
+        if sidecar.exists():
+            try:
+                sidecar.unlink()
+            except OSError:
+                pass
 
 
 def init_db(db_path: str, data_dir: Path = DEFAULT_DATA_DIR) -> dict:
@@ -43,8 +422,44 @@ def init_db(db_path: str, data_dir: Path = DEFAULT_DATA_DIR) -> dict:
         valid_departments = {d['department_id'] for d in departments}
         if cat_departments - valid_departments or history_departments - valid_departments:
             raise ValueError('Unmapped department IDs in supplied CSVs')
-    with connect(db_path) as con:
+    with connect(db_path, isolation_level=None) as con:
         con.executescript(SCHEMA_PATH.read_text())
+
+        # Schema version check and migration
+        table_row = con.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_version'"
+        ).fetchone()
+        if table_row is None:
+            # Table doesn't exist (shouldn't happen after executescript, but handle)
+            set_schema_version(con, 1)
+            current_version = 1
+        else:
+            rows = con.execute('SELECT version FROM schema_version WHERE id = 1').fetchall()
+            if len(rows) == 0:
+                # Table exists but empty: fresh from executescript, treat as unversioned
+                set_schema_version(con, 1)
+                current_version = 1
+            elif len(rows) > 1:
+                raise ValueError(
+                    'schema_version table has multiple rows: corrupt database'
+                )
+            else:
+                current_version = rows[0]['version']
+
+        if current_version == 1:
+            migrate_to_version_2(con)
+        elif current_version == SCHEMA_VERSION_CURRENT:
+            # Current version: retry-safe, no migration needed
+            pass
+        elif current_version > SCHEMA_VERSION_CURRENT:
+            raise ValueError(
+                f'Database schema version {current_version} is newer than '
+                f'supported version {SCHEMA_VERSION_CURRENT}. Downgrade not supported.'
+            )
+        else:
+            raise ValueError(
+                f'Unsupported schema version {current_version}.'
+            )
         for c in cats:
             con.execute('''INSERT INTO categories(category_id,category,subcategory,responsible_department_id,default_assignee,sla_days,sensitive,identity_hiding,auto_resolution_allowed,default_priority,policy_note)
               VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(category_id) DO UPDATE SET
