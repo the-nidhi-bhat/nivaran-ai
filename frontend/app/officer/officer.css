@@ -62,6 +62,13 @@
 .officer-page .o-pill--navy,.officer-page .o-flag--navy { background: #e8eee9; border-color: var(--o-line); }
 .officer-page .o-skeleton,.officer-page .audit-skeleton { background: #e8eee9; animation: none; }
 .officer-page .o-count:empty { display: none; }
+.officer-page .trust-stages { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 10px; }
+.officer-page .trust-stage { display: flex; gap: 10px; align-items: flex-start; min-width: 0; border: 1px solid var(--o-line); border-radius: 12px; padding: 12px; background: #fff; }
+.officer-page .trust-stage.is-recorded { background: var(--o-teal-soft); border-color: #cbe7eb; }
+.officer-page .trust-stage-icon { display: inline-flex; flex: none; margin-top: 2px; color: var(--o-muted); }
+.officer-page .trust-stage.is-recorded .trust-stage-icon { color: var(--o-teal); }
+.officer-page .trust-stage strong { font-size: .9rem; color: var(--o-navy); }
+.officer-page .trust-stage p { margin: 4px 0 0; }
 @media (max-width: 61.25rem) {
   .officer-page .officer-side { padding: .25rem .75rem; }
   .officer-side .officer-side-title { display: none; }

@@ -46,7 +46,7 @@ export default function CaseDetail({record,loading,workOrder,department,categori
       {protectedLocality&&<span className="o-flag o-flag--navy"><ShieldAlert size={13} aria-hidden="true"/> {t("Identity protected")}</span>}
     </div>
 
-    <p className="o-detail-desc">{restricted?t("Description withheld in this view. Sensitive grievances stay under human review and are never auto-closed."):record.description_redacted}</p>
+    <p className="o-detail-desc">{(restricted||protectedLocality)?t("Description withheld in this view. Sensitive grievances stay under human review and are never auto-closed."):record.description_redacted}</p>
 
     <dl className="o-fields">
       <div><dt>{t("Category")}</dt><dd>{category?`${category.category} — ${category.subcategory}`:record.category_id}</dd></div>
@@ -63,7 +63,7 @@ export default function CaseDetail({record,loading,workOrder,department,categori
         <div><dt>{t("Work order")}</dt><dd className="o-mono">{workOrder.work_order_id}</dd></div>
         <div><dt>{t("Department")}</dt><dd>{workOrder.department_id}</dd></div>
         <div><dt>{t("Officer completion assertion")}</dt><dd>{workOrder.officer_verified?t("Assertion recorded — citizen confirmation still required"):t("Not asserted yet")}</dd></div>
-        {workOrder.completion_note&&<div className="o-field-wide"><dt>{t("Completion note")}</dt><dd>{workOrder.completion_note}</dd></div>}
+        {!restricted&&!protectedLocality&&workOrder.completion_note&&<div className="o-field-wide"><dt>{t("Completion note")}</dt><dd>{workOrder.completion_note}</dd></div>}
         {workOrder.completed_at&&<div><dt>{t("Asserted at")}</dt><dd>{formatTs(locale,workOrder.completed_at)}</dd></div>}
       </dl>
       <p className="micro">{t("An officer assertion is not independently verified repair evidence. Closure still requires citizen confirmation under ProofLock.")}</p>

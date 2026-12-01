@@ -1,12 +1,13 @@
 'use client';
 import {useOfficerCopy} from '@/components/officer/officer-copy';
-import {useRef,useState} from 'react';
-import {ShieldCheck,RefreshCw,KeyRound,Users,FileCheck2,AlarmClock,Network,LayoutDashboard,ListChecks,FileSearch,History,BrainCircuit} from 'lucide-react';
+import {useCallback,useMemo,useRef,useState} from 'react';
+import {ShieldCheck,ShieldAlert,RefreshCw,KeyRound,Users,FileCheck2,AlarmClock,Network,LayoutDashboard,ListChecks,FileSearch,History,BrainCircuit,ClipboardList} from 'lucide-react';
 import {request,jsonRequest,ApiError,type AuditEvent,type OfficerQueue,type Insights,type CaseMemoryResult,type Department} from '@/lib/api';
 import AuditTimeline from '@/components/officer/AuditTimeline';
 import CaseQueue from '@/components/officer/CaseQueue';
 import CaseDetail from '@/components/officer/CaseDetail';
 import HumanReviewWorkbench from '@/components/officer/HumanReviewWorkbench';
+import TrustTrail from '@/components/officer/TrustTrail';
 import IncidentEvidenceCard from '@/components/officer/IncidentEvidenceCard';
 import InsightsPanel from '@/components/officer/InsightsPanel';
 import NotificationsPanel from '@/components/officer/NotificationsPanel';
@@ -23,14 +24,34 @@ const SECTIONS=[
   {href:'#sla',label:'SLA Rescue',Icon:AlarmClock},
   {href:'#work-orders',label:'ProofLock',Icon:FileCheck2},
   {href:'#memory',label:'Case memory',Icon:BrainCircuit},
+  {href:'#incident-evidence',label:'Incident Evidence Card',Icon:Network},
+  {href:'#human-review',label:'Human review',Icon:ShieldAlert},
+  {href:'#trust-trail',label:'Trust Trail',Icon:ShieldCheck},
+  {href:'#notifications',label:'Notification Outbox',Icon:ClipboardList},
   {href:'#audit',label:'Audit trail',Icon:History},
 ] as const;
+
+function isAccessDenied(error:unknown):error is ApiError{
+  return error instanceof ApiError&&(error.status===401||error.status===403);
+}
+
+function isProtected(record:OfficerQueue['cases'][number]){
+  const category=cachedCategories.find(c=>c.category_id===record.category_id);
+  return !!(record.sensitive||record.identity_hiding||category?.sensitive||category?.identity_hiding);
+}
+
+function eligibleOrder(queue:OfficerQueue|null,id:string){
+  const order=queue?.work_orders.find(w=>w.work_order_id===id&&w.state==='CREATED');
+  const record=queue?.cases.find(c=>c.grievance_id===order?.grievance_id);
+  return !!record&&record.status==='ASSIGNED'&&!isProtected(record);
+}
 
 export default function Officer(){
   const {locale,t,statusLabel}=useOfficerCopy();
   const [menuOpen,setMenuOpen]=useState(false);
   const[key,setKey]=useState('');
   const generation=useRef(0);
+  const [session,setSession]=useState(0);
   const auditInFlight=useRef<number|null>(null);
   const departmentsLoaded=useRef(false);
   const insightsSeq=useRef(0);
@@ -76,7 +97,11 @@ export default function Officer(){
 
   function changeKey(v:string){
     setKey(v);
-    generation.current++;
+    clearSession();
+  }
+
+  const clearSession=useCallback(()=>{
+    setSession(++generation.current);
     auditInFlight.current=null;
     setQueue(null);setQueueLoading(false);setQueueError(null);setQueueDenied(false);
     setInsights(null);setInsightsLoading(false);setInsightsError(null);setInsightsDenied(false);
@@ -87,21 +112,40 @@ export default function Officer(){
     setQuery('');setStatusFilter('');setAuditFilter('');
     departmentsLoaded.current=false;
     setBusy(false);
-  }
+  },[]);
+
+  const denySession=useCallback((gen:number)=>{
+    if(gen!==generation.current)return;
+    clearSession();
+    setQueueDenied(true);
+    setAuditDenied(true);
+    setInsightsDenied(true);
+  },[clearSession]);
+
+  const handlePanelDenial=useCallback(()=>denySession(session),[denySession,session]);
 
   async function loadQueue(){
+    if(session!==generation.current)return;
     const gen=generation.current;
     if(!key){setQueue(null);setQueueError(null);setQueueDenied(false);setQueueLoading(false);return;}
     setQueueLoading(true);setQueueError(null);setQueueDenied(false);
     try{
       const q=await request<OfficerQueue>('/api/officer/queue',{headers:headers()});
       if(gen!==generation.current)return;
-      setQueue(q);
+      const restrictedIds=new Set(q.cases.filter(isProtected).map(c=>c.grievance_id));
+      setQueue({
+        cases:q.cases.map(c=>restrictedIds.has(c.grievance_id)
+          ? {...c,description_redacted:'',broad_location:''}
+          : c),
+        work_orders:q.work_orders.map(w=>restrictedIds.has(w.grievance_id)||!q.cases.some(c=>c.grievance_id===w.grievance_id)
+          ? {...w,completion_note:null}
+          : w),
+      });
       if(selectedId&&!q.cases.some(c=>c.grievance_id===selectedId))setSelectedId(null);
     }catch(e){
       if(gen!==generation.current)return;
+      if(isAccessDenied(e)){denySession(gen);return;}
       setQueue(null);
-      setQueueDenied(e instanceof ApiError&&e.status===403);
       setQueueError(String(e));
     }finally{
       if(gen===generation.current)setQueueLoading(false);
@@ -120,8 +164,8 @@ export default function Officer(){
       setInsights(data);
     }catch(e){
       if(gen!==generation.current||seq!==insightsSeq.current)return;
+      if(isAccessDenied(e)){denySession(gen);return;}
       setInsights(null);
-      setInsightsDenied(e instanceof ApiError&&e.status===403);
       setInsightsError(String(e));
     }finally{
       if(gen===generation.current&&seq===insightsSeq.current)setInsightsLoading(false);
@@ -129,6 +173,7 @@ export default function Officer(){
   }
 
   async function loadAudit(){
+    if(session!==generation.current)return;
     const gen=generation.current;
     if(!key){setAudit(null);setAuditError(null);setAuditDenied(false);setAuditLoading(false);return;}
     if(auditInFlight.current===gen)return;
@@ -140,8 +185,8 @@ export default function Officer(){
       setAudit(data);
     }catch(e){
       if(gen!==generation.current)return;
+      if(isAccessDenied(e)){denySession(gen);return;}
       setAudit(null);
-      setAuditDenied(e instanceof ApiError&&e.status===403);
       setAuditError(String(e));
     }finally{
       if(auditInFlight.current===gen)auditInFlight.current=null;
@@ -167,6 +212,11 @@ export default function Officer(){
     const gen=generation.current;
     const seq=++memorySeq.current;
     if(!gid||!key){setMemory(null);setMemoryError(null);setMemoryDenied(false);setMemoryLoading(false);return;}
+    const knownCase=queue?.cases.find(c=>c.grievance_id===gid);
+    if(knownCase&&isProtected(knownCase)){
+      setMemory(null);setMemoryError('Supporting evidence is restricted for protected cases.');setMemoryDenied(true);setMemoryLoading(false);
+      return;
+    }
     setMemoryLoading(true);setMemoryError(null);setMemoryDenied(false);setMemory(null);
     try{
       const m=await request<CaseMemoryResult>(`/api/officer/case-memory/${encodeURIComponent(gid)}`,{headers:headers()});
@@ -175,7 +225,14 @@ export default function Officer(){
     }catch(e){
       if(gen!==generation.current||seq!==memorySeq.current)return;
       setMemory(null);
-      setMemoryDenied(e instanceof ApiError&&e.status===403);
+      if(isAccessDenied(e)){
+        if(e.status===403&&e.message.startsWith('Protected case:')){
+          setMemoryDenied(true);
+          setMemoryError(e.message);
+        }
+        else denySession(gen);
+        return;
+      }
       setMemoryError(String(e));
     }finally{
       if(gen===generation.current&&seq===memorySeq.current)setMemoryLoading(false);
@@ -219,27 +276,42 @@ export default function Officer(){
 
   async function finish(){
     if(completingRef.current)return;
-    const gid=selectedOrder.trim();
+    const orderId=selectedOrder.trim();
     const body=note.trim();
-    if(!gid||body.length<15||!key)return;
+    if(!eligibleOrder(queue,orderId)||body.length<15||!key||queueLoading)return;
     const gen=generation.current;
     completingRef.current=true;
     setCompleting(true);
     setResultMessage(null);
     try{
-      const r=await request<{status:string;grievance_status?:string}>(`/api/officer/work-orders/${encodeURIComponent(gid)}/complete`,
+      const current=await request<OfficerQueue>('/api/officer/queue',{headers:headers()});
+      if(gen!==generation.current)return;
+      if(!eligibleOrder(current,orderId)){
+        await loadQueue();
+        if(gen===generation.current)setResultMessage('This work order is no longer eligible for completion.');
+        return;
+      }
+      const r=await request<{status:string;grievance_status?:string}>(`/api/officer/work-orders/${encodeURIComponent(orderId)}/complete`,
         {...jsonRequest('POST',{completion_note:body}),headers:{'X-Demo-Admin-Key':key,'Content-Type':'application/json'}});
       if(gen!==generation.current)return;
       setResultMessage(`${t("Work order")} · ${statusLabel(r.status)}. ${r.grievance_status ? statusLabel(r.grievance_status) : ""}. ${t("Citizen confirmation is required.")}`);
       setNote('');
       await Promise.all([loadQueue(),loadAudit()]);
     }catch(e){
-      if(gen===generation.current)setResultMessage(String(e));
+      if(gen===generation.current){
+        if(isAccessDenied(e))denySession(gen);
+        else setResultMessage(String(e));
+      }
     }finally{
       completingRef.current=false;
       setCompleting(false);
     }
   }
+
+  const safeAudit=useMemo(()=>{
+    const routineIds=new Set(queue?.cases.filter(c=>!isProtected(c)).map(c=>c.grievance_id));
+    return audit?.map(event=>routineIds.has(event.grievance_id)?event:{...event,reason:''})??null;
+  },[audit,queue]);
 
   const department=(id?:string|null)=>id?(departments?.find(d=>d.department_id===id)||null):null;
   const selectedCase=selectedId?(queue?.cases.find(c=>c.grievance_id===selectedId)||null):null;
@@ -347,6 +419,7 @@ export default function Officer(){
             note={note}
             onNoteChange={v=>{setNote(v);setResultMessage(null);}}
             onSubmit={()=>void finish()}
+            canComplete={!queueLoading&&eligibleOrder(queue,selectedOrder.trim())}
             completing={completing}
             resultMessage={resultMessage}
             onRetry={()=>void loadQueue()}
@@ -361,14 +434,49 @@ export default function Officer(){
             canLoad={!!key.trim()}
             onSearch={()=>void loadMemory(memoryCaseId)}
           />
-          <IncidentEvidenceCard adminKey={key} grievanceId={selectedId} />
+          <IncidentEvidenceCard
+            key={session}
+            onAccessDenied={handlePanelDenial}
+            adminKey={queueDenied?'':key}
+            grievanceId={selectedId}
+            cases={queue?.cases||[]}
+            categories={cachedCategories}
+            onSelectCase={gid=>{selectCase(gid);document.getElementById('case-detail')?.scrollIntoView({block:'start'});}}
+          />
         </div>
 
-        <HumanReviewWorkbench adminKey={key} grievanceId={selectedId} />
-        <NotificationsPanel adminKey={key} grievanceId={selectedId} />
+        <HumanReviewWorkbench
+          key={session}
+          onAccessDenied={handlePanelDenial}
+          adminKey={queueDenied?'':key}
+          grievanceId={selectedId}
+          cases={queue?.cases||[]}
+          categories={cachedCategories}
+          casesLoaded={queue!==null}
+          queueLoading={queueLoading}
+          queueError={queueError}
+          queueDenied={queueDenied}
+          audit={safeAudit}
+          auditLoading={auditLoading}
+          auditError={auditError}
+          auditDenied={auditDenied}
+          onRefreshAudit={()=>void loadAudit()}
+        />
+        <TrustTrail
+          events={safeAudit}
+          loading={auditLoading}
+          error={auditError}
+          unauthorized={auditDenied}
+          canRefresh={!!key.trim()}
+          onRetry={()=>void loadAudit()}
+          grievanceId={selectedId}
+          caseStatus={selectedCase?.status ?? null}
+          sensitive={!!selectedCase&&isProtected(selectedCase)}
+        />
+        <NotificationsPanel key={session} adminKey={queueDenied?'':key} grievanceId={selectedId} onAccessDenied={handlePanelDenial} />
 
         <AuditTimeline
-          events={audit}
+          events={safeAudit}
           loading={auditLoading}
           error={auditError}
           unauthorized={auditDenied}

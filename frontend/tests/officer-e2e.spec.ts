@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-const ADMIN_KEY = "a-long-local-demo-key";
+const ADMIN_KEY = process.env.NIVARAN_DEMO_ADMIN_KEY;
 const BACKEND = process.env.BACKEND_URL || "http://127.0.0.1:8002";
 
 test.describe("NIVARAN Officer Command Center - Browser Integration", () => {
@@ -17,7 +17,8 @@ test.describe("NIVARAN Officer Command Center - Browser Integration", () => {
   });
 
   test("officer dashboard loads with valid key", async ({ page }) => {
-    await page.fill('input[placeholder="NIVARAN_DEMO_ADMIN_KEY"]', ADMIN_KEY);
+    test.skip(!ADMIN_KEY, "Set NIVARAN_DEMO_ADMIN_KEY to run this authenticated scenario.");
+    await page.fill('input[placeholder="NIVARAN_DEMO_ADMIN_KEY"]', ADMIN_KEY!);
     await page.click("button:has-text(\"Load dashboard\")");
     await page.waitForLoadState("networkidle");
     await expect(page.locator("#overview")).toBeVisible();
@@ -31,6 +32,7 @@ test.describe("NIVARAN Officer Command Center - Browser Integration", () => {
   });
 
   test("full routine workflow end-to-end", async ({ page, request }) => {
+    test.skip(!ADMIN_KEY, "Set NIVARAN_DEMO_ADMIN_KEY to run this authenticated scenario.");
     const draftRes = await request.post(`${BACKEND}/api/grievances`, {
       data: { description: "Water supply pipe leaking for days in our street.", category_id: "C003", broad_location: "Bhokar" },
     });
@@ -47,14 +49,14 @@ test.describe("NIVARAN Officer Command Center - Browser Integration", () => {
     expect(["ASSIGNED", "HUMAN_REVIEW"]).toContain(confirm.status);
 
     await page.goto("/officer");
-    await page.fill('input[placeholder="NIVARAN_DEMO_ADMIN_KEY"]', ADMIN_KEY);
+    await page.fill('input[placeholder="NIVARAN_DEMO_ADMIN_KEY"]', ADMIN_KEY!);
     await page.click("button:has-text(\"Load dashboard\")");
     await page.waitForLoadState("networkidle");
     await expect(page.locator("#queue")).toBeVisible();
 
     const officerRes = await request.post(`${BACKEND}/api/officer/work-orders/${grievanceId}/complete`, {
       data: { completion_note: "Replaced leaking pipe segment and tested pressure." },
-      headers: { 'X-Demo-Admin-Key': ADMIN_KEY }
+      headers: { 'X-Demo-Admin-Key': ADMIN_KEY! }
     });
     expect(officerRes.ok()).toBeTruthy();
     const orderRes = await officerRes.json();
@@ -86,13 +88,14 @@ test.describe("NIVARAN Officer Command Center - Browser Integration", () => {
   });
 
   test("incident evidence card creates and adds member", async ({ page, request }) => {
+    test.skip(!ADMIN_KEY, "Set NIVARAN_DEMO_ADMIN_KEY to run this authenticated scenario.");
     const draftRes = await request.post(`${BACKEND}/api/grievances`, { data: { description: "Water supply issue in Bhokar area.", category_id: "C003", broad_location: "Bhokar" } });
     expect(draftRes.ok()).toBeTruthy();
     const draft = await draftRes.json();
     const grievanceId = draft.grievance_id;
 
     await page.goto("/officer");
-    await page.fill('input[placeholder="NIVARAN_DEMO_ADMIN_KEY"]', ADMIN_KEY);
+    await page.fill('input[placeholder="NIVARAN_DEMO_ADMIN_KEY"]', ADMIN_KEY!);
     await page.click("button:has-text(\"Load dashboard\")");
     await page.waitForLoadState("networkidle");
 
@@ -106,7 +109,7 @@ test.describe("NIVARAN Officer Command Center - Browser Integration", () => {
       const el = document.querySelector(selector) as HTMLTextAreaElement;
       if (el) { el.value = value; el.dispatchEvent(new Event("input", { bubbles: true })); }
     }, { selector: 'textarea[placeholder="Why do these complaints belong together?"]', value: "Multiple water supply complaints in Bhokar area." });
-    await page.locator('button:has-text("Create incident group")').waitFor({ state: "enabled", timeout: 5000 });
+    await page.locator('button:has-text("Create incident group")').waitFor({ state: "visible", timeout: 5000 });
     await page.click('button:has-text("Create incident group")');
     await page.waitForResponse(`${BACKEND}/api/incident-groups`);
     await page.waitForLoadState("networkidle");
@@ -120,13 +123,14 @@ test.describe("NIVARAN Officer Command Center - Browser Integration", () => {
   });
 
   test("notification outbox create and refresh", async ({ page, request }) => {
+    test.skip(!ADMIN_KEY, "Set NIVARAN_DEMO_ADMIN_KEY to run this authenticated scenario.");
     const draftRes = await request.post(`${BACKEND}/api/grievances`, { data: { description: "Test grievance for notification.", category_id: "C003", broad_location: "Bhokar" } });
     expect(draftRes.ok()).toBeTruthy();
     const draft = await draftRes.json();
     const grievanceId = draft.grievance_id;
 
     await page.goto("/officer");
-    await page.fill('input[placeholder="NIVARAN_DEMO_ADMIN_KEY"]', ADMIN_KEY);
+    await page.fill('input[placeholder="NIVARAN_DEMO_ADMIN_KEY"]', ADMIN_KEY!);
     await page.click("button:has-text(\"Load dashboard\")");
     await page.waitForLoadState("networkidle");
 
@@ -139,8 +143,9 @@ test.describe("NIVARAN Officer Command Center - Browser Integration", () => {
   });
 
   test("clear_dispute is blocked/disabled", async ({ page }) => {
+    test.skip(!ADMIN_KEY, "Set NIVARAN_DEMO_ADMIN_KEY to run this authenticated scenario.");
     await page.goto("/officer");
-    await page.fill('input[placeholder="NIVARAN_DEMO_ADMIN_KEY"]', ADMIN_KEY);
+    await page.fill('input[placeholder="NIVARAN_DEMO_ADMIN_KEY"]', ADMIN_KEY!);
     await page.click("button:has-text(\"Load dashboard\")");
     await page.waitForLoadState("networkidle");
 

@@ -5,14 +5,14 @@ import {History,RefreshCw,ShieldAlert,Inbox} from 'lucide-react';
 import type{AuditEvent} from '@/lib/api';
 
 /** Presentation only: how an actor string is visually grouped. The raw actor value is always displayed verbatim; nothing is inferred about identity. */
-type ActorGroup='system'|'human'|'citizen'|'neutral';
-const ACTOR_GROUP:Record<string,ActorGroup>={
+export type ActorGroup='system'|'human'|'citizen'|'neutral';
+export const ACTOR_GROUP:Record<string,ActorGroup>={
   POLICY_ENGINE:'system',SYSTEM_ROUTER:'system',AI_SYSTEM:'system',
   DEMO_OFFICER:'human',HUMAN_OFFICER:'human',
   CITIZEN:'citizen',
 };
 /** Literal expansion of the stored actor code for readability. Unknown actors keep their raw code with no caption. */
-const ACTOR_LABEL:Record<string,string>={
+export const ACTOR_LABEL:Record<string,string>={
   POLICY_ENGINE:'Deterministic policy engine',
   SYSTEM_ROUTER:'Local assignment router',
   AI_SYSTEM:'AI system',
@@ -21,7 +21,7 @@ const ACTOR_LABEL:Record<string,string>={
   CITIZEN:'Citizen',
 };
 
-function formatTime(iso:string,locale:string){
+export function formatAuditTime(iso:string,locale:string){
   const d=new Date(iso);
   return Number.isNaN(d.getTime())?iso:d.toLocaleString(locale);
 }
@@ -104,7 +104,7 @@ export default function AuditTimeline({events,loading,error,unauthorized,canRefr
               <strong>{e.grievance_id}</strong>
               {caseStatusValue&&<span className="audit-current-status"><span className="audit-current-status__label">{t("Current case status")}</span><span className="status-tag audit-status">{statusLabel(caseStatusValue)}</span></span>}
             </div>
-            <time className="audit-time" dateTime={e.created_at} title={e.created_at}>{formatTime(e.created_at,locale)}</time>
+            <time className="audit-time" dateTime={e.created_at} title={e.created_at}>{formatAuditTime(e.created_at,locale)}</time>
           </div>
           <div className="audit-actor-row">
             <span className={`audit-actor audit-actor--${group}`}>{e.actor}</span>
@@ -113,7 +113,7 @@ export default function AuditTimeline({events,loading,error,unauthorized,canRefr
           <p className="audit-action">{e.action}
             {e.rule_code&&<span className="audit-rule">{e.rule_code}</span>}
           </p>
-          <p className="audit-reason">{e.reason}</p>
+          {e.reason&&<p className="audit-reason">{e.reason}</p>}
           <small className="audit-event-id">{t("event")} {e.event_id.slice(0,8)}</small>
         </li>;
       })}

@@ -17,6 +17,7 @@ export type WorkOrdersProps={
   note:string;
   onNoteChange:(v:string)=>void;
   onSubmit:()=>void;
+  canComplete:boolean;
   completing:boolean;
   resultMessage:string|null;
   onRetry:()=>void;
@@ -28,10 +29,10 @@ function formatTs(locale:string,iso?:string|null){
   return Number.isNaN(d.getTime())?iso:d.toLocaleString(locale);
 }
 
-export default function WorkOrders({orders,loading,loaded,error,unauthorized,canLoad,selectedOrder,onSelectOrder,note,onNoteChange,onSubmit,completing,resultMessage,onRetry}:WorkOrdersProps){
+export default function WorkOrders({orders,loading,loaded,error,unauthorized,canLoad,selectedOrder,onSelectOrder,note,onNoteChange,onSubmit,canComplete,completing,resultMessage,onRetry}:WorkOrdersProps){
   const {locale,t,statusLabel}=useOfficerCopy();
   const noteOk=note.trim().length>=15;
-  const submitDisabled=!canLoad||!selectedOrder.trim()||!noteOk||completing;
+  const submitDisabled=!canLoad||!canComplete||!noteOk||completing;
 
   let list:ReactNode=null;
   if(loading&&orders.length===0){

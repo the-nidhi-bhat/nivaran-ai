@@ -23,7 +23,7 @@ export type CaseQueueProps={
 
 /** Sensitive descriptions and identity-protected localities are excluded from both search matching and display. */
 function searchable(c:OfficerCase){
-  return [c.grievance_id,c.category_id,c.department_id,c.status,c.sensitive?'':c.description_redacted,c.identity_hiding?'':c.broad_location].join(' ').toLowerCase();
+  return [c.grievance_id,c.category_id,c.department_id,c.status,(c.sensitive||c.identity_hiding)?'':c.description_redacted,(c.sensitive||c.identity_hiding)?'':c.broad_location].join(' ').toLowerCase();
 }
 
 export default function CaseQueue({cases,loading,loaded,error,unauthorized,canLoad,selectedId,onSelect,query,onQuery,statusFilter,onStatusFilter,onRetry}:CaseQueueProps){
@@ -65,12 +65,12 @@ export default function CaseQueue({cases,loading,loaded,error,unauthorized,canLo
         return <li key={c.grievance_id}>
           <button type="button" aria-pressed={selected} className={`o-queue-row${selected?' is-selected':''}`} onClick={()=>onSelect(c.grievance_id)}>
             <span className="o-queue-top"><strong>{c.grievance_id}</strong><StatusPill label={c.status}/></span>
-            <span className="o-queue-desc">{restricted?t("Sensitive case — details restricted in this view."):c.description_redacted}</span>
+            <span className="o-queue-desc">{(restricted||protectedLocality)?t("Sensitive case — details restricted in this view."):c.description_redacted}</span>
             <span className="o-queue-meta">
               <span>{c.category_id}</span>
               {c.department_id&&<span>{c.department_id}</span>}
               <span aria-hidden="true">·</span>
-              <span>{protectedLocality?t("Locality protected"):c.broad_location}</span>
+              <span>{(restricted||protectedLocality)?t("Locality protected"):c.broad_location}</span>
               {restricted&&<><span aria-hidden="true">·</span><span className="o-flag o-flag--amber">{t("Sensitive review")}</span></>}
               {protectedLocality&&<><span aria-hidden="true">·</span><span className="o-flag o-flag--navy">{t("Identity protected")}</span></>}
               {c.due_at&&<><span aria-hidden="true">·</span><span>{t("Due")} {new Date(c.due_at).toLocaleDateString(locale)}</span></>}

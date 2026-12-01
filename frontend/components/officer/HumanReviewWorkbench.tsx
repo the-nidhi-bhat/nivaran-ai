@@ -1,119 +1,263 @@
 'use client';
-import {useState} from 'react';
-import {ShieldAlert,Timer} from 'lucide-react';
-import type{CaseMemoryResult} from '@/lib/api';
-import {agentRun,getCaseMemory} from '@/lib/api';
+import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {ShieldAlert,RefreshCw,FileCheck2,BrainCircuit,History} from 'lucide-react';
+import type{AuditEvent,CaseMemoryResult,Category,OfficerCase} from '@/lib/api';
+import {getCaseMemory,ApiError} from '@/lib/api';
 import StatusPill from '@/components/officer/StatusPill';
 
 export type HumanReviewWorkbenchProps={
   adminKey:string;
+  onAccessDenied?:()=>void;
   grievanceId?:string|null;
+  cases?:OfficerCase[];
+  categories?:Category[];
+  casesLoaded?:boolean;
+  queueLoading?:boolean;
+  queueError?:string|null;
+  queueDenied?:boolean;
+  audit?:AuditEvent[]|null;
+  auditLoading?:boolean;
+  auditError?:string|null;
+  auditDenied?:boolean;
+  onRefreshAudit?:()=>void;
 };
 
-type ActionDef={
-  value:string;
-  label:string;
-  needsToken:boolean;
-  blocked?:boolean;
-};
+function formatTs(iso:string|null|undefined){
+  if(!iso)return '—';
+  const d=new Date(iso);
+  return Number.isNaN(d.getTime())?iso:d.toLocaleString();
+}
 
-const ACTIONS:ActionDef[]=[
-  {value:'complete_work_order',label:'Complete work order (officer assertion)',needsToken:false},
-  {value:'get_case_status',label:'Get case status & audit trace',needsToken:false},
-  {value:'clear_dispute',label:'Clear dispute (blocked - backend not operational)',needsToken:false,blocked:true},
-];
+export default function HumanReviewWorkbench({
+  adminKey,
+  onAccessDenied,
+  grievanceId,
+  cases=[],
+  categories=[],
+  casesLoaded=false,
+  queueLoading=false,
+  queueError=null,
+  queueDenied=false,
+  audit=null,
+  auditLoading=false,
+  auditError=null,
+  auditDenied=false,
+  onRefreshAudit,
+}:HumanReviewWorkbenchProps){
+  const [selectedId,setSelectedId]=useState<string|null>(null);
+  const [evidence,setEvidence]=useState<CaseMemoryResult|null>(null);
+  const [evidenceLoading,setEvidenceLoading]=useState(false);
+  const [evidenceError,setEvidenceError]=useState<string|null>(null);
+  const [evidenceDenied,setEvidenceDenied]=useState(false);
+  const [evidenceNonce,setEvidenceNonce]=useState(0);
+  const evidenceSeq=useRef(0);
+  const lastPropRef=useRef<string|null|undefined>(undefined);
 
-type ActionType=ActionDef['value'];
+  const humanReviewCases=useMemo(()=>cases.filter(c=>c.status==='HUMAN_REVIEW'),[cases]);
+  const selectedCase=useMemo(()=>selectedId?humanReviewCases.find(c=>c.grievance_id===selectedId)||null:null,[humanReviewCases,selectedId]);
+  const selectedCategory=useMemo(()=>selectedCase?categories.find(c=>c.category_id===selectedCase.category_id)||null:null,[categories,selectedCase]);
+  const caseEvents=useMemo(()=>{
+    if(!audit||!selectedCase)return [];
+    return audit.filter(e=>e.grievance_id===selectedCase.grievance_id);
+  },[audit,selectedCase]);
 
-export default function HumanReviewWorkbench({adminKey,grievanceId}:HumanReviewWorkbenchProps){
-  const [action,setAction]=useState<ActionType>('get_case_status');
-  const [payload,setPayload]=useState<Record<string,string>>({});
-  const [result,setResult]=useState<Record<string,unknown>|null>(null);
-  const [loading,setLoading]=useState(false);
-  const [error,setError]=useState<string|null>(null);
-  const [caseMemory,setCaseMemory]=useState<CaseMemoryResult|null>(null);
+  useEffect(()=>{
+    if(grievanceId===lastPropRef.current)return;
+    lastPropRef.current=grievanceId??null;
+    if(grievanceId&&humanReviewCases.some(c=>c.grievance_id===grievanceId))setSelectedId(grievanceId);
+  },[grievanceId,humanReviewCases]);
 
-  const selectedAction=ACTIONS.find(a=>a.value===action);
+  useEffect(()=>{
+    setSelectedId(prev=>{
+      if(prev&&humanReviewCases.some(c=>c.grievance_id===prev))return prev;
+      return humanReviewCases.length?humanReviewCases[0].grievance_id:null;
+    });
+  },[humanReviewCases]);
 
-  async function handleRun(e:React.FormEvent){
-    e.preventDefault();
-    setError(null);setResult(null);setCaseMemory(null);setLoading(true);
-    try{
-      const cleanPayload=Object.fromEntries(Object.entries(payload).filter(([,v])=>v!==''&&v!==null));
-      const r=await agentRun(action,cleanPayload,undefined,adminKey);
-      setResult(r);
-      // Also fetch case memory if we have a grievance id
-      if(grievanceId){
-        try{
-          setCaseMemory(await getCaseMemory(grievanceId,adminKey));
-        }catch{}
+  const protectedCase=!!selectedCase&&(!!selectedCase.sensitive||!!selectedCase.identity_hiding||!!selectedCategory?.sensitive||!!selectedCategory?.identity_hiding);
+
+  useEffect(()=>{
+    const gid=selectedCase?.grievance_id;
+    const seq=++evidenceSeq.current;
+    setEvidence(null);
+    setEvidenceError(null);
+    setEvidenceDenied(false);
+    setEvidenceLoading(false);
+    if(!gid||!adminKey||protectedCase)return;
+    let cancelled=false;
+    setEvidenceLoading(true);
+    (async()=>{
+      try{
+        const m=await getCaseMemory(gid,adminKey);
+        if(cancelled||seq!==evidenceSeq.current)return;
+        setEvidence(m);
+      }catch(e){
+        if(cancelled||seq!==evidenceSeq.current)return;
+        if(e instanceof ApiError&&(e.status===401||e.status===403)){
+          if(e.status===403&&e.message.startsWith('Protected case:'))setEvidenceDenied(true);
+          else onAccessDenied?.();
+        }
+        setEvidenceError(e instanceof Error?e.message:String(e));
+      }finally{
+        if(!cancelled&&seq===evidenceSeq.current)setEvidenceLoading(false);
       }
-    }catch(e:any){
-      setError(e instanceof Error?e.message:String(e));
-    }finally{setLoading(false);}
+    })();
+    return ()=>{cancelled=true;};
+  },[selectedCase?.grievance_id,protectedCase,adminKey,evidenceNonce,onAccessDenied]);
+
+  let body:ReactNode;
+  if(!adminKey.trim()){
+    body=<div className="o-state" role="status"><ShieldAlert size={19} aria-hidden="true"/>
+      <p className="micro">Enter the demo officer key and load the dashboard to review grievances awaiting human review.</p></div>;
+  }else if(queueDenied){
+    body=<div className="o-state o-state--denied" role="status"><ShieldAlert size={19} aria-hidden="true"/>
+      <div><strong>Human review access denied (403).</strong><p className="micro">Check your demo officer key and try again.</p></div></div>;
+  }else if(queueError){
+    body=<div className="o-state o-state--error" role="status"><div><strong>Human-review cases could not be loaded.</strong><p className="micro">{queueError}</p></div></div>;
+  }else if(queueLoading&&!casesLoaded){
+    body=<div aria-live="polite"><p className="micro" role="status">Loading human-review cases…</p><div className="o-skeleton" aria-hidden="true"/></div>;
+  }else if(!casesLoaded){
+    body=<div className="o-state" role="status"><ShieldAlert size={19} aria-hidden="true"/>
+      <p className="micro">Load the dashboard to see grievances with HUMAN_REVIEW status.</p></div>;
+  }else if(humanReviewCases.length===0){
+    body=<div className="o-state" role="status"><ShieldAlert size={19} aria-hidden="true"/>
+      <p className="micro">No grievances are currently awaiting human review.</p></div>;
+  }else{
+    body=<div className="o-workspace" style={{marginTop:'14px'}}>
+      <div>
+        <div className="o-subcard-head"><strong>Grievances awaiting human review</strong><span className="o-count">{humanReviewCases.length}</span></div>
+        <ul className="o-queue">
+          {humanReviewCases.map(c=>{
+            const selected=c.grievance_id===selectedId;
+            const restricted=!!c.sensitive;
+            const protectedLocality=!!c.identity_hiding;
+            const category=categories.find(x=>x.category_id===c.category_id);
+            return <li key={c.grievance_id}>
+              <button type="button" aria-pressed={selected} className={`o-queue-row${selected?' is-selected':''}`} onClick={()=>setSelectedId(c.grievance_id)}>
+                <span className="o-queue-top"><strong>{c.grievance_id}</strong><StatusPill label={c.status}/></span>
+                <span className="o-queue-desc">{c.sensitive||protectedLocality||category?.sensitive||category?.identity_hiding?'Protected details withheld.':c.description_redacted}</span>
+                <span className="o-queue-meta">
+                  <span>{category?`${category.category} — ${category.subcategory}`:c.category_id}</span>
+                  {restricted&&<><span aria-hidden="true">·</span><span className="o-flag o-flag--amber">Sensitive review</span></>}
+                  {protectedLocality&&<><span aria-hidden="true">·</span><span className="o-flag o-flag--navy">Identity protected</span></>}
+                  {c.due_at&&<><span aria-hidden="true">·</span><span>Due {new Date(c.due_at).toLocaleDateString()}</span></>}
+                </span>
+              </button>
+            </li>;
+          })}
+        </ul>
+      </div>
+
+      <div>
+        {!selectedCase?<p className="micro" role="status">Select a human-review case to open its review panel.</p>:<>
+          <div className="o-subcard" style={{marginTop:0}}>
+            <div className="o-subcard-head"><strong className="o-mono">{selectedCase.grievance_id}</strong><StatusPill label={selectedCase.status}/></div>
+            <div className="o-badges">
+              {selectedCase.sensitive?<span className="o-flag o-flag--amber"><ShieldAlert size={13} aria-hidden="true"/> Sensitive — human review only</span>:null}
+              {selectedCase.identity_hiding?<span className="o-flag o-flag--navy"><ShieldAlert size={13} aria-hidden="true"/> Identity protected</span>:null}
+            </div>
+            <p className="o-detail-desc">{protectedCase?'Protected details withheld.':selectedCase.description_redacted}</p>
+            <dl className="o-fields">
+              <div><dt>Category</dt><dd>{selectedCategory?`${selectedCategory.category} — ${selectedCategory.subcategory}`:selectedCase.category_id}</dd></div>
+              <div><dt>Broad locality</dt><dd>{selectedCase.identity_hiding?'Protected — not shown':selectedCase.broad_location}</dd></div>
+              <div><dt>Department</dt><dd>{selectedCase.department_id||'Not yet assigned'}</dd></div>
+              <div><dt>Created</dt><dd>{formatTs(selectedCase.created_at)}</dd></div>
+              <div><dt>Due date</dt><dd>{formatTs(selectedCase.due_at)}</dd></div>
+              <div><dt>Sensitive case</dt><dd>{selectedCase.sensitive?'Yes — human review only':'No'}</dd></div>
+            </dl>
+          </div>
+
+          <div className="o-subcard">
+            <div className="o-subcard-head">
+              <strong><History size={15} aria-hidden="true"/> Policy reasons & audit trace</strong>
+              <button type="button" className="button secondary small" onClick={()=>onRefreshAudit?.()} disabled={!adminKey||auditLoading||!onRefreshAudit}>
+                <RefreshCw size={14} aria-hidden="true"/> {auditLoading?'Loading…':'Refresh'}
+              </button>
+            </div>
+            {auditDenied
+              ?<p className="micro o-note">Policy reasons are unavailable: audit access denied (403).</p>
+              :auditError
+                ?<p className="micro o-note">Policy reasons could not be loaded: {auditError}</p>
+                :auditLoading&&!audit
+                  ?<p className="micro" role="status">Loading policy reasons…</p>
+                  :!audit
+                    ?<p className="micro o-note">Load the dashboard to retrieve the policy reasons recorded for this case.</p>
+                    :caseEvents.length===0
+                      ?<p className="micro o-note" role="status">No policy or routing events are recorded for this case yet.</p>
+                      :<ul className="o-memory-list">
+                        {caseEvents.map(e=><li key={e.event_id}>
+                          <div className="o-memory-top">
+                            <strong className="o-mono">{e.action}</strong>
+                            {e.rule_code&&<span className="o-score">{e.rule_code}</span>}
+                            <span className="micro">{e.actor}</span>
+                          </div>
+                          {!protectedCase&&e.reason&&<p className="micro">{e.reason}</p>}
+                          <p className="micro o-mono">{formatTs(e.created_at)}</p>
+                        </li>)}
+                      </ul>}
+            <p className="micro o-note">Reasons are recorded by the deterministic policy engine and router, not generated by a model.</p>
+          </div>
+
+          <div className="o-subcard">
+            <div className="o-subcard-head">
+              <strong><BrainCircuit size={15} aria-hidden="true"/> Supporting evidence (case memory)</strong>
+              {!protectedCase&&<button type="button" className="button secondary small" onClick={()=>setEvidenceNonce(n=>n+1)} disabled={evidenceLoading||!adminKey}>Retry</button>}
+            </div>
+            {protectedCase
+              ?<p className="micro o-note">Supporting evidence is unavailable for sensitive or identity-protected cases. The case-memory endpoint refuses protected records.</p>
+              :evidenceLoading
+                ?<p className="micro" role="status">Searching supporting historic cases…</p>
+                :evidenceDenied
+                  ?<p className="micro o-note">Supporting evidence lookup was not permitted for this case.</p>
+                  :evidenceError
+                    ?<p className="micro o-note">Supporting evidence could not be loaded: {evidenceError}</p>
+                    :evidence?.grievance_id===selectedCase.grievance_id
+                      ?<>
+                        <p className="micro">Retrieval method · <code>{evidence.retrieval_mode}</code></p>
+                        {evidence.supporting_cases.length===0
+                          ?<p className="micro" role="status">No non-protected historic cases matched this grievance.</p>
+                          :<ul className="o-memory-list">
+                            {evidence.supporting_cases.map(s=><li key={s.historical_grievance_id}>
+                              <div className="o-memory-top">
+                                <strong className="o-mono">{s.historical_grievance_id}</strong>
+                                <span className="o-score" title="Lexical similarity score">score {s.score}</span>
+                                <StatusPill label={s.past_status}/>
+                              </div>
+                              <p className="micro">{s.basis}</p>
+                              {s.resolution_text&&<p className="micro o-memory-res">{s.resolution_text}</p>}
+                            </li>)}
+                          </ul>}
+                        <p className="micro o-note">Scores are deterministic lexical similarity, not model confidence. Historic matches are advisory.</p>
+                      </>
+                      :<p className="micro o-note" role="status">No supporting evidence loaded.</p>}
+          </div>
+
+          <div className="o-subcard">
+            <div className="o-subcard-head"><strong>Authorized actions</strong></div>
+            <div className="action-row" style={{marginTop:0}}>
+              <button type="button" className="button secondary" onClick={()=>onRefreshAudit?.()} disabled={!adminKey||auditLoading||!onRefreshAudit}>
+                <RefreshCw size={15} aria-hidden="true"/> Get case status & audit trace
+              </button>
+              <button type="button" className="button secondary" disabled>
+                <FileCheck2 size={15} aria-hidden="true"/> Complete work order ? unavailable during human review
+              </button>
+              <button type="button" className="button secondary" disabled title="The backend dispute-clearing action is not operational; no request is sent.">
+                Clear dispute — unavailable
+              </button>
+            </div>
+            <p className="micro o-note">Work completion requires an eligible case assigned through routing.</p>
+          </div>
+        </>}
+      </div>
+    </div>;
   }
 
   return <section className="card o-card" id="human-review" aria-labelledby="review-heading">
     <div className="o-card-head">
       <div className="icon-heading"><ShieldAlert size={20} aria-hidden="true"/><h2 id="review-heading">Human Review Workbench</h2></div>
+      <span className="o-count">{casesLoaded?`${humanReviewCases.length} awaiting review`:''}</span>
     </div>
-    <p className="micro">Authorized agent actions through the backend\u2019s deterministic agent runner. Every action is policy-checked and audit-logged\u2014nothing bypasses authorization or modifies restricted records.</p>
-
-    <div className="o-form" style={{marginTop:'10px'}}>
-      <label className="field o-field"><span>Action</span>
-        <select value={action} onChange={e=>{setAction(e.target.value);setPayload({});}} disabled={loading}>
-          {ACTIONS.map(a=><option key={a.value} value={a.value} disabled={a.blocked}>{a.label}{a.blocked?' \u2014 blocked':''}</option>)}
-        </select>
-      </label>
-      {selectedAction&&(
-        <>
-        {selectedAction.value==='complete_work_order'&&(
-          <>
-          <label className="field o-field"><span>Work order ID</span><input value={payload.orderId??''} onChange={e=>setPayload({...payload,orderId:e.target.value})} placeholder="e2b82f00-..." className="o-mono"/></label>
-          <label className="field o-field"><span>Completion note</span><input value={payload.completionNote??''} onChange={e=>setPayload({...payload,completionNote:e.target.value})} placeholder="Describe what was done" minLength={15}/></label>
-          </>
-        )}
-        {selectedAction.value==='get_case_status'&&(
-          <>
-          <label className="field o-field"><span>Grievance ID</span><input value={payload.grievanceId??(grievanceId??'')} onChange={e=>setPayload({...payload,grievanceId:e.target.value})} placeholder="NIV-..." className="o-mono"/></label>
-          </>
-        )}
-        {selectedAction.value==='clear_dispute'&&(
-          <>
-          <label className="field o-field"><span>Grievance ID</span><input value={payload.grievanceId??(grievanceId??'')} onChange={e=>setPayload({...payload,grievanceId:e.target.value})} placeholder="NIV-..." className="o-mono"/></label>
-          <p className="micro o-note">Clear dispute is blocked on the backend (returns HTTP 500). Not available.</p>
-          </>
-        )}
-        </>
-      )}
-      <div className="action-row" style={{marginTop:'10px'}}>
-        <button type="submit" className="button primary" onClick={handleRun} disabled={loading||selectedAction?.blocked}>
-          <Timer size={15} aria-hidden="true"/> Run {action.replace(/_/g,' ')}
-        </button>
-      </div>
-    </div>
-
-    {error&&<p className="notice" style={{marginTop:'10px'}}>{error}</p>}
-    {result&&(
-      <div className="o-subcard" style={{marginTop:'12px'}}>
-        <div className="o-subcard-head"><strong>Result</strong></div>
-        <pre className="o-mono" style={{whiteSpace:'pre-wrap',fontSize:'12px',margin:0,background:'#F9FBFD',padding:'10px',borderRadius:'8px',border:'1px solid var(--o-line)'}}>{JSON.stringify(result,null,2)}</pre>
-      </div>
-      )}
-    {caseMemory&&(
-      <div className="o-subcard" style={{marginTop:'12px'}}>
-        <div className="o-subcard-head"><strong>Case memory (lexical baseline)</strong></div>
-        <p className="micro">{caseMemory.retrieval_mode}</p>
-        <ul className="o-memory-list" style={{marginTop:'8px'}}>
-          {caseMemory.supporting_cases.length===0?<p className="micro" role="status">No supporting historical cases.</p>:
-          caseMemory.supporting_cases.map(s=><li key={s.historical_grievance_id}>
-            <div className="o-memory-top"><strong className="o-mono">{s.historical_grievance_id}</strong><span className="o-score" title="Lexical similarity score">score {s.score}</span><StatusPill label={s.past_status}/></div>
-            <p className="micro">{s.basis}</p>
-            {s.resolution_text&&<p className="micro">{s.resolution_text}</p>}
-          </li>)}
-        </ul>
-        <p className="micro o-note">Scores are deterministic lexical similarity, not model confidence.</p>
-      </div>
-      )}
+    <p className="micro">Review grievances the policy engine routed to HUMAN_REVIEW. Policy reasons and supporting evidence are read from the existing server records; no action bypasses authorization, and protected cases never auto-close.</p>
+    {body}
   </section>;
 }
