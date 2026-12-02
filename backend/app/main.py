@@ -120,6 +120,11 @@ class FeedbackBody(BaseModel):
     fixed: bool
     note: str = Field(default='', max_length=1000)
 
+class ReviewDecisionBody(BaseModel):
+    decision: str = Field(pattern='^(approve|reject|escalate)$')
+    reviewer: str = Field(min_length=2, max_length=120)
+    reason: str = Field(min_length=5, max_length=1000)
+
 
 def row_dict(row):
     return dict(row) if row else None
@@ -238,9 +243,14 @@ def create_app(db_path=None,data_dir=None):
                     raise HTTPException(409,'Already closed. A separate appeal workflow is needed.')
                 work=con.execute('SELECT * FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC LIMIT 1',(gid,)).fetchone()
                 if not body.fixed:
+                    dispute_id = 'DSP-' + uuid.uuid4().hex[:12].upper()
                     con.execute("UPDATE grievances SET status='REOPENED', citizen_feedback=? WHERE grievance_id=?",(body.note,gid))
                     log(con,gid,'CITIZEN','DISPUTE','CITIZEN_DISPUTE','Citizen says not fixed; assigned to follow-up queue.')
-                    return {'status':'REOPENED','auto_closed':False,'reason':'Citizen dispute triggers follow-up.'}
+                    con.execute(
+                        'INSERT INTO dispute_records (dispute_id, grievance_id, actor, action, note, evidence_json, created_at) VALUES (?,?,?,?,?,?,?)',
+                        (dispute_id, gid, 'CITIZEN', 'DISPUTE', body.note or '', '{}', timestamp())
+                    )
+                    return {'status':'REOPENED','auto_closed':False,'reason':'Citizen dispute triggers follow-up.','dispute_id':dispute_id}
                 # Check audit events for an unresolved dispute.
                 # We look for a DISPUTE audit event without a subsequent CLEAR_DISPUTE or AUTO_CLOSE event.
                 # This makes dispute state persistent across status transitions (REOPENED → AWAITING_CITIZEN etc.).
@@ -299,6 +309,81 @@ def create_app(db_path=None,data_dir=None):
                 con.execute("UPDATE grievances SET status='AWAITING_CITIZEN' WHERE grievance_id=?",(work['grievance_id'],))
                 log(con,work['grievance_id'],'DEMO_OFFICER','WORK_COMPLETED','OFFICER_COMPLETION','Officer asserted completion; citizen confirmation still required.')
                 return {'work_order_id':order_id,'status':'COMPLETED','grievance_status':'AWAITING_CITIZEN'}
+
+    @app.post('/api/officer/grievances/{gid}/review')
+    def officer_review_decision(gid: str, body: ReviewDecisionBody, x_demo_admin_key: str | None = Header(None)):
+        """Authorized human-review transition (B5). Sensitive cases remain human-only and never auto-closed."""
+        require_admin(x_demo_admin_key)
+        validate_gid(gid)
+        with connect(path, isolation_level=None) as con:
+            with atomic_transaction(con):
+                row = con.execute(
+                    '''SELECT g.*, c.sensitive, c.identity_hiding, c.auto_resolution_allowed, c.responsible_department_id
+                       FROM grievances g JOIN categories c ON g.category_id=c.category_id WHERE g.grievance_id=?''',
+                    (gid,)
+                ).fetchone()
+                if not row:
+                    raise HTTPException(404, 'Grievance not found')
+                if row['status'] == 'CLOSED':
+                    raise HTTPException(409, 'Closed grievances cannot be reviewed')
+                if row['status'] == 'DRAFT':
+                    raise HTTPException(409, 'Confirm grievance before officer review')
+
+                # Idempotent: if already assigned and has work order for approve
+                existing_wo = con.execute(
+                    'SELECT work_order_id, state FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC LIMIT 1',
+                    (gid,)
+                ).fetchone()
+
+                if body.decision == 'approve':
+                    if row['status'] not in ('HUMAN_REVIEW', 'ASSIGNED', 'REOPENED', 'AWAITING_CITIZEN'):
+                        raise HTTPException(409, f"Cannot approve review from status {row['status']}")
+                    # Create work order idempotently
+                    if not existing_wo:
+                        wo_id = str(uuid.uuid4())
+                        idempotency_key = f"review-approve:{gid}"
+                        con.execute(
+                            '''INSERT INTO work_orders (work_order_id, grievance_id, department_id, state, idempotency_key, created_at)
+                               VALUES (?, ?, ?, ?, ?, ?)
+                               ON CONFLICT(idempotency_key) DO NOTHING''',
+                            (wo_id, gid, row['responsible_department_id'], 'ASSIGNED', idempotency_key, timestamp())
+                        )
+                        existing_wo = con.execute(
+                            'SELECT work_order_id, state FROM work_orders WHERE idempotency_key=?',
+                            (idempotency_key,)
+                        ).fetchone()
+                    # Transition to ASSIGNED if in HUMAN_REVIEW or REOPENED
+                    if row['status'] in ('HUMAN_REVIEW', 'REOPENED'):
+                        con.execute('UPDATE grievances SET status=? WHERE grievance_id=?', ('ASSIGNED', gid))
+                    log(con, gid, f'OFFICER:{body.reviewer}', 'REVIEW_APPROVED', 'HUMAN_REVIEW_APPROVED',
+                        f"Reviewer approved: {body.reason}")
+                    return {
+                        'grievance_id': gid,
+                        'status': 'ASSIGNED',
+                        'decision': 'approve',
+                        'reviewer': body.reviewer,
+                        'work_order_id': existing_wo['work_order_id'] if existing_wo else None,
+                        'human_review_preserved': bool(row['sensitive'] or row['identity_hiding']),
+                        'auto_close_allowed': False if (row['sensitive'] or row['identity_hiding']) else bool(row['auto_resolution_allowed']),
+                    }
+
+                if body.decision in ('reject', 'escalate'):
+                    # Keep in HUMAN_REVIEW but record decision
+                    if row['status'] != 'HUMAN_REVIEW':
+                        # allow recording but don't force invalid transition
+                        pass
+                    action = 'REVIEW_REJECTED' if body.decision == 'reject' else 'REVIEW_ESCALATED'
+                    rule = 'HUMAN_REVIEW_REJECTED' if body.decision == 'reject' else 'HUMAN_REVIEW_ESCALATED'
+                    log(con, gid, f'OFFICER:{body.reviewer}', action, rule, body.reason)
+                    return {
+                        'grievance_id': gid,
+                        'status': row['status'],
+                        'decision': body.decision,
+                        'reviewer': body.reviewer,
+                        'work_order_id': existing_wo['work_order_id'] if existing_wo else None,
+                    }
+
+                raise HTTPException(422, 'Unsupported review decision')
 
     @app.get('/api/officer/audit')
     def officer_audit(x_demo_admin_key: str | None=Header(None)):
@@ -431,27 +516,21 @@ def create_app(db_path=None,data_dir=None):
                                 has_open_dispute = True
                                 break
                     if not fixed:
-                        # Preserve existing citizen_feedback note; append new note if present
-                        existing_feedback = ''
-                        try:
-                            existing_feedback = row.get('citizen_feedback', '') or ''
-                        except Exception:
-                            pass
-                        new_note = body.note if body.note else ''
-                        if existing_feedback and new_note:
-                            combined = existing_feedback + '; ' + new_note
-                        elif existing_feedback:
-                            combined = existing_feedback
-                        else:
-                            combined = new_note
+                        # Append-only dispute record + keep latest note
+                        dispute_id = 'DSP-' + uuid.uuid4().hex[:12].upper()
+                        new_note = (payload.get('note') or '').strip()
                         con.execute(
                             'UPDATE grievances SET status=?, citizen_feedback=? WHERE grievance_id=?',
-                            ('REOPENED', combined, gid)
+                            ('REOPENED', new_note, gid)
                         )
                         log(con, gid, 'CITIZEN', 'DISPUTE', 'CITIZEN_DISPUTE',
                             'Citizen says not fixed; assigned to follow-up queue.')
+                        con.execute(
+                            'INSERT INTO dispute_records (dispute_id, grievance_id, actor, action, note, evidence_json, created_at) VALUES (?,?,?,?,?,?,?)',
+                            (dispute_id, gid, 'CITIZEN', 'DISPUTE', new_note, '{}', timestamp())
+                        )
                         return {'grievance_id': gid, 'status': 'REOPENED', 'auto_closed': False,
-                                'reason': 'Citizen dispute triggers follow-up.'}
+                                'reason': 'Citizen dispute triggers follow-up.', 'dispute_id': dispute_id}
                     evidence = ClosureEvidence(
                         work_order_completed=bool(work and work['state'] == 'COMPLETED'),
                         officer_completion_verified=bool(work and work['officer_verified']),
@@ -526,36 +605,79 @@ def create_app(db_path=None,data_dir=None):
         elif action == 'clear_dispute':
             gid = payload.get('grievance_id')
             if not gid:
-                raise HTTPException(422,'grievance_id required')
+                raise HTTPException(422, 'grievance_id required')
             validate_gid(gid)
             require_admin(x_demo_admin_key)
             with connect(app.state.db_path, isolation_level=None) as con:
                 with atomic_transaction(con):
-                    # Verify a DISPUTE event exists and has not yet been cleared
-                    dispute_rows = con.execute(
-                        'SELECT action, created_at FROM audit_events WHERE grievance_id=? AND action=? ORDER BY created_at',
-                        (gid, 'DISPUTE'),
+                    g_row = con.execute('SELECT grievance_id, status FROM grievances WHERE grievance_id=?', (gid,)).fetchone()
+                    if not g_row:
+                        raise HTTPException(404, 'Grievance not found')
+                    events = con.execute(
+                        'SELECT action, created_at FROM audit_events WHERE grievance_id=? ORDER BY created_at',
+                        (gid,)
                     ).fetchall()
-                    if not dispute_rows:
-                        raise HTTPException(404,'No open dispute found for this grievance')
-                    has_clearing_after = any(
-                        a['action'] == 'CLEAR_DISPUTE'
-                        for a in dispute_rows
-                    )
-                    if has_clearing_after:
-                        raise HTTPException(409,'Dispute already cleared')
-                    # Record CLEAR_DISPUTE audit event
+                    has_open_dispute = False
+                    for ev in events:
+                        if ev['action'] == 'DISPUTE':
+                            cleared = any(
+                                e['action'] in ('CLEAR_DISPUTE', 'AUTO_CLOSE') and e['created_at'] > ev['created_at']
+                                for e in events
+                            )
+                            if not cleared:
+                                has_open_dispute = True
+                    if not has_open_dispute:
+                        had_dispute = any(e['action'] == 'DISPUTE' for e in events)
+                        if not had_dispute:
+                            raise HTTPException(404, 'No open dispute found for this grievance')
+                        raise HTTPException(409, 'Dispute already cleared')
+                    dispute_id = 'DSP-' + uuid.uuid4().hex[:12].upper()
+                    cleared_at = timestamp()
                     con.execute(
-                        'INSERT INTO audit_events (event_id, grievance_id, actor, action, rule_code, reason, created_at)'
-                        ' VALUES (?, ?, ?, ?, ?, ?, ?)',
-                        (str(uuid.uuid4()), gid, 'AGENT', 'CLEAR_DISPUTE', 'AGENT_CLEAR', 'Human-authorized dispute clearance', timestamp())
+                        'INSERT INTO audit_events (event_id, grievance_id, actor, action, rule_code, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                        (str(uuid.uuid4()), gid, 'OFFICER', 'CLEAR_DISPUTE', 'HUMAN_DISPUTE_CLEARANCE', 'Human-authorized dispute clearance', cleared_at)
                     )
-            return {
-                'grievance_id': gid,
-                'dispute_cleared': True,
-                'cleared_at': timestamp(),
-                'message': 'Dispute cleared by authorized agent action',
-            }
+                    con.execute(
+                        'INSERT INTO dispute_records (dispute_id, grievance_id, actor, action, note, evidence_json, created_at) VALUES (?,?,?,?,?,?,?)',
+                        (dispute_id, gid, 'OFFICER', 'CLEAR_DISPUTE', 'Human-authorized dispute clearance', '{}', cleared_at)
+                    )
+            return {'grievance_id': gid, 'dispute_cleared': True, 'cleared_at': cleared_at, 'dispute_id': dispute_id, 'status_preserved': True, 'message': 'Dispute cleared; grievance remains for authorized review/resolution'}
+
+        elif action == 'approve_review':
+            gid = payload.get('grievance_id')
+            reviewer = payload.get('reviewer', 'AGENT_REVIEWER')
+            reason = payload.get('reason', 'Agent-approved review')
+            if not gid:
+                raise HTTPException(422, 'grievance_id required')
+            validate_gid(gid)
+            require_admin(x_demo_admin_key)
+            with connect(app.state.db_path, isolation_level=None) as con:
+                with atomic_transaction(con):
+                    row = con.execute(
+                        '''SELECT g.*, c.sensitive, c.identity_hiding, c.auto_resolution_allowed, c.responsible_department_id
+                           FROM grievances g JOIN categories c ON g.category_id=c.category_id WHERE g.grievance_id=?''',
+                        (gid,)
+                    ).fetchone()
+                    if not row:
+                        raise HTTPException(404, 'Grievance not found')
+                    if row['status'] in ('CLOSED', 'DRAFT'):
+                        raise HTTPException(409, f"Cannot approve review from status {row['status']}")
+                    existing_wo = con.execute(
+                        'SELECT work_order_id FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC LIMIT 1', (gid,)
+                    ).fetchone()
+                    if not existing_wo:
+                        wo_id = str(uuid.uuid4())
+                        idempotency_key = f"review-approve:{gid}"
+                        con.execute(
+                            '''INSERT INTO work_orders (work_order_id, grievance_id, department_id, state, idempotency_key, created_at)
+                               VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(idempotency_key) DO NOTHING''',
+                            (wo_id, gid, row['responsible_department_id'], 'ASSIGNED', idempotency_key, timestamp())
+                        )
+                        existing_wo = con.execute('SELECT work_order_id FROM work_orders WHERE idempotency_key=?', (idempotency_key,)).fetchone()
+                    if row['status'] in ('HUMAN_REVIEW', 'REOPENED'):
+                        con.execute('UPDATE grievances SET status=? WHERE grievance_id=?', ('ASSIGNED', gid))
+                    log(con, gid, f'OFFICER:{reviewer}', 'REVIEW_APPROVED', 'HUMAN_REVIEW_APPROVED', reason)
+                    return {'grievance_id': gid, 'status': 'ASSIGNED', 'decision': 'approve', 'reviewer': reviewer, 'work_order_id': existing_wo['work_order_id'] if existing_wo else None}
 
         else:
             raise HTTPException(400,f'Unknown agent action: {action}')
@@ -688,30 +810,53 @@ def create_app(db_path=None,data_dir=None):
         grievance_id: str = Body(...),
         channel: str = Body(...),
         state: str = Body('pending'),
+        event_key: str = Body(''),
     ):
-        """Create a notification for a grievance (e.g., citizen update, officer alert)."""
+        """Create a notification for a grievance with event-level idempotency.
+
+        Same (grievance_id, channel, event_key) returns the existing row (200).
+        Distinct event_keys allow legitimate subsequent notifications.
+        """
         require_admin(x_demo_admin_key)
         validate_gid(grievance_id)
+        event_key = (event_key or '').strip() or f"legacy:{uuid.uuid4().hex}"
         notification_id = 'NOTIF-' + uuid.uuid4().hex[:8].upper()
+        now_ts = timestamp()
         with connect(app.state.db_path, isolation_level=None) as con:
             with atomic_transaction(con):
-                # Verify grievance exists
                 grievance = con.execute(
                     'SELECT grievance_id FROM grievances WHERE grievance_id=?', (grievance_id,)
                 ).fetchone()
                 if not grievance:
-                    raise HTTPException(404,'Grievance not found')
+                    raise HTTPException(404, 'Grievance not found')
+                # Idempotent insert: same logical event returns existing
+                existing = con.execute(
+                    'SELECT notification_id, grievance_id, channel, event_key, state, created_at FROM notifications WHERE grievance_id=? AND channel=? AND event_key=?',
+                    (grievance_id, channel, event_key)
+                ).fetchone()
+                if existing:
+                    from fastapi.responses import JSONResponse
+                    return JSONResponse(status_code=200, content={
+                        'notification_id': existing['notification_id'],
+                        'grievance_id': existing['grievance_id'],
+                        'channel': existing['channel'],
+                        'event_key': existing['event_key'],
+                        'state': existing['state'],
+                        'created_at': existing['created_at'],
+                        'deduplicated': True,
+                    })
                 con.execute(
-                    'INSERT INTO notifications (notification_id, grievance_id, channel, state, created_at)'
-                    ' VALUES (?, ?, ?, ?, ?)',
-                    (notification_id, grievance_id, channel, state, timestamp())
+                    'INSERT INTO notifications (notification_id, grievance_id, channel, event_key, state, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+                    (notification_id, grievance_id, channel, event_key, state, now_ts)
                 )
         return {
             'notification_id': notification_id,
             'grievance_id': grievance_id,
             'channel': channel,
+            'event_key': event_key,
             'state': state,
-            'created_at': timestamp(),
+            'created_at': now_ts,
+            'deduplicated': False,
         }
 
     @app.get('/api/notifications')
@@ -723,7 +868,7 @@ def create_app(db_path=None,data_dir=None):
         """List notifications, optionally filtered by channel or state."""
         require_admin(x_demo_admin_key)
         with connect(app.state.db_path) as con:
-            query = 'SELECT notification_id, grievance_id, channel, state, created_at FROM notifications WHERE 1=1'
+            query = 'SELECT notification_id, grievance_id, channel, event_key, state, created_at FROM notifications WHERE 1=1'
             params = []
             if channel:
                 query += ' AND channel = ?'

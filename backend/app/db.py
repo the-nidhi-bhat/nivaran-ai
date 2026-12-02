@@ -34,7 +34,7 @@ def timestamp() -> str:
 
 # Schema version constants
 SCHEMA_VERSION_UNVERSIONED = 0
-SCHEMA_VERSION_CURRENT = 2
+SCHEMA_VERSION_CURRENT = 3
 
 
 @contextmanager
@@ -317,6 +317,67 @@ def migrate_to_version_2(con: sqlite3.Connection) -> None:
         set_schema_version(con, 2)
 
 
+def migrate_to_version_3(con: sqlite3.Connection) -> None:
+    """Migration 2->3: event-level notification idempotency and dispute records.
+
+    - notifications: adds event_key column and UNIQUE(grievance_id, channel, event_key).
+      Existing rows receive event_key = notification_id to preserve uniqueness.
+    - dispute_records: append-only structured dispute history.
+    """
+    current = get_schema_version(con)
+    if current is None:
+        raise ValueError('Cannot migrate: schema_version table does not exist')
+    if current >= 3:
+        return
+    if current < 2:
+        migrate_to_version_2(con)
+        current = 2
+
+    with atomic_transaction(con):
+        # Rebuild notifications with event_key
+        con.execute('''CREATE TABLE notifications_new (
+            notification_id TEXT PRIMARY KEY,
+            grievance_id TEXT NOT NULL REFERENCES grievances(grievance_id),
+            channel TEXT NOT NULL,
+            event_key TEXT NOT NULL DEFAULT '',
+            state TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(grievance_id, channel, event_key)
+        )''')
+        # Preserve existing rows; legacy rows get event_key = notification_id
+        existing_cols = [r[1] for r in con.execute('PRAGMA table_info(notifications)').fetchall()]
+        if 'event_key' in existing_cols:
+            con.execute('''INSERT INTO notifications_new
+                (notification_id, grievance_id, channel, event_key, state, created_at)
+                SELECT notification_id, grievance_id, channel,
+                       CASE WHEN event_key IS NULL OR event_key='' THEN notification_id ELSE event_key END,
+                       state, created_at FROM notifications''')
+        else:
+            con.execute('''INSERT INTO notifications_new
+                (notification_id, grievance_id, channel, event_key, state, created_at)
+                SELECT notification_id, grievance_id, channel, notification_id, state, created_at
+                FROM notifications''')
+        con.execute('DROP TABLE notifications')
+        con.execute('ALTER TABLE notifications_new RENAME TO notifications')
+
+        # Append-only dispute records
+        con.execute('''CREATE TABLE IF NOT EXISTS dispute_records (
+            dispute_id TEXT PRIMARY KEY,
+            grievance_id TEXT NOT NULL REFERENCES grievances(grievance_id),
+            actor TEXT NOT NULL,
+            action TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            evidence_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL
+        )''')
+        con.execute('CREATE INDEX IF NOT EXISTS idx_dispute_records_grievance ON dispute_records(grievance_id)')
+
+        violations = check_foreign_key_integrity(con)
+        if violations:
+            raise ValueError(f'Foreign key violations after migration v3: {violations}')
+        set_schema_version(con, 3)
+
+
 def validate_backup(backup_path: str) -> bool:
     """Validate a backup SQLite database using PRAGMA integrity_check.
 
@@ -431,34 +492,37 @@ def init_db(db_path: str, data_dir: Path = DEFAULT_DATA_DIR) -> dict:
             "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_version'"
         ).fetchone()
         if table_row is None:
-            # Table doesn't exist (shouldn't happen after executescript, but handle)
-            set_schema_version(con, 1)
-            current_version = 1
+            # Table doesn't exist - create and treat as current
+            set_schema_version(con, SCHEMA_VERSION_CURRENT)
+            current_version = SCHEMA_VERSION_CURRENT
         else:
             rows = con.execute('SELECT version FROM schema_version WHERE id = 1').fetchall()
             if len(rows) == 0:
-                # Table exists but empty: fresh from executescript, treat as unversioned
-                set_schema_version(con, 1)
-                current_version = 1
+                # Fresh from executescript: check if any data exists
+                try:
+                    cat_count = con.execute('SELECT COUNT(*) FROM categories').fetchone()[0]
+                except Exception:
+                    cat_count = 0
+                if cat_count == 0:
+                    # Fresh DB, schema.sql is current
+                    set_schema_version(con, SCHEMA_VERSION_CURRENT)
+                    current_version = SCHEMA_VERSION_CURRENT
+                else:
+                    # Existing unversioned DB with data
+                    set_schema_version(con, 1)
+                    current_version = 1
             elif len(rows) > 1:
-                raise ValueError(
-                    'schema_version table has multiple rows: corrupt database'
-                )
+                raise ValueError('schema_version table has multiple rows: corrupt database')
             else:
                 current_version = rows[0]['version']
 
         if current_version == 1:
             migrate_to_version_2(con)
-            # Add citizen_feedback column to grievances table if missing.
-            # The migration (rebuild_table_with_fk) already adds the column via
-            # columns_sql, but ALTER TABLE is used as a safety net for edge cases.
-            cols = [r[1] for r in con.execute(
-                'PRAGMA table_info(grievances)'
-            ).fetchall()]
-            if 'citizen_feedback' not in cols:
-                con.execute('ALTER TABLE grievances ADD COLUMN citizen_feedback TEXT')
-        elif current_version == SCHEMA_VERSION_CURRENT:
-            # Current version: retry-safe, no migration needed
+            current_version = 2
+        if current_version == 2:
+            migrate_to_version_3(con)
+            current_version = 3
+        if current_version == SCHEMA_VERSION_CURRENT:
             pass
         elif current_version > SCHEMA_VERSION_CURRENT:
             raise ValueError(
@@ -466,9 +530,11 @@ def init_db(db_path: str, data_dir: Path = DEFAULT_DATA_DIR) -> dict:
                 f'supported version {SCHEMA_VERSION_CURRENT}. Downgrade not supported.'
             )
         else:
-            raise ValueError(
-                f'Unsupported schema version {current_version}.'
-            )
+            raise ValueError(f'Unsupported schema version {current_version}.')
+        # Add citizen_feedback column to grievances table if missing (safety net)
+        cols = [r[1] for r in con.execute('PRAGMA table_info(grievances)').fetchall()]
+        if 'citizen_feedback' not in cols:
+            con.execute('ALTER TABLE grievances ADD COLUMN citizen_feedback TEXT')
         for c in cats:
             con.execute('''INSERT INTO categories(category_id,category,subcategory,responsible_department_id,default_assignee,sla_days,sensitive,identity_hiding,auto_resolution_allowed,default_priority,policy_note)
               VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(category_id) DO UPDATE SET
