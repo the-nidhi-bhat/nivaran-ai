@@ -1,3 +1,5 @@
+> Historical proposal from the M3 branch. For interfaces available after merging PR #6, use the [integration contract matrix](integration/API_CONTRACT_MATRIX.md).
+
 # Backend contract gaps — Nidhi → Samruddhi
 
 Nidhi owns AI services, orchestration, retrieval, evaluation, safe tool adapters and observability. Samruddhi owns `backend/App/main.py`, DB, authz, policy enforcement and persistence. This document specifies **exact contracts needed** for the remaining milestones. **None of these endpoints exist yet** — Nidhi's adapters call only the 13 real endpoints that do exist. Do not treat any contract below as implemented.

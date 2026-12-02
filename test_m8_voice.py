@@ -11,7 +11,8 @@ import sys
 import tempfile
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-sys.path.insert(0, r"C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai\backend")
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent / "backend"))
 
 from app.voice.transcribe import VoiceTranscriber, TranscriptionResult, to_intake_input
 

@@ -17,6 +17,7 @@ Non-negotiable:
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -24,16 +25,89 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 # Every permitted event key. Anything not here is dropped before storage.
+# This set is deliberately aligned with ``_SAFE_AUDIT_KEYS`` in
+# ``app.agents.langgraph_orchestration`` so that structured policy reasons,
+# outcomes and counters survive export unchanged.
 _SAFE_EVENT_KEYS = frozenset({
-    "trace_id", "seq", "ts", "node", "action", "thread_id",
-    "model_source", "retrieval_mode", "retrieval_ids",
-    "category_suggestion", "effective_category_id", "policy_code", "policy_reason_code",
-    "authorization_outcome", "tool_result_status", "tool_real_call",
-    "human_review", "error_code", "correlation_key", "auto_close_allowed",
+    # trace envelope
+    "trace_id", "seq", "ts", "thread_id",
+    # graph / audit fields (aligned with _SAFE_AUDIT_KEYS)
+    "node", "action", "candidate_category_id", "effective_category_id",
+    "retrieval_status", "abstention_reason", "is_protected", "question_count",
+    "needs_clarification", "outcome", "actor", "policy_rule", "human_review",
+    "sensitive", "identity_hiding", "auto_resolution_allowed", "reason_code",
+    "reason", "review_reason", "count", "mode",
+    "protected_records_excluded_at_index", "route", "citizen_confirmed",
+    "candidate_present", "review_overrides_policy", "real_call",
+    "backend_status", "correlation_key", "success", "error_code",
+    "auto_close_allowed", "auto_close_rule", "human_review_required",
+    "grievance_id", "trace_length", "margin", "protected_override",
+    # adapter / observability-specific fields
+    "model_source", "retrieval_mode", "retrieval_ids", "category_suggestion",
+    "policy_code", "policy_reason_code", "authorization_outcome",
+    "tool_result_status", "tool_real_call",
 })
+
+# Top-level keys allowed in a safe payload. Anything else (e.g. a planted
+# raw_description) makes verify_sanitized() fail.
+_SAFE_PAYLOAD_KEYS = frozenset({
+    "trace_id", "thread_id", "events", "sanitized", "contains_pii",
+    "contains_pii_scanned",
+})
+
+_SAFE_THREAD_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
+_THREAD_ID_SECRET_HINTS = (
+    "token", "secret", "bearer", "password", "api_key", "apikey",
+    "ghp_", "sk-", "eyj",
+)
+
+_PII_PATTERNS = (
+    re.compile(r"(?<!\d)(?:\+91[- ]?)?[6-9]\d{9}(?!\d)"),
+    re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
+)
+_TOKEN_MARKERS = ("sk-", "ghp_", "eyj", "bearer ", "token=", "secret=")
 
 _MAX_STR = 80
 _MAX_LIST = 20
+
+
+def _safe_thread_id(thread_id: Any) -> str:
+    """Return a bounded, safe thread id or ``[redacted]``.
+
+    Thread ids are correlation labels only. A value outside the bounded
+    alphanumeric/punctuation charset, longer than 64 chars, or containing a
+    credential-like marker is never echoed into a trace payload.
+    """
+    text = str(thread_id or "")
+    if not text:
+        return ""
+    if len(text) > 64 or not _SAFE_THREAD_ID_RE.fullmatch(text):
+        return "[redacted]"
+    lowered = text.lower()
+    if any(hint in lowered for hint in _THREAD_ID_SECRET_HINTS):
+        return "[redacted]"
+    return text
+
+
+def _string_has_pii(text: str) -> bool:
+    """Deterministic scan for phone/email/credential-like content."""
+    if any(pattern.search(text) for pattern in _PII_PATTERNS):
+        return True
+    lowered = text.lower()
+    return any(marker in lowered for marker in _TOKEN_MARKERS)
+
+
+def _payload_contains_pii(events: List[Dict[str, Any]]) -> bool:
+    """Scan the ALREADY-SANITIZED events; never a hardcoded False claim."""
+    for event in events:
+        for value in event.values():
+            if isinstance(value, str) and _string_has_pii(value):
+                return True
+            if isinstance(value, list) and any(
+                isinstance(item, str) and _string_has_pii(item) for item in value
+            ):
+                return True
+    return False
 
 
 def _safe_value(value: Any) -> Any:
@@ -105,13 +179,20 @@ class TrustTrail:
         return [dict(e) for e in self._events]
 
     def safe_payload(self) -> Dict[str, Any]:
-        """Payload matching the documented POST /api/observability/traces contract."""
+        """Payload matching the documented POST /api/observability/traces contract.
+
+        ``contains_pii`` is computed by scanning the sanitized events after
+        allowlisting/truncation; ``contains_pii_scanned`` marks that this is a
+        real post-sanitization scan rather than an unverified assertion.
+        """
+        events = self.events
         return {
             "trace_id": self.trace_id,
-            "thread_id": self.thread_id,
-            "events": self.events,
+            "thread_id": _safe_thread_id(self.thread_id),
+            "events": events,
             "sanitized": True,
-            "contains_pii": False,
+            "contains_pii": _payload_contains_pii(events),
+            "contains_pii_scanned": True,
         }
 
     def export_json(self, path: str) -> str:
@@ -126,12 +207,29 @@ class TrustTrail:
 
     @staticmethod
     def verify_sanitized(payload: Dict[str, Any]) -> bool:
-        """Reject any event carrying a key outside the allowlist."""
+        """Reject any payload/event key outside the allowlist.
+
+        Both the top-level payload keys and every event payload are scanned, so
+        a planted raw field (e.g. ``raw_description``) is caught even when the
+        events themselves look clean.
+        """
+        if not isinstance(payload, dict):
+            return False
+        if any(key not in _SAFE_PAYLOAD_KEYS for key in payload.keys()):
+            return False
+        if "thread_id" in payload and (
+            _safe_thread_id(payload.get("thread_id")) != payload.get("thread_id")
+        ):
+            return False
         for event in payload.get("events", []):
+            if not isinstance(event, dict):
+                return False
             if any(k not in _SAFE_EVENT_KEYS for k in event.keys()):
                 return False
             for value in event.values():
                 if isinstance(value, str) and len(value) > _MAX_STR:
+                    return False
+                if isinstance(value, list) and len(value) > _MAX_LIST:
                     return False
         return True
 

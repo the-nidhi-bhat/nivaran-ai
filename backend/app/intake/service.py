@@ -82,32 +82,8 @@ def _load_protected_categories(data_dir: str | Path | None = None) -> dict[str, 
 
 
 def _e5_available() -> bool:
-    """Check if E5 embeddings are available without importing at module level.
-
-    Checks both the global environment and the project .venv for sentence-transformers.
-    """
-    import importlib.util
-    import sys
-    import os
-
-    # Check global environment first
-    if importlib.util.find_spec("sentence_transformers") is not None:
-        return True
-
-    # Check .venv environment
-    venv_site = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                              "..", "..", ".venv", "Lib", "site-packages")
-    venv_site = os.path.abspath(venv_site)
-    if os.path.isdir(venv_site):
-        prev_path = sys.path[:]
-        sys.path.insert(0, venv_site)
-        if importlib.util.find_spec("sentence_transformers") is not None:
-            # Restore original path
-            sys.path[:] = prev_path
-            return True
-        sys.path[:] = prev_path
-
-    return False
+    """Use the embedding runtime from the active Python environment."""
+    return embed.enabled() and embed.available()
 
 
 # -------------------------------------------------------------------------
@@ -161,22 +137,26 @@ class IntakeService:
         normalized = embed.normalize_text(intake.raw_description)
         redacted = redact(normalized)
 
+        # FIX-1: obtain the REAL retrieval context once, for use by every branch.
+        # The draft must never fall back to a hand-built shell with empty results:
+        # query.search() supplies honest mode/is_semantic_rag/retrieval_status/
+        # results/stats (or an explicit NO_RESULTS/EMPTY_QUERY failure status).
+        search_context = query.search(redacted, k=self._k, data_dir=self._data_dir)
+
         # -----------------------------------------------------------------
         # Step 1: Try semantic classification via the new classifier (E5 or lexical)
         # -----------------------------------------------------------------
         use_e5 = _e5_available()
         classifier_result: dict | None = None
-        # FIX PR#4: preserve the real lexical search context (FIX #3). When the
-        # classifier path is unavailable, the hand-built retrieval_context lacks
-        # results/fallback_reason/model=None; the raw query.search() context has
-        # all documented fields. Initialised here, populated in Step 7.
-        search_context: dict | None = None
 
         if use_e5:
             try:
                 from app.intake.classifier import classify_complaint_with_policy
+                # FIX-1 (PII): classify the REDACTED text only, so matched
+                # keywords / extracted facts can never leak phone numbers,
+                # emails or IDs from the raw description.
                 classifier_result = classify_complaint_with_policy(
-                    intake.raw_description, data_dir=self._data_dir
+                    redacted, data_dir=self._data_dir
                 )
             except Exception:
                 # Classifier failed — fall through to lexical path
@@ -283,11 +263,9 @@ class IntakeService:
         else:
             from app.intake.classify import resolve_category as _resolve_category
 
-            context = query.search(redacted, k=self._k, data_dir=self._data_dir)
-            # FIX PR#4 (FIX #3): preserve the real lexical search context so the
-            # draft's retrieval_context is honestly labelled (FALLBACK_LEXICAL,
-            # fallback_reason, non-semantic basis, no raw complaint_text).
-            search_context = context
+            # Reuse the real context obtained above (FIX-1) rather than searching
+            # twice; it is honestly labelled by query.search().
+            context = search_context
             source_mode = str(context.get("mode") or "lexical_fallback")
 
             # Use the old classify.resolve_category for proper master flag handling
@@ -331,23 +309,10 @@ class IntakeService:
             "extracted_facts": resolution.get("extracted_facts", []),
             "open_questions": resolution.get("open_questions", []),
             "abstention_reason": abstention_reason,
-            # FIX PR#4 (FIX #3 PART 3): in lexical-fallback mode the classifier is
-            # unavailable, so return the REAL search_context (honestly labelled
-            # FALLBACK_LEXICAL with fallback_reason/results/non-semantic basis).
-            "retrieval_context": (
-                search_context
-                if (classifier_result is None and search_context is not None)
-                else {
-                    "mode": source_mode,
-                    "is_semantic_rag": use_e5 and classifier_result is not None,
-                    "model": "intfloat/multilingual-e5-small" if use_e5 else None,
-                    "retrieval_status": classifier_result.get("retrieval_status", "LEXICAL_FALLBACK")
-                        if classifier_result
-                        else source_mode,
-                    "threshold": None,
-                    "fallback_reason": None,
-                }
-            ),
+            # FIX-1: always return the REAL search_context, including the
+            # classifier branch. It carries its own honest mode/status, the
+            # actual results list and stats, and never contains raw complaint text.
+            "retrieval_context": search_context,
             "source_mode": source_mode,
             "urgency": resolution.get("urgency", False),
             "severity": resolution.get("severity", False),

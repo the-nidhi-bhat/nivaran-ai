@@ -71,7 +71,7 @@ class VoiceTranscriber:
             # 'small' supports Hindi/Marathi reasonably; CPU, int8, fully local.
             self._model = WhisperModel(self.model_size, device="cpu", compute_type="int8")
         except Exception as exc:  # model download/runtime failure
-            self._load_error = f"model load failed: {type(exc).__name__}: {exc}"
+            self._load_error = f"model load failed: {type(exc).__name__}"
             return None
         return self._model
 
@@ -114,6 +114,7 @@ class VoiceTranscriber:
                 beam_size=5,
                 vad_filter=True,
             )
+            segments = list(segments)
             parts = [seg.text for seg in segments]
             transcript = " ".join(p.strip() for p in parts if p and p.strip()).strip()
             if not transcript:
@@ -136,7 +137,7 @@ class VoiceTranscriber:
             return TranscriptionResult(
                 transcript="", detected_language=language, real_call=False,
                 source="MANUAL_FALLBACK", status="ERROR",
-                error=f"{type(exc).__name__}: {exc}",
+                error=type(exc).__name__,
             )
 
 

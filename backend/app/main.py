@@ -341,11 +341,7 @@ def create_app(db_path=None,data_dir=None):
         Returns consistent success/error responses.
         """
         # Authenticate caller
-        admin_key_ok = (
-            x_demo_admin_key == os.environ.get('NIVARAN_DEMO_ADMIN_KEY', 'test-key-not-for-production')
-        )
-        if not admin_key_ok and (not citizen_token or not verify_token(None, citizen_token)):
-            raise HTTPException(403,'Invalid agent credentials')
+        require_admin(x_demo_admin_key)
 
         # Action dispatch with policy checks
         if action == 'confirm_complaint':
@@ -416,15 +412,51 @@ def create_app(db_path=None,data_dir=None):
                     work = con.execute(
                         'SELECT * FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC LIMIT 1', (gid,)
                     ).fetchone()
+                    # Check audit events for an unresolved dispute.
+                    # We look for a DISPUTE audit event without a subsequent CLEAR_DISPUTE or AUTO_CLOSE event.
+                    # This makes dispute state persistent across status transitions (REOPENED → AWAITING_CITIZEN etc.).
+                    audit_rows = con.execute(
+                        'SELECT action, created_at FROM audit_events WHERE grievance_id=? ORDER BY created_at',
+                        (gid,)
+                    ).fetchall()
+                    has_open_dispute = False
+                    for audit in audit_rows:
+                        if audit['action'] == 'DISPUTE':
+                            has_clearing_after = any(
+                                a['action'] in ('CLEAR_DISPUTE', 'AUTO_CLOSE')
+                                for a in audit_rows
+                                if a['created_at'] > audit['created_at']
+                            )
+                            if not has_clearing_after:
+                                has_open_dispute = True
+                                break
                     if not fixed:
-                        con.execute("UPDATE grievances SET status='REOPENED' WHERE grievance_id=?", (gid,))
-                        log(con, gid, 'CITIZEN', 'DISPUTE', 'CITIZEN_DISPUTE', 'Agent-submitted dispute')
-                        return {'grievance_id': gid, 'status': 'REOPENED', 'auto_closed': False, 'reason': 'Agent dispute triggers follow-up.'}
+                        # Preserve existing citizen_feedback note; append new note if present
+                        existing_feedback = ''
+                        try:
+                            existing_feedback = row.get('citizen_feedback', '') or ''
+                        except Exception:
+                            pass
+                        new_note = body.note if body.note else ''
+                        if existing_feedback and new_note:
+                            combined = existing_feedback + '; ' + new_note
+                        elif existing_feedback:
+                            combined = existing_feedback
+                        else:
+                            combined = new_note
+                        con.execute(
+                            'UPDATE grievances SET status=?, citizen_feedback=? WHERE grievance_id=?',
+                            ('REOPENED', combined, gid)
+                        )
+                        log(con, gid, 'CITIZEN', 'DISPUTE', 'CITIZEN_DISPUTE',
+                            'Citizen says not fixed; assigned to follow-up queue.')
+                        return {'grievance_id': gid, 'status': 'REOPENED', 'auto_closed': False,
+                                'reason': 'Citizen dispute triggers follow-up.'}
                     evidence = ClosureEvidence(
                         work_order_completed=bool(work and work['state'] == 'COMPLETED'),
                         officer_completion_verified=bool(work and work['officer_verified']),
                         citizen_confirmed_fixed=True,
-                        has_unresolved_dispute=False,  # Agent-submitted; dispute state checked separately
+                        has_unresolved_dispute=has_open_dispute,
                     )
                     from .policy import evaluate_auto_close
                     decision = evaluate_auto_close(
@@ -450,6 +482,7 @@ def create_app(db_path=None,data_dir=None):
             if not oid:
                 raise HTTPException(422,'order_id required')
             validate_order_id(oid)
+            require_admin(x_demo_admin_key)
             with connect(app.state.db_path, isolation_level=None) as con:
                 with atomic_transaction(con):
                     work = con.execute('SELECT * FROM work_orders WHERE work_order_id=?', (oid,)).fetchone()
@@ -495,36 +528,28 @@ def create_app(db_path=None,data_dir=None):
             if not gid:
                 raise HTTPException(422,'grievance_id required')
             validate_gid(gid)
-            # Authenticate: admin key required for dispute clearance
-            admin_key_ok = (
-                x_demo_admin_key == os.environ.get('NIVARAN_DEMO_ADMIN_KEY', 'test-key-not-for-production')
-            )
-            if not admin_key_ok:
-                raise HTTPException(403,'Admin key required for dispute clearance')
+            require_admin(x_demo_admin_key)
             with connect(app.state.db_path, isolation_level=None) as con:
                 with atomic_transaction(con):
+                    # Verify a DISPUTE event exists and has not yet been cleared
+                    dispute_rows = con.execute(
+                        'SELECT action, created_at FROM audit_events WHERE grievance_id=? AND action=? ORDER BY created_at',
+                        (gid, 'DISPUTE'),
+                    ).fetchall()
+                    if not dispute_rows:
+                        raise HTTPException(404,'No open dispute found for this grievance')
+                    has_clearing_after = any(
+                        a['action'] == 'CLEAR_DISPUTE'
+                        for a in dispute_rows
+                    )
+                    if has_clearing_after:
+                        raise HTTPException(409,'Dispute already cleared')
                     # Record CLEAR_DISPUTE audit event
                     con.execute(
                         'INSERT INTO audit_events (event_id, grievance_id, actor, action, rule_code, reason, created_at)'
-                        ' VALUES (?, ?, ?, ?, ?, ?)',
-                        ('NOTIF-' + uuid.uuid4().hex[:8].upper(), gid, 'AGENT', 'CLEAR_DISPUTE', 'AGENT_CLEAR', 'Human-authorized dispute clearance')
+                        ' VALUES (?, ?, ?, ?, ?, ?, ?)',
+                        (str(uuid.uuid4()), gid, 'AGENT', 'CLEAR_DISPUTE', 'AGENT_CLEAR', 'Human-authorized dispute clearance', timestamp())
                     )
-                    # Verify the dispute is now cleared by checking audit events
-                    audit_rows = con.execute(
-                        'SELECT action, created_at FROM audit_events WHERE grievance_id=? ORDER BY created_at',
-                        (gid,)
-                    ).fetchall()
-                    has_open_dispute = False
-                    for audit in audit_rows:
-                        if audit['action'] == 'DISPUTE':
-                            has_clearing_after = any(
-                                a['action'] == 'CLEAR_DISPUTE'
-                                for a in audit_rows
-                                if a['created_at'] > audit['created_at']
-                            )
-                            if not has_clearing_after:
-                                has_open_dispute = True
-                                break
             return {
                 'grievance_id': gid,
                 'dispute_cleared': True,

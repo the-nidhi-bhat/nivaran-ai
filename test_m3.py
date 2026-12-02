@@ -11,7 +11,12 @@ a deployed-service integration.
 import io
 import sys
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-sys.path.insert(0, r"C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai\backend")
+import os
+from tempfile import TemporaryDirectory
+_test_db = TemporaryDirectory(ignore_cleanup_errors=True)
+from pathlib import Path
+os.environ["NIVARAN_DB_PATH"] = str(Path(_test_db.name) / "suite.sqlite3")
+sys.path.insert(0, str(Path(__file__).resolve().parent / "backend"))
 
 from app.agents.langgraph_orchestration import (
     run_graph, build_complaint_graph, _initial_state, confirmation_event,
@@ -98,6 +103,14 @@ check("Flow C cannot silently reach action",
 check("Flow C halted at clarification or confirmation",
       any(n in c["paused_at"] for n in ("clarification", "citizen_confirmation")), str(c["paused_at"]))
 
+# A genuinely low-information input must halt for clarification, not confirmation.
+clar = run_graph("There is a problem")
+check("Low-information input asks for clarification",
+      clar.get("needs_clarification") is True and bool(clar["open_questions"]),
+      f"needs={clar.get('needs_clarification')} questions={clar.get('open_questions')}")
+check("Clarification halt cannot reach action",
+      not any(e["node"] == "action" for e in clar["audit_trace"]))
+
 # ---------------------------------------------------------------------------
 print("\n### Finding 1 — No caller-supplied event never auto-submits ###")
 n = run_graph("The water supply pipe has been leaking near the main road")
@@ -118,6 +131,92 @@ check("Unauthenticated confirmation blocks action",
       not any(e["node"] == "action" for e in res.get("audit_trace", [])))
 check("Unauthenticated confirmation recorded as rejected",
       any(e.get("outcome") == "NO_AUTHENTICATED_CONFIRMATION" for e in res.get("audit_trace", [])))
+
+# ---------------------------------------------------------------------------
+print("\n### FIX-3 — Rejected confirmation is NOT reported as resumed ###")
+rejected = run_graph(
+    "The water supply pipe has been leaking near the main road",
+    confirmation_event={"confirmed": True, "authenticated": False, "actor": "x"},
+)
+rfs = rejected["final_state"]
+print("  resumed:", rejected["resumed"], "| rejected:", rejected.get("confirmation_rejected"),
+      "| awaiting:", rejected.get("awaiting_confirmation"),
+      "| action:", rfs["action_result"].get("status"))
+check("Rejected confirmation resumed=False", rejected["resumed"] is False,
+      str(rejected["resumed"]))
+check("Rejected confirmation flagged", rejected.get("confirmation_rejected") is True,
+      str(rejected.get("confirmation_rejected")))
+check("Rejected confirmation reason present",
+      rejected.get("confirmation_reason") == "NO_AUTHENTICATED_CONFIRMATION",
+      str(rejected.get("confirmation_reason")))
+check("Rejected confirmation is not still awaiting",
+      rejected.get("awaiting_confirmation") is False,
+      str(rejected.get("awaiting_confirmation")))
+check("Rejected confirmation never reached action",
+      rfs["action_result"].get("status") == "NOT_REACHED"
+      and rfs["action_result"].get("real_call") is False,
+      str(rfs["action_result"]))
+check("Rejected confirmation never implies a filing",
+      "grievance_id" not in rfs["action_result"] and rfs["action_result"].get("success") is not True)
+empty_actor = run_graph(
+    "The water supply pipe has been leaking near the main road",
+    confirmation_event={"confirmed": True, "authenticated": True, "actor": ""},
+)
+check("Empty-actor confirmation also resumed=False",
+      empty_actor["resumed"] is False and empty_actor.get("confirmation_rejected") is True,
+      f"resumed={empty_actor['resumed']} rejected={empty_actor.get('confirmation_rejected')}")
+
+# ---------------------------------------------------------------------------
+print("\n### FIX-5 — Non-sensitive auto-resolution-disabled review still persists ###")
+import app.agents.langgraph_orchestration as _orch
+from app.agents.backend_adapter import BackendResult
+
+synthetic_review_state = {
+    "route": "human_review",
+    "candidate_category_id": "C003",
+    "effective_category_id": "C003",
+    "raw_description": "The water supply pipe has been leaking near the main road",
+    "broad_location": "Hadgaon",
+    "policy_snapshot": {
+        "category_id": "C003", "sensitive": False, "identity_hiding": False,
+        "auto_resolution_allowed": False,
+    },
+    "human_review_required": True,
+    "audit_trace": [],
+}
+review_out = _orch.action_node(synthetic_review_state)
+review_action = review_out["action_result"]
+review_audit = [e for e in review_out["audit_trace"] if e.get("node") == "action"][-1]
+print("  action:", {k: review_action.get(k) for k in ("status", "real_call", "success")},
+      "| audit review_reason:", review_audit.get("review_reason"))
+check("Review-hold case actually submitted to backend",
+      review_action.get("real_call") is True and review_action.get("success") is True,
+      str(review_action))
+check("Backend remains authority for the review-hold case",
+      review_action.get("status") == "ASSIGNED", str(review_action.get("status")))
+check("Review reason recorded in audit",
+      review_audit.get("human_review_required") is True
+      and review_audit.get("review_reason") == "AUTO_RESOLUTION_DISABLED",
+      str(review_audit))
+
+class _OfflineAdapter:
+    def submit_and_confirm(self, **kwargs):
+        return BackendResult(success=False, operation="submit_and_confirm",
+                             real_call=False, error="BACKEND_UNAVAILABLE_OFFLINE")
+    def close(self):
+        pass
+
+_orig_adapter = _orch.GrievanceBackendAdapter
+_orch.GrievanceBackendAdapter = _OfflineAdapter
+try:
+    offline_review = _orch.action_node(dict(synthetic_review_state))
+finally:
+    _orch.GrievanceBackendAdapter = _orig_adapter
+check("No backend call → honest REVIEW_REQUIRED (no fabricated success)",
+      offline_review["action_result"].get("status") == "REVIEW_REQUIRED"
+      and offline_review["action_result"].get("real_call") is False
+      and offline_review["action_result"].get("success") is False,
+      str(offline_review["action_result"]))
 
 # ---------------------------------------------------------------------------
 print("\n### Finding 2 — E5 disabled: protected meaning still enforced ###")

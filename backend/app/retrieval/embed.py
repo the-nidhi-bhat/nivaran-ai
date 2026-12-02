@@ -27,6 +27,10 @@ class ModelUnavailable(RuntimeError):
     """Raised when the embedding model cannot be used; callers fall back to lexical retrieval."""
 
 
+def enabled() -> bool:
+    return os.environ.get("NIVARAN_USE_E5", "1").lower() not in {"0", "false", ""}
+
+
 def available() -> bool:
     """True when the embedding runtime is installed (does NOT load or download the model)."""
     return importlib.util.find_spec("sentence_transformers") is not None
@@ -55,6 +59,8 @@ def normalize_text(text: str) -> str:
 def get_encoder():
     """Load (once) and return the sentence-transformers model, or raise ModelUnavailable."""
     global _encoder
+    if not enabled():
+        raise ModelUnavailable("E5 disabled by local configuration")
     if _encoder is not None:
         return _encoder
     if not available():

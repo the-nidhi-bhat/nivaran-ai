@@ -10,7 +10,8 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-sys.path.insert(0, r"C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai\backend")
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent / "backend"))
 
 from app.analytics.rootcause import build_candidate_groups, _load_history
 from app.analytics.sla_rescue import assess_pre_breach, historical_duration_baseline
@@ -136,6 +137,81 @@ check("Nested dict dropped", "should be dropped" not in blob)
 check("verify_sanitized accepts own payload", TrustTrail.verify_sanitized(payload) is True)
 check("verify_sanitized rejects out-of-allowlist key",
       TrustTrail.verify_sanitized({"events": [{"node": "x", "evil_key": "y"}]}) is False)
+
+# FIX-2: thread_id sanitization and top-level verification.
+token_trail = TrustTrail(thread_id="sk-live-" + "a" * 40)
+token_payload = token_trail.safe_payload()
+check("Token-like thread_id is redacted", token_payload.get("thread_id") == "[redacted]",
+      str(token_payload.get("thread_id")))
+check("Token-like thread_id is not echoed", "sk-live-" not in str(token_payload))
+check("Short correlation thread_id preserved",
+      TrustTrail(thread_id="thread-1").safe_payload().get("thread_id") == "thread-1")
+check("verify_sanitized rejects planted top-level raw key",
+      TrustTrail.verify_sanitized({"events": [], "raw_description": "private"}) is False)
+check("verify_sanitized accepts a clean envelope",
+      TrustTrail.verify_sanitized(
+          {"trace_id": "t", "thread_id": "thread-1", "events": []}
+      ) is True)
+check("contains_pii is marked as post-sanitization scanned",
+      payload.get("contains_pii_scanned") is True)
+
+# FIX-2: structured policy reasons must survive the graph-audit bridge/export.
+policy_audit = [{
+    "node": "policy_gate", "action": "policy_evaluated",
+    "policy_rule": "AUTO_RESOLUTION_DISABLED", "human_review": True,
+    "human_review_required": True, "is_protected": False,
+    "sensitive": False, "identity_hiding": False, "auto_resolution_allowed": False,
+    "reason_code": "AUTO_RESOLUTION_DISABLED", "review_reason": "AUTO_RESOLUTION_DISABLED",
+    "abstention_reason": "OK", "margin": 0.1234, "protected_override": False,
+    "count": 3, "mode": "semantic", "protected_records_excluded_at_index": 12,
+    "needs_clarification": False, "auto_close_allowed": False,
+    "auto_close_rule": "AUTO_RESOLUTION_DISABLED",
+    "raw_description": "MUST NOT SURVIVE", "citizen_token": "SECRET-TOKEN",
+}]
+policy_trail = from_graph_audit(policy_audit, thread_id="policy-1")
+policy_payload = policy_trail.safe_payload()
+policy_event = policy_payload["events"][0]
+for key, expected in {
+    "policy_rule": "AUTO_RESOLUTION_DISABLED",
+    "human_review_required": True,
+    "reason_code": "AUTO_RESOLUTION_DISABLED",
+    "review_reason": "AUTO_RESOLUTION_DISABLED",
+    "abstention_reason": "OK",
+    "is_protected": False,
+    "sensitive": False,
+    "identity_hiding": False,
+    "auto_resolution_allowed": False,
+    "margin": 0.1234,
+    "protected_override": False,
+    "count": 3,
+    "mode": "semantic",
+    "protected_records_excluded_at_index": 12,
+    "needs_clarification": False,
+    "auto_close_allowed": False,
+    "auto_close_rule": "AUTO_RESOLUTION_DISABLED",
+}.items():
+    check(f"policy audit retains {key}", policy_event.get(key) == expected,
+          str(policy_event.get(key)))
+check("policy audit drops planted raw fields",
+      "MUST NOT SURVIVE" not in str(policy_payload)
+      and "SECRET-TOKEN" not in str(policy_payload))
+
+import json
+
+with tempfile.TemporaryDirectory(prefix="nivaran-m7-policy-") as td:
+    policy_path = os.path.join(td, "policy-trace.json")
+    policy_trail.export_json(policy_path)
+    with open(policy_path, encoding="utf-8") as fh:
+        exported_policy = json.load(fh)
+    exported_event = exported_policy["events"][0]
+    check("Export retains structured reason_code",
+          exported_event.get("reason_code") == "AUTO_RESOLUTION_DISABLED")
+    check("Export retains review/auto-close fields",
+          exported_event.get("review_reason") == "AUTO_RESOLUTION_DISABLED"
+          and exported_event.get("auto_close_rule") == "AUTO_RESOLUTION_DISABLED")
+    check("Export excludes planted raw fields",
+          "MUST NOT SURVIVE" not in str(exported_policy)
+          and "SECRET-TOKEN" not in str(exported_policy))
 
 # Bridge from graph audit trace
 bridge_events = [

@@ -24,6 +24,7 @@ Responsibilities:
 - Unknown topics without fabricated IDs.
 """
 
+from functools import lru_cache
 import math
 import os
 import re
@@ -447,27 +448,17 @@ def _ensure_lexical_fallback(master: list[dict]) -> None:
     _lexical_fallback_ready = True
 
 
-def _ensure_e5_embeddings(master: list[dict]) -> dict[str, list[float] | None]:
-    """Build E5 embedding vectors for each category description.
+@lru_cache(maxsize=2)
+def _encode_master(model_name, descriptions):
+    """Cache only public category descriptions. New masters get a new key."""
+    return embed.encode(list(descriptions), "passage").tolist()
 
-    Returns a dict mapping category_id -> embedding vector (list of floats)
-    or None if the vector could not be computed.  Vectors are computed by
-    averaging the E5 query embeddings of the category description text.
-    """
-    from app.retrieval import embed as _embed
 
+def _ensure_e5_embeddings(master: list[dict]) -> dict[str, list[float]]:
     reps = _build_category_representations(master)
-    e5_vectors: dict[str, list[float] | None] = {}
-    for cat_id, rep in reps.items():
-        try:
-            desc = rep["description"]
-            # encode() takes a list of texts and returns one normalized vector
-            # per row. Passing a bare string would iterate its characters.
-            arr = _embed.encode([desc], "passage")
-            e5_vectors[cat_id] = np.asarray(arr[0], dtype="float32").tolist()
-        except Exception:
-            e5_vectors[cat_id] = None
-    return e5_vectors
+    descriptions = tuple(rep["description"] for rep in reps.values())
+    vectors = _encode_master(embed.MODEL_NAME, descriptions)
+    return dict(zip(reps, vectors, strict=True))
 
 
 # -------------------------------------------------------------------------

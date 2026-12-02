@@ -91,7 +91,8 @@ def build_candidate_groups(
     # Start from the deterministic category+locality baseline (skips DRAFT and
     # protected cases, never deletes/merges).
     base = incident_candidates(cases)
-    sem = _semantic_scores(cases)
+    member_ids = {gid for group in base for gid in group["grievance_ids"]}
+    sem = _semantic_scores([c for c in cases if c["grievance_id"] in member_ids])
     by_id = {c["grievance_id"]: c for c in cases}
 
     enriched: List[Dict[str, Any]] = []
@@ -113,9 +114,10 @@ def build_candidate_groups(
             signals.append(f"submission_dates_within_{time_window_days}_days")
 
         # Semantic similarity (best-effort, advisory only).
-        pair_scores = [sem[tuple(sorted((a, b)))] if tuple(sorted((a, b))) in sem
-                       else sem.get((a, b), 0.0)
-                       for idx, a in enumerate(ids) for b in ids[idx + 1:]]
+        pair_scores = [
+            score for idx, first in enumerate(ids) for second in ids[idx + 1:]
+            if (score := sem.get((first, second), sem.get((second, first)))) is not None
+        ]
         max_sem = max(pair_scores) if pair_scores else None
         semantic_note = "unavailable"
         if max_sem is not None:

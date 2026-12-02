@@ -1,3 +1,44 @@
+# AI and backend integration sprint 01
+
+Local branch `integration/ai-backend-final` in sibling worktree `nivaran-ai-integration`. Baseline `origin/develop` at e72e85f114264e2f7b023ae542d5a93d039bd67d. Integration merge fec08b04e1bf93a6550acda040626b20dd031c14. Source PRs each had two successful verify-backend checks. The frontend and accessibility branches remain separate.
+
+
+### PR #3 ? feature/smart-complaint-assistant
+
+Base `develop`, head `f5db99fc4a47c7a671f890fa32bbe45292dd262a`. Changed paths (9):
+
+`backend/app/intake/abstain.py`, `backend/app/intake/classify.py`, `backend/app/intake/extract.py`, `backend/app/intake/service.py`, `backend/tests/test_intake_classify.py`, `backend/tests/test_intake_extract.py`, `backend/tests/test_intake_service.py`, `evals/evaluation_harness.py`, `evals/evaluation_report.json`
+
+### PR #4 ? feature/m3-langgraph-orchestration
+
+Base `feature/smart-complaint-assistant`, head `cee42440a346bba3fed0dfc185e383471ff67ea9`. Changed paths (35):
+
+`M2_CLASSIFICATION_RECOVERY_REPORT.md`, `M2_FINAL_REPORT.md`, `backend/app/agents/README.md`, `backend/app/agents/backend_adapter.py`, `backend/app/agents/langgraph_orchestration.py`, `backend/app/analytics/__init__.py`, `backend/app/analytics/rootcause.py`, `backend/app/analytics/sla_rescue.py`, `backend/app/intake/classifier.py`, `backend/app/intake/classify.py`, `backend/app/intake/service.py`, `backend/app/observability/README.md`, `backend/app/observability/trace.py`, `backend/app/retrieval/query.py`, `backend/app/voice/README.md`, `backend/app/voice/transcribe.py`, `backend/requirements.txt`, `demo_m3_trace.py`, `docs/AI_INTEGRATION_HANDOFF.md`, `docs/COMPLETION_SUMMARY.md`, `docs/DECISIONS.md`, `docs/DELIVERY_STATUS.md`, `docs/FINAL_AI_AUDIT.md`, `docs/FINAL_REPORT.md`, `docs/HANDOFF.md`, `docs/M4_CONTRACT_GAPS.md`, `docs/STATE.md`, `evals/evaluation_harness.py`, `evals/evaluation_report.json`, `test_integration.py`, `test_m2_cases.py`, `test_m3.py`, `test_m4_adapter.py`, `test_m5_m6_m7.py`, `test_m8_voice.py`
+
+### PR #5 ? feature/arati-frontend-portal
+
+Base `develop`, head `b81b6c39055e8d803f260a2b0253003a6df2dd46`. Changed paths (43):
+
+`frontend/app/about/page.tsx`, `frontend/app/citizen/page.tsx`, `frontend/app/citizen/service.module.css`, `frontend/app/globals.css`, `frontend/app/help/page.tsx`, `frontend/app/home-copy.ts`, `frontend/app/home.module.css`, `frontend/app/how-it-works/page.tsx`, `frontend/app/layout.tsx`, `frontend/app/officer/officer.css`, `frontend/app/officer/page.tsx`, `frontend/app/page.tsx`, `frontend/app/services.css`, `frontend/app/setu/page.tsx`, `frontend/app/track/page.tsx`, `frontend/app/track/tracking-copy.ts`, `frontend/app/track/tracking.module.css`, `frontend/components/officer/AuditTimeline.tsx`, `frontend/components/officer/CaseDetail.tsx`, `frontend/components/officer/CaseMemory.tsx`, `frontend/components/officer/CaseQueue.tsx`, `frontend/components/officer/HumanReviewWorkbench.tsx`, `frontend/components/officer/IncidentEvidenceCard.tsx`, `frontend/components/officer/InsightsPanel.tsx`, `frontend/components/officer/NotificationsPanel.tsx`, `frontend/components/officer/StatusPill.tsx`, `frontend/components/officer/WorkOrders.tsx`, `frontend/components/officer/officer-copy.ts`, `frontend/components/shared/ServiceGuide.tsx`, `frontend/components/shared/SiteHeader.tsx`, `frontend/index.html`, `frontend/lib/api.ts`, `frontend/lib/category-name.ts`, `frontend/lib/citizen-copy.ts`, `frontend/lib/locale-context.tsx`, `frontend/lib/service-guides.ts`, `frontend/messages/en.json`, `frontend/package-lock.json`, `frontend/package.json`, `frontend/playwright.config.ts`, `frontend/public/nivaran-community.svg`, `frontend/tests/officer-e2e.spec.ts`, `frontend/tests/service-smoke.mjs`
+
+### PR #6 ? feature/backend-core
+
+Base `develop`, head `b0111a04d440609cf6106906b9a0e1bbfebe3515`. Changed paths (9):
+
+`COMPLETION_REPORT.md`, `backend/app/db.py`, `backend/app/main.py`, `backend/schema.sql`, `backend/tests/test_database_foundation.py`, `backend/tests/test_database_reliability.py`, `backend/tests/test_retrieval.py`, `backend/tests/test_security.py`, `docs/BACKEND_HANDOFF.md`
+
+Shreya's branch is feature/accessibility-i18n at c545a8eecaf14d1e82d72c9b41e9f4329c881fb7.
+
+The adapter uses the configured backend database. Graph traces may be written to a private directory with NIVARAN_TRACE_DIR. A failed export returns trace_saved=false. Correlation uses a random ID and synthetic grievance reference. The adapter is an in-process FastAPI client. Its confirmation event belongs behind a trusted caller. Keep the citizen-facing draft, tracking token and confirmation flow on the canonical endpoints. A second full graph run can create a second grievance.
+
+Samruddhi: repair clear_dispute SQL parameter count, verify an open dispute transactionally before changing state, specify repeated clearance and missing-case responses, and add an authorized human-review transition. The agent credential check contains a default key when configuration is absent and calls verify_token without a row for token-only requests. Use the canonical citizen and officer routes pending repair. Add a transactionally unique event key to the SLA outbox before enabling escalation retries.
+
+Nidhi: run the acceptance probe after the backend fix, confirm retained feedback, and rerun the standalone graph suite. See [contract matrix](integration/API_CONTRACT_MATRIX.md) and [test results](integration/TEST_RESULTS.md).
+
+For a judge-facing trace, export a synthetic graph run locally, inspect the JSON, and obtain publication authorization. A static JSON file in an approved public GitHub repository can be shared by its commit-pinned raw file link without exposing the API. Check the link signed out against the reviewed content before handing it to judges. No trace has been published or tested for anonymous access.
+
+---
+
 # NIVARAN AI — M2 Handoff
 
 ## Samruddhi (Typed intake service invocation, policy handoff, citizen confirmation, audit metadata, error handling and state boundaries)
@@ -45,8 +86,8 @@
 - **Nodes invoke existing services**: `intake_node` → `IntakeService.build_structured_draft`; `policy_gate_node` → deterministic `app.policy`; `retrieval_node` → `app.retrieval.query.search` (privacy-filtered); `action_node` → typed backend adapter calling Samruddhi's REAL API. No duplicated policy logic, no direct DB writes.
 - **Confirmation — two boundaries**: the graph's `interrupt_before=['citizen_confirmation']` is a *workflow* gate; `run_graph` requires an explicit caller-supplied authenticated event (`confirmation_event(confirmed=True, authenticated=True, actor=...)`) and never fabricates one. The **real authorization boundary** is the backend's token-verified `POST /api/grievances/{gid}/confirm`. Confirmation is never inferred from complaint text; unauthenticated confirmation is rejected.
 - **Human review**: sensitive/protected cases (e.g. C010) are still SUBMITTED (filing is never blocked) but route to `HUMAN_REVIEW` and can never be auto-closed/rejected. Protected meaning is now *enforced* in `policy_gate_node` (effective category sent to backend), including when E5 is unavailable.
-- **Backend adapter honesty**: drives the real `create_app()` endpoints in-process via `TestClient` with an ephemeral SQLite DB — NOT a network call to a deployed service, no shared persistent state. Success requires a verified read-back. The `corr:` key is a correlation label only (backend has no idempotency field).
-- **Evidence**: `python test_m3.py` → 43/43 pass; `python demo_m3_trace.py` → real traces (pause/resume at confirmation, 8 audit nodes, protected records excluded at index = 127). `python test_m2_cases.py` → 8/8 pass. Reviewers were read-only and did not execute tests; counts are implementer-reported.
+- **Backend adapter honesty**: drives the real `create_app()` endpoints in-process via `TestClient` against the configured `NIVARAN_DB_PATH` (no tempdir in the adapter itself) — NOT a network call to a deployed service. Tests still point it at a temporary DB. Success requires a verified read-back. The `corr:` key is a correlation label only (backend has no idempotency field).
+- **Evidence (2026-12-02, Python 3.11)**: `python test_m3.py` → 56/56 pass; `python test_integration.py` → 33/33; `python test_m2_cases.py` → 8/8; `python test_m4_adapter.py` → 33/33; `python test_m5_m6_m7.py` → 57/57; `python test_m8_voice.py` → 14/14. The sprint acceptance probe exits 0 and prints backend failures (clear_dispute 500, duplicate outbox, agent dispute bypass) as diagnostic evidence. No pytest/browser run is claimed in this section; see `docs/integration/TEST_RESULTS.md` for the final backend count.
 
 ### Contract gap for Samruddhi (backend owner — do NOT edit teammate files)
 

@@ -19,7 +19,9 @@ Design boundaries (enforced in code, not by prompt instructions):
 """
 from __future__ import annotations
 
-import hashlib
+import os
+from pathlib import Path
+from app.observability.trace import from_graph_audit
 import uuid
 from typing import Any, Dict, List, Optional, TypedDict
 
@@ -97,7 +99,7 @@ def _initial_state(
 ) -> ComplaintState:
     """Build a clean initial state (no cross-run leakage)."""
     return {
-        "raw_description": description,
+        "raw_description": "\n".join(part for part in (description, clarification_response.strip()) if part),
         "language": language,
         "broad_location": broad_location,
         "draft": {},
@@ -138,7 +140,8 @@ _SAFE_AUDIT_KEYS = frozenset({
     "citizen_confirmed", "candidate_present", "review_overrides_policy",
     "real_call", "backend_status", "correlation_key", "success", "error_code",
     "auto_close_allowed", "auto_close_rule", "human_review_required",
-    "trace_length", "margin", "protected_override",
+    "grievance_id", "trace_length", "margin", "protected_override",
+    "review_reason",
 })
 
 
@@ -198,7 +201,6 @@ def clarification_node(state: ComplaintState) -> Dict[str, Any]:
     """Node 2: Return required clarification questions; never invent details."""
     questions = list(state.get("open_questions", []))
     candidate = state.get("candidate_category_id")
-    has_response = bool(state.get("citizen_clarification_response"))
 
     if not questions and candidate and state.get("candidate_confidence", 0.0) < 0.85:
         questions = [
@@ -212,7 +214,7 @@ def clarification_node(state: ComplaintState) -> Dict[str, Any]:
 
     # A clarification round is only "needed" if we have no confirmed candidate
     # and the citizen has not yet supplied a response.
-    needs_clarification = bool(questions) and not candidate and not has_response
+    needs_clarification = bool(questions) and not candidate
 
     return {
         "open_questions": questions,
@@ -233,8 +235,8 @@ def citizen_confirmation_node(state: ComplaintState) -> Dict[str, Any]:
     confirmation event. Confirmation is NEVER derived from complaint text.
     """
     event = state.get("confirmation_event", {}) or {}
-    confirmed = bool(state.get("citizen_confirmed")) and bool(event.get("confirmed")) \
-        and bool(event.get("actor")) and bool(event.get("authenticated"))
+    confirmed = bool(state.get("citizen_confirmed")) and (event.get("confirmed") is True) \
+        and bool(event.get("actor")) and (event.get("authenticated") is True)
 
     reason = "CONFIRMED" if confirmed else "NO_AUTHENTICATED_CONFIRMATION"
     return {
@@ -242,7 +244,7 @@ def citizen_confirmation_node(state: ComplaintState) -> Dict[str, Any]:
         "audit_trace": _audit(
             state, "citizen_confirmation", "confirmation_evaluated",
             outcome=reason,
-            actor=event.get("actor", "none") if confirmed else "none",
+            actor="citizen" if confirmed else "none",
         ),
     }
 
@@ -356,6 +358,13 @@ def retrieval_node(state: ComplaintState) -> Dict[str, Any]:
     from app.retrieval.index import redact
 
     candidate = state.get("effective_category_id") or state.get("candidate_category_id")
+    if state.get("is_protected"):
+        return {
+            "retrieval_ids": [],
+            "supporting_cases": [],
+            "retrieval_mode": "PROTECTED_REVIEW",
+            "audit_trace": _audit(state, "retrieval", "skipped", reason="protected_review"),
+        }
     if not candidate:
         return {
             "retrieval_ids": [],
@@ -431,12 +440,19 @@ def action_node(state: ComplaintState) -> Dict[str, Any]:
         }
 
     effective = state.get("effective_category_id") or state.get("candidate_category_id")
+    flags = state.get("policy_snapshot", {})
+    review_reason = None
+    if state.get("route") == "human_review":
+        if flags.get("sensitive") or flags.get("identity_hiding"):
+            review_reason = "SENSITIVE_HUMAN_ONLY"
+        else:
+            # Non-sensitive case whose category disallows auto-resolution: it
+            # must still be submitted for persistence, with the policy reason
+            # recorded in the audit trail. The backend policy remains authority.
+            review_reason = "AUTO_RESOLUTION_DISABLED"
     # Correlation label ONLY — the backend has no idempotency field (contract
     # gap for Samruddhi). It is not a guarantee; it simply links our trace to a call.
-    correlation_key = "corr:" + hashlib.sha256(
-        (state["raw_description"] + "|" + str(effective) + "|"
-         + state.get("broad_location", "")).encode("utf-8")
-    ).hexdigest()[:16]
+    correlation_key = "corr:" + uuid.uuid4().hex
 
     adapter = GrievanceBackendAdapter()
     try:
@@ -449,6 +465,25 @@ def action_node(state: ComplaintState) -> Dict[str, Any]:
     finally:
         adapter.close()
 
+    if state.get("route") == "human_review" and not result.real_call:
+        # Backend unavailable: report the honest review hold, never a filing.
+        return {
+            "action_result": {
+                "status": "REVIEW_REQUIRED",
+                "success": False,
+                "real_call": False,
+                "review_reason": review_reason,
+                "error": result.error,
+            },
+            "audit_trace": _audit(
+                state, "action", "held_for_review",
+                human_review_required=True,
+                review_reason=review_reason,
+                real_call=False,
+                error_code=result.error.split(":")[0] if result.error else None,
+            ),
+        }
+
     return {
         "correlation_key": correlation_key,
         "action_result": {
@@ -456,15 +491,19 @@ def action_node(state: ComplaintState) -> Dict[str, Any]:
             "real_call": result.real_call,
             "success": result.success,
             "policy_rule": result.policy_rule,
+            "review_reason": review_reason,
             **result.payload,
         },
         "audit_trace": _audit(
             state, "action", "backend_dispatch",
             real_call=result.real_call,
             backend_status=result.status,
+            grievance_id=result.payload.get("grievance_id"),
             policy_rule=result.policy_rule,
             correlation_key=correlation_key,
             success=result.success,
+            human_review_required=bool(state.get("human_review_required")),
+            review_reason=review_reason,
             error_code=result.error.split(":")[0] if result.error else None,
         ),
     }
@@ -575,8 +614,8 @@ def confirmation_event(*, confirmed: bool, authenticated: bool, actor: str) -> D
     Nothing here derives confirmation from complaint text.
     """
     return {
-        "confirmed": bool(confirmed),
-        "authenticated": bool(authenticated),
+        "confirmed": confirmed is True,
+        "authenticated": authenticated is True,
         "actor": str(actor or ""),
     }
 
@@ -639,7 +678,10 @@ def run_graph(
             "thread_id": thread,
             "paused_at": paused_at,
             "resumed": False,
-            "awaiting_confirmation": True,
+            "awaiting_confirmation": "citizen_confirmation" in paused_at,
+            "needs_clarification": bool(first_values.get("needs_clarification")),
+            "editable_draft": first_values.get("draft", {}),
+            "open_questions": first_values.get("open_questions", []),
             "final_state": safe_final(first_values),
             "audit_trace": first_values.get("audit_trace", []),
         }
@@ -665,10 +707,47 @@ def run_graph(
     )
     final_values = graph.invoke(None, config=config) or first_values
 
+    # FIX-3: "resumed" describes what actually happened, not merely that an
+    # event object was supplied. A rejected/unauthenticated event halts at the
+    # confirmation boundary with no action node; it must not look like a resume
+    # or imply a filing occurred.
+    final_snapshot = graph.get_state(config)
+    final_paused_at = list(final_snapshot.next) if final_snapshot else []
+    final_audit = final_values.get("audit_trace", [])
+    confirmation_outcomes = [
+        entry.get("outcome") for entry in final_audit
+        if entry.get("node") == "citizen_confirmation"
+    ]
+    confirmation_outcome = confirmation_outcomes[-1] if confirmation_outcomes else None
+    confirmation_authenticated = bool(final_values.get("citizen_confirmed"))
+    action_state = final_values.get("action_result") or {}
+    action_reached = bool(action_state) and action_state.get("status") != "NOT_REACHED"
+    resumed = bool(confirmation_authenticated and action_reached)
+
+    trail = from_graph_audit(final_values.get("audit_trace", []))
+    trace_dir = os.environ.get("NIVARAN_TRACE_DIR")
+    trace_saved = False
+    if trace_dir:
+        try:
+            trail.export_json(str(Path(trace_dir) / (trail.trace_id + ".json")))
+            trace_saved = True
+        except OSError:
+            # A trace write failure must not trigger a second grievance filing.
+            pass
+
     return {
         "thread_id": thread,
+        "trace_id": trail.trace_id,
+        "trace_saved": trace_saved,
+        # Initial pause position (workflow history); `awaiting_confirmation`
+        # below reflects the FINAL state, so a rejected event is not reported
+        # as still awaiting a confirmation it already consumed.
         "paused_at": paused_at,
-        "resumed": True,
+        "final_paused_at": final_paused_at,
+        "resumed": resumed,
+        "awaiting_confirmation": "citizen_confirmation" in final_paused_at,
+        "confirmation_rejected": (not confirmation_authenticated),
+        "confirmation_reason": confirmation_outcome,
         "final_state": safe_final(final_values),
-        "audit_trace": final_values.get("audit_trace", []),
+        "audit_trace": final_audit,
     }

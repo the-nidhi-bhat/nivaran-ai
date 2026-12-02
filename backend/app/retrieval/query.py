@@ -99,6 +99,9 @@ def search(
     if not text:
         return _base(retrieval_status="EMPTY_QUERY", mode="none")
 
+    if not embed.enabled():
+        return _lexical_fallback(text, k, data_dir, "E5 disabled by local configuration")
+
     try:
         from app.retrieval import index as index_mod
 

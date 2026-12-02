@@ -21,13 +21,14 @@ import json
 import time
 import sys
 
-sys.path.insert(0, r"C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai\backend")
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
 
 from app.intake.service import IntakeService, IntakeInput
 from app.policy import MIN_CONFIDENCE
 
-DATA_DIR = Path(r"C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai\data")
-EVAL_DIR = Path(r"C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai\evals")
+DATA_DIR = ROOT / "data"
+EVAL_DIR = ROOT / "evals"
 
 service = IntakeService(data_dir=str(DATA_DIR))
 

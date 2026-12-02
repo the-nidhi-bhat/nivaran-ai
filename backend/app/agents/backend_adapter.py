@@ -1,7 +1,7 @@
 """M4/M3 — Typed, Nidhi-owned adapter to Samruddhi's REAL backend API.
 
 This adapter calls the existing FastAPI routes in ``app.main`` through a
-FastAPI ``TestClient`` against a temporary SQLite database. It does NOT invent
+FastAPI ``TestClient`` against the configured SQLite database. It does NOT invent
 endpoints and does NOT create a second database. Every result is backed by a
 real HTTP call and real persisted state; ``real_call`` is always True.
 
@@ -11,15 +11,12 @@ as a test double. No result is ever presented as persisted unless it truly is.
 """
 from __future__ import annotations
 
-import os
-import tempfile
+import hashlib
+import json
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Dict, Optional
 
 from fastapi.testclient import TestClient
-
-DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2].parent / "data"
 
 
 @dataclass
@@ -55,23 +52,14 @@ class GrievanceBackendAdapter:
 
     def __init__(self, *, data_dir: Optional[str] = None, offline: bool = False) -> None:
         self.offline = offline
-        self._tmpdir: Optional[tempfile.TemporaryDirectory] = None
         self.client: Optional[TestClient] = None
 
         if offline:
             return
 
-        data = data_dir or str(DEFAULT_DATA_DIR)
-        # ignore_cleanup_errors: on Windows the SQLite file may stay briefly
-        # locked after the TestClient closes; cleanup must never fail a real call.
-        self._tmpdir = tempfile.TemporaryDirectory(
-            prefix="nivaran-m3-", ignore_cleanup_errors=True
-        )
-        db_path = os.path.join(self._tmpdir.name, "m3.sqlite3")
-
         from app.main import create_app
 
-        app = create_app(db_path=db_path, data_dir=data)
+        app = create_app(data_dir=data_dir)
         self.client = TestClient(app)
         # Enter the context so the app lifespan runs init_db (creates tables).
         self.client.__enter__()
@@ -84,9 +72,6 @@ class GrievanceBackendAdapter:
             except Exception:
                 pass
             self.client = None
-        if self._tmpdir is not None:
-            self._tmpdir.cleanup()
-            self._tmpdir = None
 
     # ------------------------------------------------------------------
     # Real operations
@@ -134,7 +119,7 @@ class GrievanceBackendAdapter:
                     operation="submit_and_confirm",
                     real_call=True,
                     status="DRAFT_REJECTED",
-                    error=f"HTTP_{draft_resp.status_code}: {draft_resp.text[:200]}",
+                    error=f"HTTP_{draft_resp.status_code}",
                 )
 
             draft = draft_resp.json()
@@ -153,7 +138,7 @@ class GrievanceBackendAdapter:
                     operation="submit_and_confirm",
                     real_call=True,
                     status="CONFIRM_REFUSED",
-                    error=f"HTTP_{confirm_resp.status_code}: {confirm_resp.text[:200]}",
+                    error=f"HTTP_{confirm_resp.status_code}",
                     payload={"grievance_id": gid},
                 )
 
@@ -212,7 +197,7 @@ class GrievanceBackendAdapter:
                 operation="submit_and_confirm",
                 real_call=True,
                 status="BACKEND_ERROR",
-                error=f"{type(exc).__name__}: {exc}",
+                error=type(exc).__name__,
             )
 
     def duplicate_confirmation(
@@ -256,7 +241,7 @@ class GrievanceBackendAdapter:
                 operation="duplicate_confirmation",
                 real_call=True,
                 status="BACKEND_ERROR",
-                error=f"{type(exc).__name__}: {exc}",
+                error=type(exc).__name__,
             )
 
     # ------------------------------------------------------------------
@@ -298,7 +283,7 @@ class GrievanceBackendAdapter:
         except Exception as exc:  # pragma: no cover
             return BackendResult(success=False, operation="get_officer_queue",
                                  real_call=True, status="BACKEND_ERROR",
-                                 error=f"{type(exc).__name__}: {exc}")
+                                 error=type(exc).__name__)
 
     def complete_work_order(self, *, order_id: str, completion_note: str,
                             admin_key: str) -> BackendResult:
@@ -351,11 +336,17 @@ class GrievanceBackendAdapter:
         except Exception as exc:  # pragma: no cover
             return BackendResult(success=False, operation="complete_work_order",
                                  real_call=True, status="BACKEND_ERROR",
-                                 error=f"{type(exc).__name__}: {exc}")
+                                 error=type(exc).__name__)
 
     def submit_feedback(self, *, grievance_id: str, citizen_token: str,
                         fixed: bool, note: str = "") -> BackendResult:
-        """POST /api/grievances/{gid}/feedback — real feedback with auto-close policy."""
+        """POST /api/grievances/{gid}/feedback — real feedback with read-back.
+
+        Success is claimed only when an authenticated GET /api/grievances/{gid}
+        read-back confirms the status transition the backend advertised:
+        REOPENED for ``fixed=False``, and CLOSED (or the disclosed HUMAN_REVIEW
+        state) for ``fixed=True``. A 2xx POST alone is not proof of persistence.
+        """
         if self.offline or self.client is None:
             return BackendResult(success=False, operation="submit_feedback",
                                  real_call=False, error="BACKEND_UNAVAILABLE_OFFLINE")
@@ -369,17 +360,48 @@ class GrievanceBackendAdapter:
                                      real_call=True, status="REJECTED",
                                      error=f"HTTP_{resp.status_code}")
             data = resp.json()
+            advertised_status = str(data.get("status") or "")
+
+            # Read back the persisted status with the same citizen token.
+            track = self.client.get(
+                f"/api/grievances/{grievance_id}",
+                headers={"X-Citizen-Token": citizen_token},
+            )
+            if track.status_code != 200:
+                return BackendResult(
+                    success=False, operation="submit_feedback", real_call=True,
+                    status="READBACK_FAILED",
+                    error=f"HTTP_{track.status_code} on tracking read-back",
+                    payload={"grievance_id": grievance_id,
+                             "advertised_status": advertised_status},
+                )
+            persisted_status = str(track.json().get("status") or "")
+
+            expected = {"REOPENED"} if not fixed else {"CLOSED", "HUMAN_REVIEW"}
+            if advertised_status not in expected or persisted_status != advertised_status:
+                return BackendResult(
+                    success=False, operation="submit_feedback", real_call=True,
+                    status="READBACK_MISMATCH",
+                    error=(f"advertised_status={advertised_status!r} "
+                           f"persisted_status={persisted_status!r} "
+                           f"expected={sorted(expected)}"),
+                    payload={"grievance_id": grievance_id,
+                             "advertised_status": advertised_status,
+                             "persisted_status": persisted_status},
+                )
+
             return BackendResult(
                 success=True, operation="submit_feedback", real_call=True,
-                status=data.get("status", "OK"),
+                status=persisted_status,
                 policy_rule=data.get("policy_rule", ""),
                 payload={"grievance_id": grievance_id,
-                         "auto_closed": data.get("auto_closed", False)},
+                         "auto_closed": data.get("auto_closed", False),
+                         "persisted_status": persisted_status},
             )
         except Exception as exc:  # pragma: no cover
             return BackendResult(success=False, operation="submit_feedback",
                                  real_call=True, status="BACKEND_ERROR",
-                                 error=f"{type(exc).__name__}: {exc}")
+                                 error=type(exc).__name__)
 
     def get_audit(self, *, admin_key: str) -> BackendResult:
         """GET /api/officer/audit — real persisted audit events (admin key)."""
@@ -400,7 +422,7 @@ class GrievanceBackendAdapter:
         except Exception as exc:  # pragma: no cover
             return BackendResult(success=False, operation="get_audit",
                                  real_call=True, status="BACKEND_ERROR",
-                                 error=f"{type(exc).__name__}: {exc}")
+                                 error=type(exc).__name__)
 
     def get_insights(self, *, admin_key: str, simulate_days_ahead: int = 0) -> BackendResult:
         """GET /api/officer/insights — real read-only incident/SLA insights."""
@@ -425,4 +447,50 @@ class GrievanceBackendAdapter:
         except Exception as exc:  # pragma: no cover
             return BackendResult(success=False, operation="get_insights",
                                  real_call=True, status="BACKEND_ERROR",
-                                 error=f"{type(exc).__name__}: {exc}")
+                                 error=type(exc).__name__)
+
+    def persist_reviewed_group(self, *, admin_key: str, grievance_ids: list[str]) -> BackendResult:
+        """Record an officer-selected subset of a current backend incident candidate."""
+        operation = "persist_reviewed_group"
+        if self.client is None:
+            return BackendResult(False, operation, False, error="BACKEND_UNAVAILABLE_OFFLINE")
+        members = sorted(set(grievance_ids))
+        if len(members) < 2:
+            return BackendResult(False, operation, False, status="TWO_MEMBERS_REQUIRED")
+        headers = {"X-Demo-Admin-Key": admin_key}
+        # A retry uses the same group and the backend's unique membership pairs.
+        group_id = "INC-" + hashlib.sha256(json.dumps(members).encode()).hexdigest()
+        try:
+            insights = self.client.get("/api/officer/insights", headers=headers)
+            insights.raise_for_status()
+            candidates = insights.json()["incident_candidates"]
+            if not any(set(members).issubset(item["grievance_ids"]) for item in candidates):
+                return BackendResult(False, operation, True, status="NO_CURRENT_CANDIDATE")
+            group = self.client.post("/api/incident-groups", headers=headers, json={
+                "incident_id": group_id, "rationale": "Officer reviewed category and broad locality."
+            })
+            if group.status_code != 409:
+                group.raise_for_status()
+            path = f"/api/incident-groups/{group_id}"
+            current = self.client.get(path, headers=headers)
+            current.raise_for_status()
+            existing = {row["grievance_id"] for row in current.json()["members"]}
+            if not existing.issubset(members):
+                return BackendResult(False, operation, True, status="MEMBERSHIP_CONFLICT")
+            for gid in members:
+                if gid not in existing:
+                    response = self.client.post("/api/incident-members", headers=headers, json={
+                        "incident_id": group_id, "grievance_id": gid
+                    })
+                    response.raise_for_status()
+            verified = self.client.get(path, headers=headers)
+            verified.raise_for_status()
+            if {row["grievance_id"] for row in verified.json()["members"]} != set(members):
+                return BackendResult(False, operation, True, status="READBACK_MISMATCH")
+            return BackendResult(True, operation, True, status="OPEN",
+                                 payload={"incident_id": group_id, "grievance_ids": members})
+        except Exception as exc:
+            response = getattr(exc, "response", None)
+            error = f"HTTP_{response.status_code}" if response is not None else type(exc).__name__
+            return BackendResult(False, operation, True, status="GROUP_WRITE_UNVERIFIED",
+                                 error=error, payload={"incident_id": group_id})

@@ -42,7 +42,7 @@ def sla_watch(cases: list[dict], *, as_of: datetime|None=None):
     as_of=as_of or datetime.now(timezone.utc)
     alerts=[]
     for case in cases:
-        if case['status'] in {'DRAFT','CLOSED'} or not case.get('due_at'):
+        if case['status'] in {'DRAFT','CLOSED'} or case.get('sensitive') or case.get('identity_hiding') or not case.get('due_at'):
             continue
         due=datetime.fromisoformat(case['due_at']); remains=(due-as_of).total_seconds()/3600
         if remains<=24:

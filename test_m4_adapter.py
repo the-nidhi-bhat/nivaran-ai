@@ -8,7 +8,12 @@ import sys
 import io
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-sys.path.insert(0, r"C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai\backend")
+import os
+from tempfile import TemporaryDirectory
+_test_db = TemporaryDirectory(ignore_cleanup_errors=True)
+from pathlib import Path
+os.environ["NIVARAN_DB_PATH"] = str(Path(_test_db.name) / "suite.sqlite3")
+sys.path.insert(0, str(Path(__file__).resolve().parent / "backend"))
 
 from app.agents.backend_adapter import GrievanceBackendAdapter
 
@@ -117,6 +122,75 @@ try:
     )
     check("Feedback real call", fb.real_call is True)
     check("Feedback accepted", fb.success is True, f"status={fb.status}")
+    check("Dispute reopens and reads back REOPENED",
+          fb.status == "REOPENED" and fb.payload.get("persisted_status") == "REOPENED",
+          f"status={fb.status} persisted={fb.payload.get('persisted_status')}")
+
+    # fixed=True on an unresolved dispute must disclose HUMAN_REVIEW, not fake
+    # a closure; the read-back must confirm the same persisted state.
+    fb_review = adapter.submit_feedback(
+        grievance_id=d["grievance_id"],
+        citizen_token=d["citizen_token"],
+        fixed=True,
+        note="Follow-up says the issue may be resolved.",
+    )
+    check("Fixed feedback discloses HUMAN_REVIEW",
+          fb_review.success is True and fb_review.status == "HUMAN_REVIEW",
+          f"status={fb_review.status}")
+    check("HUMAN_REVIEW read back",
+          fb_review.payload.get("persisted_status") == "HUMAN_REVIEW",
+          str(fb_review.payload.get("persisted_status")))
+
+    # A fully evidenced resolution must read back CLOSED.
+    d_closed = adapter.client.post("/api/grievances", json={
+        "description": "Streetlight near the school gate is not working at night",
+        "category_id": "C003", "broad_location": "Hadgaon",
+    }).json()
+    adapter.client.post(f"/api/grievances/{d_closed['grievance_id']}/confirm",
+                        json={"citizen_token": d_closed["citizen_token"]})
+    closed_queue = adapter.get_officer_queue(admin_key=ADMIN)
+    closed_order = None
+    for row in closed_queue.payload.get("work_orders", []) or []:
+        if row.get("grievance_id") == d_closed["grievance_id"]:
+            closed_order = row.get("work_order_id")
+            break
+    check("Closure test work order discovered", bool(closed_order), str(closed_order))
+    closed_completion = adapter.complete_work_order(
+        order_id=closed_order or "unknown",
+        completion_note="Streetlight repaired and verified by officer.",
+        admin_key=ADMIN,
+    )
+    check("Closure test work order completed", closed_completion.success is True,
+          closed_completion.status)
+    fb_closed = adapter.submit_feedback(
+        grievance_id=d_closed["grievance_id"],
+        citizen_token=d_closed["citizen_token"],
+        fixed=True,
+        note="Citizen confirms the streetlight is fixed.",
+    )
+    check("Evidenced fixed feedback closes",
+          fb_closed.success is True and fb_closed.status == "CLOSED",
+          f"status={fb_closed.status}")
+    check("CLOSED read back", fb_closed.payload.get("persisted_status") == "CLOSED",
+          str(fb_closed.payload.get("persisted_status")))
+
+    # A POST 2xx with a wrong read-back status must not be claimed as success.
+    orig_get = adapter.client.get
+    adapter.client.get = lambda *a, **k: type("R", (), {
+        "status_code": 200, "json": lambda self: {"status": "ASSIGNED"},
+    })()
+    try:
+        fb_mismatch = adapter.submit_feedback(
+            grievance_id=d["grievance_id"],
+            citizen_token=d["citizen_token"],
+            fixed=False,
+            note="Still not resolved.",
+        )
+    finally:
+        adapter.client.get = orig_get
+    check("Feedback read-back mismatch not claimed as success",
+          fb_mismatch.success is False and fb_mismatch.status == "READBACK_MISMATCH",
+          f"success={fb_mismatch.success} status={fb_mismatch.status}")
 
     # --- 5. Audit log (real) ---
     print("\n### Officer audit (real) ###")

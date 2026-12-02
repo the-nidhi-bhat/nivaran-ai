@@ -82,7 +82,7 @@ CREATE INDEX IF NOT EXISTS idx_audit_grievance ON audit_events(grievance_id);
 -- Expansion tables, with implementation intentionally left to subsequent milestones:
 CREATE TABLE IF NOT EXISTS incident_groups (incident_id TEXT PRIMARY KEY, status TEXT NOT NULL, rationale TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS incident_members (incident_id TEXT NOT NULL, grievance_id TEXT NOT NULL, PRIMARY KEY(incident_id,grievance_id));
-CREATE TABLE IF NOT EXISTS notifications (notification_id TEXT PRIMARY KEY, grievance_id TEXT NOT NULL, channel TEXT NOT NULL, state TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notifications (notification_id TEXT PRIMARY KEY, grievance_id TEXT NOT NULL, channel TEXT NOT NULL, state TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(grievance_id, channel));
 CREATE TABLE IF NOT EXISTS closure_contracts (contract_id TEXT PRIMARY KEY, grievance_id TEXT NOT NULL UNIQUE, requirements_json TEXT NOT NULL, created_at TEXT NOT NULL);
 
 CREATE INDEX IF NOT EXISTS idx_history_category ON history_cases(category_id);

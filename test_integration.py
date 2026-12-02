@@ -14,7 +14,13 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-sys.path.insert(0, r"C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai\backend")
+import os
+from tempfile import TemporaryDirectory
+_test_db = TemporaryDirectory(ignore_cleanup_errors=True)
+from pathlib import Path
+os.environ["NIVARAN_TRACE_DIR"] = _test_db.name
+os.environ["NIVARAN_DB_PATH"] = str(Path(_test_db.name) / "suite.sqlite3")
+sys.path.insert(0, str(Path(__file__).resolve().parent / "backend"))
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
@@ -61,6 +67,14 @@ check("A: no human review needed", fs["human_review_required"] is False)
 check("A: real backend action persisted",
       fs["action_result"].get("real_call") is True and bool(fs["action_result"].get("persisted_status")))
 check("A: auto-close denied at filing", fs["auto_close_decision"].get("allowed") is False)
+import json
+trace_file = Path(_test_db.name) / (a["trace_id"] + ".json")
+saved_trace = json.loads(trace_file.read_text(encoding="utf8"))
+check("A: persisted trace points to assigned grievance",
+      a["trace_saved"] and any(event.get("grievance_id") == fs["action_result"].get("grievance_id")
+                               for event in saved_trace["events"] if event.get("grievance_id")))
+check("A: trace excludes complaint and caller identity",
+      all(fragment not in str(saved_trace) for fragment in ("Water pipe is leaking", "citizen-1")))
 trail_a = from_graph_audit(a["audit_trace"], thread_id=a["thread_id"])
 payload_a = trail_a.safe_payload()
 check("A: sanitized audit trail", payload_a["sanitized"] is True and payload_a["contains_pii"] is False)

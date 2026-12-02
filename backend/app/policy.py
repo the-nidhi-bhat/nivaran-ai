@@ -66,6 +66,6 @@ def requires_human_review(policy: Optional[CategoryPolicy], category_confidence:
         return Decision(False, 'SENSITIVE_HUMAN_ONLY', 'Sensitive grievance: human queue.', True, policy.identity_hiding)
     if policy.identity_hiding:
         return Decision(False, 'IDENTITY_PROTECTED_HUMAN', 'Identity-protected case: human queue.', True, True)
-    if category_confidence is not None and category_confidence < MIN_CONFIDENCE:
+    if category_confidence is None or not 0 <= category_confidence <= 1 or category_confidence < MIN_CONFIDENCE:
         return Decision(False, 'LOW_CONFIDENCE', 'Uncertain classification: human review.', True)
     return Decision(True, 'ROUTING_PERMITTED', 'Routine category can be assigned by the workflow.')
