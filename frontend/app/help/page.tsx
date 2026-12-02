@@ -1,2 +1,2 @@
-import Link from 'next/link';
-export default function Help(){return <main className="wrap page narrow"><div className="page-head"><span className="eyebrow">NIVARAN SAATHI</span><h1>Help is part of the design.</h1><p>For citizens who need assistance with forms, language or digital devices.</p></div><section className="card"><h2>Assisted filing, without taking away control</h2><p>An authorized helper can explain the complaint process and help the citizen type. The citizen must review the final description and give informed consent before submission.</p><p>Protected grievances require an additional privacy workflow. No production helper authentication or permissions exist in this starter.</p><Link className="button primary" href="/citizen">Open the complaint form</Link></section></main>}
+import ServiceGuide from '@/components/shared/ServiceGuide';
+export default function Page() { return <ServiceGuide guide="help" />; }
