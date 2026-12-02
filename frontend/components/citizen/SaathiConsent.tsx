@@ -1,2 +1,3 @@
 'use client';
-export default function SaathiConsent({label,assisted,onChange}:{label:string;assisted:boolean;onChange:(on:boolean)=>void}){return <><label className="checkline"><input type="checkbox" checked={assisted} onChange={e=>onChange(e.target.checked)}/><span>{label}</span></label>{assisted&&<div className="notice">A trusted person may help explain the form. The citizen must approve the final wording. Verified helper accounts, proxy permissions and consent records are not available in this demo.</div>}</>}
+import {type Locale,copy} from '@/lib/i18n';
+export default function SaathiConsent({label,assisted,onChange,locale='en'}:{label:string;assisted:boolean;onChange:(on:boolean)=>void;locale?:Locale}){const t=copy(locale);return <><label className="checkline"><input type="checkbox" checked={assisted} onChange={e=>onChange(e.target.checked)}/><span>{label}</span></label>{assisted&&<div className="notice">{t.saathi_notice}</div>}</>}
