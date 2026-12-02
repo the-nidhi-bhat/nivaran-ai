@@ -446,7 +446,7 @@ export default function Officer(){
         </div>
 
         <HumanReviewWorkbench
-          key={session}
+          key={`review-${session}`}
           onAccessDenied={handlePanelDenial}
           adminKey={queueDenied?'':key}
           grievanceId={selectedId}
@@ -473,7 +473,7 @@ export default function Officer(){
           caseStatus={selectedCase?.status ?? null}
           sensitive={!!selectedCase&&isProtected(selectedCase)}
         />
-        <NotificationsPanel key={session} adminKey={queueDenied?'':key} grievanceId={selectedId} onAccessDenied={handlePanelDenial} />
+        <NotificationsPanel key={`notifications-${session}`} adminKey={queueDenied?'':key} grievanceId={selectedId} onAccessDenied={handlePanelDenial} />
 
         <AuditTimeline
           events={safeAudit}

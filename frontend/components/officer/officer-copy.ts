@@ -116,7 +116,7 @@ const translations = {
   "No non-protected historic cases matched this grievance.": ["इस शिकायत से मेल खाती कोई असंरक्षित पुरानी शिकायत नहीं मिली।", "या तक्रारीशी जुळणारी असंरक्षित जुनी तक्रार सापडली नाही."],
   "score": ["समानता अंक", "साम्य गुण"],
   "Lexical similarity score (baseline)": ["शब्दों की समानता का अंक", "शब्द साम्याचे गुण"],
-  "Scores measure shared terms. Historical matches are advisory. Policy controls permitted actions.": ["अंक समान शब्दों पर आधारित हैं। पुराने मामले केवल संदर्भ हैं। कार्रवाई नीति के अनुसार होती है।", "गुण समान शब्दांवर आधारित आहेत. जुनी प्रकरणे संदर्भासाठी आहेत. कारवाई धोरणानुसार होते."],
+  "Scores combine shared terms, category and broad locality. Historical matches are advisory. Policy controls permitted actions.": ["अंक समान शब्दों, श्रेणी और व्यापक इलाके पर आधारित हैं। पुराने मामले केवल संदर्भ हैं। कार्रवाई नीति के अनुसार होती है।", "गुण समान शब्द, प्रकार आणि व्यापक परिसर यांवर आधारित आहेत. जुनी प्रकरणे संदर्भासाठी आहेत. कारवाई धोरणानुसार होते."],
   "Enter a non-sensitive grievance ID (or pick one from the queue) to retrieve supporting historic cases.": ["पुराने उदाहरण देखने के लिए असंवेदनशील शिकायत का क्रमांक डालें या सूची से चुनें।", "जुने संदर्भ पाहण्यासाठी असंवेदनशील तक्रारीचा क्रमांक भरा किंवा यादीतून निवडा."],
   "Privacy-filtered lexical retrieval over historic cases. Protected cases are refused by the backend.": ["पुराने मामलों में शब्दों से खोज होती है। सर्वर सुरक्षित मामलों की खोज रोकता है।", "जुन्या प्रकरणांमध्ये शब्दांवरून शोध घेतला जातो. सर्व्हर संरक्षित प्रकरणांचा शोध रोखतो."],
   "Grievance ID": ["शिकायत क्रमांक", "तक्रार क्रमांक"],

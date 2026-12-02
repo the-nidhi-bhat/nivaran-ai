@@ -61,7 +61,7 @@ export default function InsightsPanel({insights,loading,error,unauthorized,canLo
       <p className="micro">{t("Warnings compare the configured deadline with the selected clock.")}</p>
       <div className="o-sim-control">
         <label className="field o-field" htmlFor="sim-clock"><span><Clock size={13} aria-hidden="true"/> {t("Simulated clock")}</span>
-          <select id="sim-clock" value={simulateDays} onChange={e=>onSimulateDays(Number(e.target.value))} disabled={!canLoad||!hasData}>
+          <select id="sim-clock" value={simulateDays} onChange={e=>onSimulateDays(Number(e.target.value))} disabled={!canLoad||(!hasData&&!error)}>
             {[0,1,2,3,4,5,7,10,15].map(d=><option key={d} value={d}>{d===0?t("Real time (no shift)"):`+${d} ${t("days")}`}</option>)}
           </select>
         </label>
