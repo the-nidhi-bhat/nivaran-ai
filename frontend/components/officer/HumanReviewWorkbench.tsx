@@ -270,6 +270,14 @@ export default function HumanReviewWorkbench({
                   <RefreshCw size={15} aria-hidden="true"/> Refresh audit
                 </button>
               </div>
+              <div className="action-row" style={{marginTop:0}}>
+                <button type="button" className="button secondary" disabled>
+                  <FileCheck2 size={15} aria-hidden="true"/> Complete work order — unavailable during human review
+                </button>
+                <button type="button" className="button secondary" disabled title="Dispute clearance requires an open dispute and authorized action; not available from this panel.">
+                  Clear dispute — unavailable
+                </button>
+              </div>
               {reviewMsg && <p className="micro" role="status">{reviewMsg}</p>}
               {reviewErr && <p className="micro o-note" role="alert">{reviewErr}</p>}
             </div>
