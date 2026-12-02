@@ -67,3 +67,7 @@ export async function agentRun(action:string,payload?:Record<string,unknown>,cit
 export async function getCaseMemory(grievance_id:string,key:string):Promise<CaseMemoryResult>{
   return request<CaseMemoryResult>(`/api/officer/case-memory/${encodeURIComponent(grievance_id)}`,{headers:{'X-Demo-Admin-Key':key},cache:'no-store'});
 }
+
+export async function officerReviewDecision(grievance_id:string, decision:'approve'|'reject'|'escalate', reviewer:string, reason:string, key:string):Promise<Record<string,unknown>>{
+  return request<Record<string,unknown>>(`/api/officer/grievances/${encodeURIComponent(grievance_id)}/review`, adminRequest('POST',`/api/officer/grievances/${grievance_id}/review`, {decision, reviewer, reason}, key));
+}

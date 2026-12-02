@@ -2,7 +2,7 @@
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {ShieldAlert,RefreshCw,FileCheck2,BrainCircuit,History} from 'lucide-react';
 import type{AuditEvent,CaseMemoryResult,Category,OfficerCase} from '@/lib/api';
-import {getCaseMemory,ApiError} from '@/lib/api';
+import {getCaseMemory,officerReviewDecision,ApiError} from '@/lib/api';
 import StatusPill from '@/components/officer/StatusPill';
 
 export type HumanReviewWorkbenchProps={
@@ -20,6 +20,7 @@ export type HumanReviewWorkbenchProps={
   auditError?:string|null;
   auditDenied?:boolean;
   onRefreshAudit?:()=>void;
+  onRefreshQueue?:()=>void;
 };
 
 function formatTs(iso:string|null|undefined){
@@ -43,6 +44,7 @@ export default function HumanReviewWorkbench({
   auditError=null,
   auditDenied=false,
   onRefreshAudit,
+  onRefreshQueue,
 }:HumanReviewWorkbenchProps){
   const [selectedId,setSelectedId]=useState<string|null>(null);
   const [evidence,setEvidence]=useState<CaseMemoryResult|null>(null);
@@ -52,6 +54,11 @@ export default function HumanReviewWorkbench({
   const [evidenceNonce,setEvidenceNonce]=useState(0);
   const evidenceSeq=useRef(0);
   const lastPropRef=useRef<string|null|undefined>(undefined);
+  const [reviewer,setReviewer]=useState('Officer');
+  const [reviewReason,setReviewReason]=useState('');
+  const [reviewBusy,setReviewBusy]=useState(false);
+  const [reviewMsg,setReviewMsg]=useState<string|null>(null);
+  const [reviewErr,setReviewErr]=useState<string|null>(null);
 
   const humanReviewCases=useMemo(()=>cases.filter(c=>c.status==='HUMAN_REVIEW'),[cases]);
   const selectedCase=useMemo(()=>selectedId?humanReviewCases.find(c=>c.grievance_id===selectedId)||null:null,[humanReviewCases,selectedId]);
@@ -104,6 +111,21 @@ export default function HumanReviewWorkbench({
     })();
     return ()=>{cancelled=true;};
   },[selectedCase?.grievance_id,protectedCase,adminKey,evidenceNonce,onAccessDenied]);
+
+
+  async function handleReview(decision:'approve'|'reject'|'escalate'){
+    if(!selectedCase||!adminKey.trim())return;
+    setReviewBusy(true); setReviewMsg(null); setReviewErr(null);
+    try{
+      const res=await officerReviewDecision(selectedCase.grievance_id, decision, reviewer.trim()||'Officer', reviewReason.trim()||'Officer review decision', adminKey);
+      setReviewMsg(`Review ${decision} recorded. Status: ${String(res.status||'updated')}.`);
+      setReviewReason('');
+      onRefreshQueue?.();
+      onRefreshAudit?.();
+    }catch(e){
+      setReviewErr(e instanceof Error?e.message:String(e));
+    }finally{ setReviewBusy(false); }
+  }
 
   let body:ReactNode;
   if(!adminKey.trim()){
@@ -234,18 +256,24 @@ export default function HumanReviewWorkbench({
 
           <div className="o-subcard">
             <div className="o-subcard-head"><strong>Authorized actions</strong></div>
-            <div className="action-row" style={{marginTop:0}}>
-              <button type="button" className="button secondary" onClick={()=>onRefreshAudit?.()} disabled={!adminKey||auditLoading||!onRefreshAudit}>
-                <RefreshCw size={15} aria-hidden="true"/> Get case status & audit trace
-              </button>
-              <button type="button" className="button secondary" disabled>
-                <FileCheck2 size={15} aria-hidden="true"/> Complete work order ? unavailable during human review
-              </button>
-              <button type="button" className="button secondary" disabled title="The backend dispute-clearing action is not operational; no request is sent.">
-                Clear dispute — unavailable
-              </button>
+            <div style={{display:'grid',gap:8}}>
+              <label className="micro">Reviewer<input value={reviewer} onChange={e=>setReviewer(e.target.value)} /></label>
+              <label className="micro">Reason<input value={reviewReason} onChange={e=>setReviewReason(e.target.value)} placeholder="Reason for review decision" /></label>
+              <div className="action-row" style={{marginTop:0}}>
+                <button type="button" className="button" onClick={()=>void handleReview('approve')} disabled={!adminKey||reviewBusy||!selectedCase}>
+                  <FileCheck2 size={15} aria-hidden="true"/> {reviewBusy?'Working…':'Approve review & assign'}
+                </button>
+                <button type="button" className="button secondary" onClick={()=>void handleReview('escalate')} disabled={!adminKey||reviewBusy||!selectedCase}>
+                  Escalate
+                </button>
+                <button type="button" className="button secondary" onClick={()=>onRefreshAudit?.()} disabled={!adminKey||auditLoading||!onRefreshAudit}>
+                  <RefreshCw size={15} aria-hidden="true"/> Refresh audit
+                </button>
+              </div>
+              {reviewMsg && <p className="micro" role="status">{reviewMsg}</p>}
+              {reviewErr && <p className="micro o-note" role="alert">{reviewErr}</p>}
             </div>
-            <p className="micro o-note">Work completion requires an eligible case assigned through routing.</p>
+            <p className="micro o-note">Approval creates/keeps an authorized work order and records reviewer identity + reason. Sensitive cases remain human-only and never auto-close.</p>
           </div>
         </>}
       </div>

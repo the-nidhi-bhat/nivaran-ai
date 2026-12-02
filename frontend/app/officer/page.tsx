@@ -461,6 +461,7 @@ export default function Officer(){
           auditError={auditError}
           auditDenied={auditDenied}
           onRefreshAudit={()=>void loadAudit()}
+          onRefreshQueue={()=>void loadQueue()}
         />
         <TrustTrail
           events={safeAudit}
