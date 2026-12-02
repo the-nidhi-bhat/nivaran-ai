@@ -3,22 +3,74 @@
 :root{font-family:Inter,system-ui,Arial,sans-serif;color:#dbe6ea;background:#0b1019;font-synthesis:none}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 20% 0%,#193043,transparent 40%),#0b1019}main{max-width:1050px;margin:auto;padding:36px 22px 90px}.eyebrow{color:#8ddbd2;letter-spacing:.16em;font-weight:700;font-size:11px}h1{font-size:clamp(29px,6vw,54px);letter-spacing:-.045em;margin:9px 0}p{color:#9aaebc;line-height:1.6}.tabs{display:flex;gap:8px;margin:28px 0}button{background:#19303c;color:#e9ffff;border:1px solid #31505b;border-radius:10px;padding:12px 16px;cursor:pointer;font-weight:700}button:hover{filter:brightness(1.15)}button.primary{background:#5ee2bf;color:#06251e;border-color:#5ee2bf}.pane{display:none}.pane.active{display:block}.card{background:#111b28;border:1px solid #273847;border-radius:16px;padding:22px;margin-bottom:16px;box-shadow:0 12px 40px #0002}label{display:block;margin:15px 0 8px;color:#b8cbd0;font-weight:600;font-size:13px}input,textarea,select{background:#0b1420;border:1px solid #36505e;color:#e8f7f7;border-radius:9px;padding:13px;width:100%;font:inherit}textarea{min-height:115px}code,pre{white-space:pre-wrap;overflow-wrap:anywhere}pre{background:#0c1520;padding:14px;border-radius:9px;border:1px solid #273847}.pill{display:inline-block;border:1px solid #477a70;color:#8fe0cf;border-radius:100px;font-size:11px;letter-spacing:.04em;padding:7px 10px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.row{display:flex;gap:9px;flex-wrap:wrap;margin-top:18px}.small{font-size:12px}.warn{color:#fbd097}.note{border-left:3px solid #5ee2bf;padding:10px 15px;background:#102a2b}details{margin-top:14px}h2{letter-spacing:-.02em}@media(max-width:690px){.grid{grid-template-columns:1fr}}
 </style></head><body><main>
 <div class="eyebrow">HACKFUSION 4.0 · DAY-ONE STARTER</div><h1>NIVARAN <span style="color:#5ee2bf">/</span> Verified resolution</h1>
-<p>Citizen-controlled complaint submission, policy-grounded routing, proof-of-action checks and a visible audit trail. This is a working foundation, <b>not yet an AI agent</b>: LangGraph, speech, RAG and Langfuse are upcoming milestones.</p>
+<p>Citizen-controlled complaint submission, policy-grounded routing, proof-of-action checks and a visible audit trail. This demo uses synthetic Nanded data. Category selection is manual here.</p>
 <div class="tabs"><button id="citTab" class="primary" onclick="tab('citizen')">Citizen</button><button id="offTab" onclick="tab('officer')">Officer demo</button></div>
 <section class="pane active" id="citizen"><div class="grid"><div class="card"><div class="pill">01 · REGISTER</div><h2>Tell us what happened</h2>
 <label>Complaint (text demo)</label><textarea id="complaint">My earlier complaint was routed to the wrong department and needs correction.</textarea>
-<label>Category (citizen selected; AI classification pending)</label><select id="category"></select>
+<label for="category">Choose the type of problem</label><select id="category" required><option value="">Choose a category</option></select>
 <label>Broad locality (no house or street address)</label><input id="loc" value="Demo Taluka" maxlength="120"><div class="row"><button class="primary" onclick="submitDraft()">Create draft</button><button onclick="confirmDraft()">Confirm and route</button></div><p class="small">Confirmation is required before a department work order is created.</p></div>
 <div class="card"><div class="pill">02 · TRACK & VERIFY</div><h2>Your grievance</h2><label>Tracking ID</label><input id="gid" placeholder="NIV-..."><label>Private tracking token</label><input id="token" placeholder="Shown only after submission"><div class="row"><button onclick="track()">Track case</button><button onclick="feedback(false)">Not fixed / dispute</button><button class="primary" onclick="feedback(true)">Yes, fixed</button></div><pre id="citResult">No grievance submitted yet.</pre></div></div></section>
 <section class="pane" id="officer"><div class="card"><div class="pill">ROLE-RESTRICTED DEMO</div><h2>Officer command view</h2><p>Enter the local demonstration admin key set in <code>NIVARAN_DEMO_ADMIN_KEY</code>. Replace this mechanism with proper authentication and RBAC before real use.</p><label>Demo admin key</label><input id="admin" type="password" placeholder="Local demo key"><div class="row"><button class="primary" onclick="loadQueue()">Load queue</button><button onclick="loadAudit()">View audit</button></div><label>Work order ID to complete</label><input id="orderid" placeholder="Copy from queue"><label>Officer completion evidence note</label><textarea id="worknote">Confirmed the incorrect department assignment was corrected in the demonstration backend.</textarea><div class="row"><button onclick="completeWork()">Record completion</button></div><pre id="queue">No cases loaded.</pre></div></section>
 <div class="card"><h2>What comes next</h2><p><b>ProofLock:</b> A work-order creation is not a repair. The demo requires officer completion evidence and citizen confirmation for eligible automatic closure. Sensitive and identity-protected cases stay in human review.</p><div class="note small">Synthetic sample data only. This demo is not connected to real government departments. AI classification, multilingual voice, semantic RAG, predictive SLA and public Langfuse trace remain unimplemented.</div></div>
 </main><script>
-const $=id=>document.getElementById(id);const show=(id,data)=>$(id).textContent=typeof data==='string'?data:JSON.stringify(data,null,2);const jsonHeaders={'Content-Type':'application/json'};async function request(url,opts={}){const r=await fetch(url,opts);const data=await r.json();if(!r.ok)throw Error(data.detail||r.statusText);return data}
+const $=id=>document.getElementById(id);const show=(id,data)=>$(id).textContent=typeof data==='string'?data:JSON.stringify(data,null,2);const jsonHeaders={'Content-Type':'application/json'};async function request(url,opts={}){const r=await fetch(url,opts);const data=await r.json();if(!r.ok)throw Object.assign(Error(data.detail||r.statusText),{status:r.status});return data}
 async function safe(fn,target){try{await fn()}catch(e){show(target,'Error: '+e.message)}}
 function tab(which){$('citizen').classList.toggle('active',which==='citizen');$('officer').classList.toggle('active',which==='officer');$('citTab').className=which==='citizen'?'primary':'';$('offTab').className=which==='officer'?'primary':''}
-async function init(){let cats=await request('/api/categories');$('category').innerHTML=cats.map(c=>`<option value="${c.category_id}">${c.category_id} | ${c.category} — ${c.subcategory}${c.sensitive?' [HUMAN REVIEW]':''}</option>`).join('');$('category').value='C028'}
-async function submitDraft(){await safe(async()=>{let v=await request('/api/grievances',{method:'POST',headers:jsonHeaders,body:JSON.stringify({description:$('complaint').value,category_id:$('category').value,broad_location:$('loc').value})});$('gid').value=v.grievance_id;$('token').value=v.citizen_token;show('citResult',v)},'citResult')}
-async function confirmDraft(){await safe(async()=>{let v=await request('/api/grievances/'+encodeURIComponent($('gid').value)+'/confirm',{method:'POST',headers:jsonHeaders,body:JSON.stringify({citizen_token:$('token').value})});show('citResult',v)},'citResult')}
+async function init(){
+  const categories=await request('/api/categories');
+  for(const c of categories){
+    const label=c.category_id+' | '+c.category+' — '+c.subcategory+(c.sensitive?' [HUMAN REVIEW]':'');
+    $('category').add(new Option(label,c.category_id));
+  }
+}
+let pendingDraft=null;
+let saving=false;
+function complaintFields(){
+  return {description:$('complaint').value,category_id:$('category').value,broad_location:$('loc').value};
+}
+async function submitDraft(){
+  if(saving || !$('category').reportValidity()) return;
+  const fields=complaintFields();
+  saving=true;
+  try {
+    await safe(async()=>{
+      if(!pendingDraft || pendingDraft.fields!==JSON.stringify(fields)){
+        const result=await request('/api/grievances',{method:'POST',headers:jsonHeaders,body:JSON.stringify(fields)});
+        pendingDraft={fields:JSON.stringify(fields),result};
+      }
+      show('citResult','Draft saved. Check your details, then confirm to submit.');
+    },'citResult');
+  } finally {saving=false;}
+}
+async function confirmDraft(){
+  if(saving) return;
+  if(pendingDraft && pendingDraft.fields!==JSON.stringify(complaintFields())){
+    show('citResult','Your details have changed. Save the revised draft before confirming.');
+    return;
+  }
+  const gid=pendingDraft?.result.grievance_id || $('gid').value;
+  const token=pendingDraft?.result.citizen_token || $('token').value;
+  if(!gid || !token){show('citResult','Create a draft before confirming.');return;}
+  saving=true;
+  try {
+    await safe(async()=>{
+      const path='/api/grievances/'+encodeURIComponent(gid);
+      let result;
+      try {
+        result=await request(path+'/confirm',{method:'POST',headers:jsonHeaders,body:JSON.stringify({citizen_token:token})});
+      } catch(error) {
+        if(error.status!==409 || !pendingDraft) throw error;
+        const record=await request(path,{headers:{'X-Citizen-Token':token}});
+        if(!record.status || record.status==='DRAFT') throw error;
+        result={grievance_id:gid,status:record.status};
+      }
+      $('gid').value=gid;
+      $('token').value=token;
+      pendingDraft=null;
+      show('citResult',result);
+    },'citResult');
+  } finally {saving=false;}
+}
 async function track(){await safe(async()=>{let v=await request('/api/grievances/'+encodeURIComponent($('gid').value),{headers:{'X-Citizen-Token':$('token').value}});show('citResult',v)},'citResult')}
 async function feedback(fixed){await safe(async()=>{let v=await request('/api/grievances/'+encodeURIComponent($('gid').value)+'/feedback',{method:'POST',headers:jsonHeaders,body:JSON.stringify({citizen_token:$('token').value,fixed})});show('citResult',v)},'citResult')}
 const officerHeaders=()=>({'X-Demo-Admin-Key':$('admin').value});async function loadQueue(){await safe(async()=>{let q=await request('/api/officer/queue',{headers:officerHeaders()});const cases=q.cases.map(c=>`${c.grievance_id} | ${c.category_id} | ${c.status} | ${c.broad_location}`).join('\n');const orders=q.work_orders.map(w=>`${w.work_order_id} | ${w.grievance_id} | ${w.state}`).join('\n');show('queue',`CASES\n${cases||'None'}\n\nWORK ORDERS\n${orders||'None'}\n\nTo complete a work order, use the documented API: POST /api/officer/work-orders/{id}/complete`)},'queue')}
