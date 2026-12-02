@@ -42,7 +42,7 @@ export default function CaseMemory({caseId,onCaseIdChange,memory,loading,error,d
               {s.resolution_text&&<p className="micro o-memory-res">{s.resolution_text}</p>}
             </li>)}
           </ul>}
-      <p className="micro o-note">{t("Scores measure shared terms. Historical matches are advisory. Policy controls permitted actions.")}</p>
+      <p className="micro o-note">{t("Scores combine shared terms, category and broad locality. Historical matches are advisory. Policy controls permitted actions.")}</p>
     </div>;
   }else{
     body=<p className="micro" role="status">{t("Enter a non-sensitive grievance ID (or pick one from the queue) to retrieve supporting historic cases.")}</p>;
