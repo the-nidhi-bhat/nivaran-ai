@@ -25,7 +25,7 @@
 .audit-action{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:9px 0 0;font-size:13px;font-weight:800;color:var(--ink);letter-spacing:.03em}
 .audit-rule{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;font-weight:700;letter-spacing:0;padding:4px 8px;border-radius:6px;background:#eef4f1;color:#196458;border:1px solid #d7e6df}
 .audit-reason{margin:7px 0 0;font-size:13px;line-height:1.6;color:var(--muted)}
-.audit-event-id{display:block;margin-top:9px;font-size:10px;letter-spacing:.08em;color:#8a968f}
+.audit-event-id{display:block;margin-top:9px;font-size:10px;letter-spacing:.08em;color:var(--muted)}
 .audit-state{display:flex;gap:11px;align-items:flex-start;background:#f4f7f5;border:1px solid var(--line);border-radius:12px;padding:15px 16px;margin-top:16px}
 .audit-state svg{color:var(--muted);flex:none;margin-top:2px}
 .audit-state p{margin:6px 0 10px}

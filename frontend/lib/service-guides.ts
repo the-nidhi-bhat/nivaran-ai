@@ -204,9 +204,9 @@ export const guides = {
         "When you reconnect",
         "दोबारा जुड़ने पर",
         "पुन्हा जोडल्यावर",
-        "Open your saved drafts, resume one and review its details. Create the server draft, keep the reference and private token, then confirm. There is no automatic submission.",
-        "सहेजे मसौदों में एक खोलें और जांचें। सर्वर पर मसौदा बनाएं, नंबर और निजी कोड संभालें, फिर पुष्टि करें। शिकायत अपने आप नहीं भेजी जाती।",
-        "जतन केलेला मसुदा उघडा व तपासा. सर्व्हरवर मसुदा तयार करा, क्रमांक व खाजगी कोड जपून ठेवा आणि पुष्टी करा. तक्रार आपोआप पाठवली जात नाही."
+        "Open your saved drafts, resume one and review its details. Create the server draft and confirm. Then keep the reference and private token from your receipt. There is no automatic submission.",
+        "सहेजे मसौदों में एक खोलें और जांचें। सर्वर पर मसौदा बनाएं और पुष्टि करें। फिर रसीद में दिए गए नंबर और निजी कोड को संभालें। शिकायत अपने आप नहीं भेजी जाती।",
+        "जतन केलेला मसुदा उघडा व तपासा. सर्व्हरवर मसुदा तयार करा आणि पुष्टी करा. त्यानंतर पावतीतील क्रमांक व खाजगी कोड जपून ठेवा. तक्रार आपोआप पाठवली जात नाही."
       ]
     ]
   }

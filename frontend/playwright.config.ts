@@ -2,6 +2,7 @@
 
 const frontendBaseURL = new URL(process.env.FRONTEND_URL || "http://localhost:3002");
 const backendBaseURL = new URL(process.env.BACKEND_URL || "http://127.0.0.1:8002");
+const serverMode = process.env.NIVARAN_QA_PRODUCTION === "1" ? "start" : "dev";
 
 for (const url of [frontendBaseURL, backendBaseURL]) {
   if (url.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(url.hostname) ||
@@ -30,7 +31,7 @@ export default defineConfig({
     navigationTimeout: 30000,
   },
   webServer: {
-    command: `npm run dev -- --hostname ${frontendBaseURL.hostname} --port ${frontendBaseURL.port}`,
+    command: `npm run ${serverMode} -- --hostname ${frontendBaseURL.hostname} --port ${frontendBaseURL.port}`,
     url: frontendBaseURL.origin,
     env: { NEXT_PUBLIC_NIVARAN_API_BASE: backendBaseURL.origin },
     reuseExistingServer: false,
