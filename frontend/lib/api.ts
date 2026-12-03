@@ -128,6 +128,17 @@ export type IntakeEditableDraft={
   broad_location?:string|null;
   language?:string|null;
 };
+export type LLMAdvisory={
+  mode?:string;           // llm_inference | deterministic_fallback | error_fallback | disabled
+  real_call?:boolean;
+  provider?:string|null;
+  model_id?:string|null;
+  latency_ms?:number|null;
+  structured?:Record<string,unknown>;
+  error?:string|null;
+  advisory_only?:boolean;
+};
+
 export type IntakeDraftResponse={
   status?:string;
   submitted?:boolean;
@@ -140,6 +151,7 @@ export type IntakeDraftResponse={
   editable_draft?:IntakeEditableDraft;
   retrieval_evidence?:Record<string,unknown>;
   clarification_applied?:boolean;
+  llm_advisory?:LLMAdvisory|null;
 };
 export type IntakeDraftRequest={
   description:string;

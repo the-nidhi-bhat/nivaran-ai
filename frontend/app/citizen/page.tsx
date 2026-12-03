@@ -317,6 +317,32 @@ export default function Citizen() {
                 {intake.structured_extraction?.urgency != null && <><dt>Urgency</dt><dd>{String(intake.structured_extraction.urgency)}</dd></>}
                 {intake.structured_extraction?.severity != null && <><dt>Severity</dt><dd>{String(intake.structured_extraction.severity)}</dd></>}
               </dl>
+              {intake.llm_advisory && (() => {
+                const a = intake.llm_advisory;
+                const s = (a.structured || {}) as Record<string, unknown>;
+                const summary = typeof s.summary === 'string' ? s.summary : '';
+                const issue = typeof s.issue_type === 'string' ? s.issue_type : '';
+                const detected = typeof s.detected_language === 'string' ? s.detected_language : '';
+                const isReal = a.real_call === true && a.mode === 'llm_inference';
+                const isFallback = !isReal;
+                return (
+                  <div className={styles.note} style={{marginTop: 10}} aria-label={t('llmAdvisory')}>
+                    <strong>{t('llmAdvisory')}</strong>
+                    <p className="micro" style={{margin: '4px 0'}}>{t('llmAdvisoryHelp')}</p>
+                    <p className="micro" style={{margin: '4px 0'}}>
+                      {isReal ? t('llmModeReal') : t('llmModeFallback')}
+                      {a.model_id ? ` · ${a.model_id}` : ''}
+                      {typeof a.latency_ms === 'number' ? ` · ${Math.round(a.latency_ms)}ms` : ''}
+                    </p>
+                    {a.error ? <p className="micro" role="status">{t('llmError')}: {String(a.error)}</p> : null}
+                    {summary ? <p><strong>{t('llmSummary')}:</strong> {summary}</p> : null}
+                    {issue ? <p className="micro"><strong>{t('llmIssue')}:</strong> {issue}{detected ? ` (${detected})` : ''}</p> : null}
+                    {Array.isArray(s.missing_information) && s.missing_information.length > 0 ? (
+                      <p className="micro"><strong>{t('intakeMissing')}:</strong> {s.missing_information.map(String).join(', ')}</p>
+                    ) : null}
+                  </div>
+                );
+              })()}
               {intake.editable_draft && <div className={styles.actions} style={{marginTop: 8}}>
                 <button type="button" className="button small secondary" onClick={() => applyIntakeDraft(intake)}>{t('intakeApplyDraft')}</button>
                 <span className="micro">{t('intakeEdited')}</span>
