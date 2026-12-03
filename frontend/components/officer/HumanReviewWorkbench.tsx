@@ -2,7 +2,7 @@
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {ShieldAlert,RefreshCw,FileCheck2,BrainCircuit,History} from 'lucide-react';
 import type{AuditEvent,CaseMemoryResult,Category,OfficerCase} from '@/lib/api';
-import {getCaseMemory,officerReviewDecision,ApiError} from '@/lib/api';
+import {getCaseMemory,officerReviewDecision,agentRun,ApiError} from '@/lib/api';
 import StatusPill from '@/components/officer/StatusPill';
 
 export type HumanReviewWorkbenchProps={
@@ -60,7 +60,7 @@ export default function HumanReviewWorkbench({
   const [reviewMsg,setReviewMsg]=useState<string|null>(null);
   const [reviewErr,setReviewErr]=useState<string|null>(null);
 
-  const humanReviewCases=useMemo(()=>cases.filter(c=>c.status==='HUMAN_REVIEW'),[cases]);
+  const humanReviewCases=useMemo(()=>cases.filter(c=>c.status==='HUMAN_REVIEW' || c.status==='REOPENED'),[cases]);
   const selectedCase=useMemo(()=>selectedId?humanReviewCases.find(c=>c.grievance_id===selectedId)||null:null,[humanReviewCases,selectedId]);
   const selectedCategory=useMemo(()=>selectedCase?categories.find(c=>c.category_id===selectedCase.category_id)||null:null,[categories,selectedCase]);
   const caseEvents=useMemo(()=>{
@@ -118,8 +118,22 @@ export default function HumanReviewWorkbench({
     setReviewBusy(true); setReviewMsg(null); setReviewErr(null);
     try{
       const res=await officerReviewDecision(selectedCase.grievance_id, decision, reviewer.trim()||'Officer', reviewReason.trim()||'Officer review decision', adminKey);
-      setReviewMsg(`Review ${decision} recorded. Status: ${String(res.status||'updated')}.`);
+      const corrective = res && (res as Record<string,unknown>).corrective_work_order ? ` Corrective work order: ${String((res as Record<string,unknown>).work_order_id||'created')}.` : '';
+      setReviewMsg(`Review ${decision} recorded. Status: ${String((res as Record<string,unknown>).status||'updated')}.${corrective}`);
       setReviewReason('');
+      onRefreshQueue?.();
+      onRefreshAudit?.();
+    }catch(e){
+      setReviewErr(e instanceof Error?e.message:String(e));
+    }finally{ setReviewBusy(false); }
+  }
+
+  async function handleClearDispute(){
+    if(!selectedCase||!adminKey.trim())return;
+    setReviewBusy(true); setReviewMsg(null); setReviewErr(null);
+    try{
+      const res = await agentRun('clear_dispute', {grievance_id: selectedCase.grievance_id}, undefined, adminKey);
+      setReviewMsg(`Dispute clearance recorded. ${res && (res as Record<string,unknown>).status_preserved ? 'Status preserved.' : ''}`.trim());
       onRefreshQueue?.();
       onRefreshAudit?.();
     }catch(e){
@@ -143,11 +157,11 @@ export default function HumanReviewWorkbench({
       <p className="micro">Load the dashboard to see grievances with HUMAN_REVIEW status.</p></div>;
   }else if(humanReviewCases.length===0){
     body=<div className="o-state" role="status"><ShieldAlert size={19} aria-hidden="true"/>
-      <p className="micro">No grievances are currently awaiting human review.</p></div>;
+      <p className="micro">No grievances are currently awaiting officer review.</p></div>;
   }else{
     body=<div className="o-workspace" style={{marginTop:'14px'}}>
       <div>
-        <div className="o-subcard-head"><strong>Grievances awaiting human review</strong><span className="o-count">{humanReviewCases.length}</span></div>
+        <div className="o-subcard-head"><strong>Grievances awaiting officer review</strong><span className="o-count">{humanReviewCases.length}</span></div>
         <ul className="o-queue">
           {humanReviewCases.map(c=>{
             const selected=c.grievance_id===selectedId;
@@ -274,8 +288,8 @@ export default function HumanReviewWorkbench({
                 <button type="button" className="button secondary" disabled>
                   <FileCheck2 size={15} aria-hidden="true"/> Complete work order — unavailable during human review
                 </button>
-                <button type="button" className="button secondary" disabled title="Dispute clearance requires an open dispute and authorized action; not available from this panel.">
-                  Clear dispute — unavailable
+                <button type="button" className="button secondary" onClick={()=>void handleClearDispute()} disabled={!adminKey||reviewBusy||!selectedCase||selectedCase.status!=='REOPENED'} title="Clear an open citizen dispute before corrective reassignment.">
+                  Clear dispute
                 </button>
               </div>
               {reviewMsg && <p className="micro" role="status">{reviewMsg}</p>}
@@ -293,7 +307,7 @@ export default function HumanReviewWorkbench({
       <div className="icon-heading"><ShieldAlert size={20} aria-hidden="true"/><h2 id="review-heading">Human Review Workbench</h2></div>
       <span className="o-count">{casesLoaded?`${humanReviewCases.length} awaiting review`:''}</span>
     </div>
-    <p className="micro">Review grievances the policy engine routed to HUMAN_REVIEW. Policy reasons and supporting evidence are read from the existing server records; no action bypasses authorization, and protected cases never auto-close.</p>
+    <p className="micro">Review grievances routed to HUMAN_REVIEW or REOPENED after citizen dispute. Policy reasons and supporting evidence are read from existing server records; no action bypasses authorization, and protected cases never auto-close.</p>
     {body}
   </section>;
 }
