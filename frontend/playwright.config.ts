@@ -4,13 +4,14 @@ import * as path from "path";
 
 const frontendBaseURL = new URL(process.env.FRONTEND_URL || "http://localhost:3002");
 const backendBaseURL = new URL(process.env.BACKEND_URL || "http://127.0.0.1:8002");
+const serverMode = process.env.NIVARAN_QA_PRODUCTION === "1" ? "start" : "dev";
 const repoRoot = path.resolve(__dirname, "..");
 const qaDbPath = process.env.NIVARAN_DB_PATH || path.join(os.tmpdir(), "nivaran-qa-playwright.sqlite3");
 const adminKey = process.env.NIVARAN_DEMO_ADMIN_KEY || "test-key-not-for-production";
 const corsOrigins = [
   frontendBaseURL.origin,
-  `http://127.0.0.1:${frontendBaseURL.port}`,
-  `http://localhost:${frontendBaseURL.port}`,
+  http://127.0.0.1:,
+  http://localhost:,
   "http://localhost:3000",
   "http://127.0.0.1:3000",
 ].filter((v, i, a) => a.indexOf(v) === i).join(",");
@@ -29,7 +30,7 @@ process.env.BACKEND_URL = backendBaseURL.origin;
 process.env.NIVARAN_DEMO_ADMIN_KEY = adminKey;
 
 const py = process.env.PYTHON || "python";
-const backendCmd = `${py} -c "import os; p=r'${qaDbPath.replace(/\\/g, "\\\\")}'; os.path.exists(p) and os.remove(p)" && ${py} -m uvicorn app.main:app --host ${backendBaseURL.hostname} --port ${backendBaseURL.port}`;
+const backendCmd = ${py} -c "import os; p=r''; os.path.exists(p) and os.remove(p)" &&  -m uvicorn app.main:app --host  --port ;
 
 export default defineConfig({
   testDir: "./tests",
@@ -48,7 +49,7 @@ export default defineConfig({
   webServer: [
     {
       command: backendCmd,
-      url: `${backendBaseURL.origin}/health`,
+      url: ${backendBaseURL.origin}/health,
       cwd: repoRoot,
       env: {
         PYTHONPATH: "backend",
@@ -61,7 +62,8 @@ export default defineConfig({
       timeout: 120 * 1000,
     },
     {
-      command: `npm run dev -- --hostname ${frontendBaseURL.hostname} --port ${frontendBaseURL.port}`,
+      command: 
+pm run  -- --hostname  --port ,
       url: frontendBaseURL.origin,
       cwd: path.resolve(__dirname),
       env: { NEXT_PUBLIC_NIVARAN_API_BASE: backendBaseURL.origin },
