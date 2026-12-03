@@ -10,15 +10,18 @@ import secrets
 import time
 import uuid
 
-from fastapi import FastAPI, HTTPException, Header, Query
+from fastapi import FastAPI, HTTPException, Header, Query, UploadFile, File, Form
 from fastapi import Body
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+import tempfile
+import wave
 
 from .db import connect, init_db, DEFAULT_DATA_DIR, atomic_transaction
 from .policy import CategoryPolicy, ClosureEvidence, evaluate_auto_close, requires_human_review
 from .insights import case_memory, incident_candidates, sla_watch
+from .retrieval.query import search as retrieval_search
 
 FRONTEND_PATH = Path(__file__).resolve().parents[2] / 'frontend' / 'index.html'
 
@@ -126,6 +129,25 @@ class ReviewDecisionBody(BaseModel):
     decision: str = Field(pattern='^(approve|reject|escalate)$')
     reviewer: str = Field(min_length=2, max_length=120)
     reason: str = Field(min_length=5, max_length=1000)
+
+
+class IntakeDraftBody(BaseModel):
+    description: str = Field(min_length=1, max_length=4000)
+    category_id: str | None = None
+    broad_location: str | None = Field(default=None, max_length=120)
+    language: str | None = Field(default=None, max_length=16)
+    request_id: str | None = Field(default=None, min_length=8, max_length=128)
+    request_secret: str | None = Field(default=None, min_length=16, max_length=256)
+
+
+class IntakeClarifyBody(BaseModel):
+    description: str = Field(min_length=1, max_length=4000)
+    clarification_response: str = Field(min_length=1, max_length=2000)
+    category_id: str | None = None
+    broad_location: str | None = Field(default=None, max_length=120)
+    language: str | None = Field(default=None, max_length=16)
+    request_id: str | None = Field(default=None, min_length=8, max_length=128)
+    request_secret: str | None = Field(default=None, min_length=16, max_length=256)
 
 
 def row_dict(row):
@@ -248,6 +270,209 @@ def create_app(db_path=None,data_dir=None):
     def departments():
         with connect(path) as con:
             return [dict(r) for r in con.execute('SELECT department_id,department_name,source,service_scope,jurisdiction_type,jurisdiction_mapping,contact_channel,mock_webhook_id FROM departments ORDER BY department_id')]
+
+    def _safe_retrieval_evidence(draft: dict) -> dict:
+        """Return retrieval evidence summary without raw complaint text."""
+        ctx = draft.get('retrieval_context') or {}
+        results = []
+        for r in (ctx.get('results') or []):
+            results.append({
+                'historical_grievance_id': r.get('historical_grievance_id'),
+                'category_id': r.get('category_id'),
+                'score': r.get('score'),
+                'past_status': r.get('past_status', ''),
+                'basis': r.get('basis', ''),
+            })
+        return {
+            'mode': ctx.get('mode'),
+            'is_semantic_rag': bool(ctx.get('is_semantic_rag')),
+            'retrieval_status': ctx.get('retrieval_status'),
+            'model': ctx.get('model'),
+            'threshold': ctx.get('threshold'),
+            'fallback_reason': ctx.get('fallback_reason'),
+            'stats': ctx.get('stats', {}),
+            'results': results,
+        }
+
+    def _intake_response(draft: dict, *, request_id: str | None, broad_location: str | None, category_hint: str | None, language: str | None) -> dict:
+        # request_secret is accepted for idempotency alignment but never returned.
+        candidate = draft.get('candidate_category_id')
+        editable = {
+            'description': draft.get('normalized_description', ''),
+            'category_id': candidate,
+            'broad_location': (broad_location or '').strip(),
+            'language': (language or '').strip(),
+        }
+        missing_fields = []
+        if not editable['broad_location']:
+            missing_fields.append('broad_location')
+        if not candidate:
+            missing_fields.append('category_id')
+        return {
+            'status': 'DRAFT_RECOMMENDATION',
+            'submitted': False,
+            'request_id': request_id,
+            'source_mode': draft.get('source_mode'),
+            'structured_extraction': {
+                'normalized_description': draft.get('normalized_description', ''),
+                'extracted_facts': draft.get('extracted_facts', []),
+                'urgency': bool(draft.get('urgency')),
+                'severity': bool(draft.get('severity')),
+                'affected_population': draft.get('affected_population', []),
+                'advisory_sentiment': bool(draft.get('advisory_sentiment')),
+                'is_protected': bool(draft.get('is_protected')),
+            },
+            'category_suggestion': {
+                'category_id': candidate,
+                'confidence': draft.get('candidate_confidence'),
+                'abstention_reason': draft.get('abstention_reason'),
+                'category_hint_received': category_hint,
+                'category_hint_applied': False,
+            },
+            'missing_fields': missing_fields,
+            'open_questions': draft.get('open_questions', []),
+            'editable_draft': editable,
+            'retrieval_evidence': _safe_retrieval_evidence(draft),
+        }
+
+    @app.post('/api/intake/draft')
+    def intake_draft(body: IntakeDraftBody):
+        from .intake.service import IntakeInput, IntakeService
+        # request_secret is accepted for idempotency alignment/ownership; never echoed or logged.
+        _ = (body.request_secret or '').strip() or None
+        description = (body.description or '').strip()
+        if not description:
+            raise HTTPException(422, 'description required')
+        service = IntakeService(data_dir=os.environ.get('NIVARAN_DATA_DIR', DEFAULT_DATA_DIR))
+        draft = service.build_structured_draft(IntakeInput(raw_description=description, language_hints=body.language))
+        resp = _intake_response(draft, request_id=(body.request_id or '').strip() or None,
+                                broad_location=body.broad_location, category_hint=body.category_id, language=body.language)
+        return resp
+
+    @app.post('/api/intake/clarify')
+    def intake_clarify(body: IntakeClarifyBody):
+        from .intake.service import IntakeInput, IntakeService
+        _ = (body.request_secret or '').strip() or None
+        description = (body.description or '').strip()
+        clarification = (body.clarification_response or '').strip()
+        if not description or not clarification:
+            raise HTTPException(422, 'description and clarification_response required')
+        combined = f"{description}\n\nClarification: {clarification}"
+        service = IntakeService(data_dir=os.environ.get('NIVARAN_DATA_DIR', DEFAULT_DATA_DIR))
+        draft = service.build_structured_draft(IntakeInput(raw_description=combined, language_hints=body.language))
+        resp = _intake_response(draft, request_id=(body.request_id or '').strip() or None,
+                                broad_location=body.broad_location, category_hint=body.category_id, language=body.language)
+        resp['clarification_applied'] = True
+        return resp
+
+    @app.post('/api/voice/transcribe')
+    async def voice_transcribe(
+        audio: UploadFile = File(...),
+        consent: bool = Form(...),
+        language: str = Form('auto'),
+    ):
+        """Transcribe prerecorded audio to editable text. No auto-submission, no fabricated transcript."""
+        if consent is not True:
+            raise HTTPException(422, 'Explicit consent is required before transcription')
+        lang = (language or 'auto').strip().lower()
+        if lang not in {'en', 'hi', 'mr', 'auto'}:
+            raise HTTPException(422, 'language must be one of: en, hi, mr, auto')
+
+        filename = (audio.filename or '').lower()
+        allowed_ext = {'.wav', '.mp3', '.m4a', '.webm', '.ogg', '.flac'}
+        ext = Path(filename).suffix
+        if ext not in allowed_ext:
+            raise HTTPException(422, f'Unsupported audio format. Allowed: {", ".join(sorted(allowed_ext))}')
+
+        max_bytes = 10 * 1024 * 1024  # 10 MB
+        max_seconds = 120.0
+        data = await audio.read(max_bytes + 1)
+        if len(data) > max_bytes:
+            raise HTTPException(413, 'Audio file too large (max 10MB)')
+        if len(data) == 0:
+            raise HTTPException(422, 'Empty audio upload')
+
+        tmp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as tmp:
+                tmp.write(data)
+                tmp_path = tmp.name
+
+            # Duration enforcement
+            duration_seconds = None
+            if ext == '.wav':
+                try:
+                    with wave.open(tmp_path, 'rb') as wf:
+                        frames = wf.getnframes()
+                        rate = wf.getframerate() or 1
+                        duration_seconds = frames / float(rate)
+                except Exception:
+                    duration_seconds = None
+            if duration_seconds is None:
+                try:
+                    import mutagen  # optional
+                    m = mutagen.File(tmp_path)
+                    if m is not None and getattr(m, 'info', None) and getattr(m.info, 'length', None):
+                        duration_seconds = float(m.info.length)
+                except Exception:
+                    duration_seconds = None
+            if duration_seconds is None:
+                # Conservative enforcement when duration cannot be verified.
+                # Reject files larger than a reasonable upper bound for 120s compressed audio.
+                conservative_bytes = 5 * 1024 * 1024
+                if len(data) > conservative_bytes:
+                    return {
+                        'status': 'ERROR',
+                        'real_call': False,
+                        'transcript': '',
+                        'editable_transcript': '',
+                        'detected_language': None,
+                        'language_hint': lang,
+                        'needs_review': True,
+                        'error': 'DURATION_UNVERIFIABLE',
+                        'message': 'Audio duration could not be verified; provide a WAV file or a smaller audio file under 5MB.',
+                    }
+            if duration_seconds is not None and duration_seconds > max_seconds:
+                raise HTTPException(422, f'Audio too long (max {int(max_seconds)} seconds)')
+
+            from .voice.transcribe import VoiceTranscriber
+            transcriber = VoiceTranscriber(model_size=os.environ.get('NIVARAN_WHISPER_MODEL', 'small'))
+            asr_language = None if lang == 'auto' else lang
+            result = transcriber.transcribe(tmp_path, language=asr_language)
+
+            transcript = result.transcript or ''
+            # Never fabricate transcript
+            if not result.real_call:
+                transcript = ''
+
+            status = result.status
+            if status == 'OK' and not transcript.strip():
+                status = 'EMPTY_AUDIO'
+
+            return {
+                'status': status,
+                'real_call': bool(result.real_call),
+                'transcript': transcript,
+                'editable_transcript': transcript,
+                'detected_language': result.detected_language,
+                'language_hint': lang,
+                'needs_review': True,
+                'error': result.error,
+                'source': result.source,
+                'duration_seconds': round(duration_seconds, 2) if duration_seconds is not None else None,
+                'submitted': False,
+                'message': (
+                    'Transcript is editable and requires citizen review before any submission.'
+                    if transcript else
+                    'No transcript fabricated. Please type or edit the complaint manually.'
+                ),
+            }
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
 
     @app.post('/api/grievances')
     def draft(payload: NewComplaint):
@@ -800,11 +1025,49 @@ def create_app(db_path=None,data_dir=None):
         else:
             raise HTTPException(400,f'Unknown agent action: {action}')
 
+    @app.post('/api/agent/graph/run')
+    def agent_graph_run(
+        x_demo_admin_key: str | None = Header(None),
+        description: str = Body(..., min_length=1, max_length=4000),
+        language: str = Body('en'),
+        broad_location: str = Body('Nanded', max_length=120),
+        clarification_response: str = Body(''),
+        confirmation_event: dict | None = Body(None),
+        thread_id: str | None = Body(None),
+    ):
+        """Run the real LangGraph complaint workflow. Admin-authorized, no fake success."""
+        require_admin(x_demo_admin_key)
+        from .agents.langgraph_orchestration import run_graph as run_complaint_graph
+        event = confirmation_event if isinstance(confirmation_event, dict) else None
+        result = run_complaint_graph(
+            description=description,
+            language=language or 'en',
+            broad_location=broad_location or 'Nanded',
+            clarification_response=clarification_response or '',
+            confirmation_event=event,
+            thread_id=thread_id,
+        )
+        return {
+            'status': 'OK',
+            'real_call': bool((result.get('final_state') or {}).get('action_result', {}).get('real_call', False)),
+            'thread_id': result.get('thread_id'),
+            'trace_id': result.get('trace_id'),
+            'trace_saved': result.get('trace_saved', False),
+            'resumed': result.get('resumed', False),
+            'awaiting_confirmation': result.get('awaiting_confirmation', False),
+            'needs_clarification': result.get('needs_clarification', False),
+            'confirmation_rejected': result.get('confirmation_rejected', False),
+            'confirmation_reason': result.get('confirmation_reason'),
+            'final_state': result.get('final_state', {}),
+            'audit_trace': result.get('audit_trace', []),
+        }
+
     @app.get('/api/officer/case-memory/{gid}')
     def officer_case_memory(gid:str,x_demo_admin_key: str | None=Header(None)):
-        # Privacy-filtered lexical case lookup is a deliberate RAG seam.
+        # Privacy-filtered case memory: semantic retrieval when available, lexical fallback.
         require_admin(x_demo_admin_key)
         validate_gid(gid)
+        data_dir = Path(os.environ.get('NIVARAN_DATA_DIR', DEFAULT_DATA_DIR))
         with connect(app.state.db_path) as con:
             grievance=con.execute('''SELECT g.description_redacted,g.category_id,g.broad_location,
                 c.sensitive,c.identity_hiding FROM grievances g JOIN categories c ON g.category_id=c.category_id
@@ -813,10 +1076,45 @@ def create_app(db_path=None,data_dir=None):
                 raise HTTPException(404,'Case not found')
             if grievance['sensitive'] or grievance['identity_hiding']:
                 raise HTTPException(403,'Protected case: do not expose through general case-memory endpoint')
-            history=[dict(r) for r in con.execute('''SELECT grievance_id,complaint_text,category_id,
-                  broad_location_taluka,status,resolution_text,sensitive,identity_hiding FROM history_cases''')]
-        return {'grievance_id':gid,'retrieval_mode':'LEXICAL_BASELINE_NOT_VECTOR_RAG',
-                'supporting_cases':case_memory(dict(grievance),history)}
+            # Protected IDs for defensive result filtering (never expose protected records).
+            protected_ids = {
+                r['grievance_id'] for r in con.execute(
+                    'SELECT grievance_id FROM history_cases WHERE sensitive=1 OR identity_hiding=1'
+                ).fetchall()
+            }
+
+        query_text = (grievance['description_redacted'] or '').strip()
+        search_result = retrieval_search(query_text, k=5, data_dir=data_dir)
+
+        # Defensive: exclude any protected/sensitive records from result exposure.
+        raw_results = [r for r in (search_result.get('results') or []) if r.get('historical_grievance_id') not in protected_ids]
+
+        # Backward-compatible supporting_cases shape (no raw complaint text).
+        supporting_cases = []
+        for r in raw_results:
+            supporting_cases.append({
+                'historical_grievance_id': r.get('historical_grievance_id'),
+                'category_id': r.get('category_id'),
+                'score': r.get('score'),
+                'past_status': r.get('past_status', ''),
+                'basis': r.get('basis', ''),
+            })
+
+        mode = search_result.get('mode', 'lexical_fallback')
+        is_semantic = bool(search_result.get('is_semantic_rag'))
+        retrieval_mode = 'SEMANTIC_RAG' if is_semantic else 'LEXICAL_BASELINE_NOT_VECTOR_RAG'
+        return {
+            'grievance_id': gid,
+            'retrieval_mode': retrieval_mode,
+            'mode': mode,
+            'is_semantic_rag': is_semantic,
+            'retrieval_status': search_result.get('retrieval_status'),
+            'model': search_result.get('model'),
+            'threshold': search_result.get('threshold'),
+            'fallback_reason': search_result.get('fallback_reason'),
+            'stats': search_result.get('stats', {}),
+            'supporting_cases': supporting_cases,
+        }
 
     # ---------------------------------------------------------------------------
     # Incident-group management (expansion tables from schema.sql).

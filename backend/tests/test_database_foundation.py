@@ -161,8 +161,8 @@ def test_migration_preserves_column_definitions(tmp_path):
         cols = [dict(r) for r in con.execute('PRAGMA table_info(grievances)')]
         col_names = [c['name'] for c in cols]
         expected = [
-            'grievance_id', 'token_sha256', 'description_private',
-            'description_redacted', 'category_id', 'category_source',
+            'grievance_id', 'token_sha256', 'draft_request_id', 'draft_request_secret_hash',
+            'description_private', 'description_redacted', 'category_id', 'category_source',
             'category_confidence', 'broad_location', 'status',
             'department_id', 'created_at', 'confirmed_at', 'due_at', 'closed_at',
             'citizen_feedback',

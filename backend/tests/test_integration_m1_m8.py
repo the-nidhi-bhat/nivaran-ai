@@ -1,0 +1,152 @@
+﻿import io
+import wave
+import pytest
+from fastapi.testclient import TestClient
+from app.main import create_app
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv('NIVARAN_DEMO_ADMIN_KEY', 'test-key-not-for-production')
+    monkeypatch.setenv('HF_HUB_OFFLINE', '1')
+    app = create_app(str(tmp_path / 'test.sqlite3'))
+    with TestClient(app) as c:
+        yield c
+
+
+ADMIN = {'X-Demo-Admin-Key': 'test-key-not-for-production'}
+
+
+def make_wav_bytes(duration_s=0.5, sr=16000):
+    buf = io.BytesIO()
+    nframes = int(duration_s * sr)
+    with wave.open(buf, 'wb') as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(b'\x00\x00' * nframes)
+    return buf.getvalue()
+
+
+def test_intake_draft_returns_structured_recommendation_no_submit(client):
+    r = client.post('/api/intake/draft', json={
+        'description': 'Water pipe leaking near main road for three days',
+        'broad_location': 'Hadgaon',
+        'language': 'en',
+        'request_id': 'req-aaaaaaaa',
+        'request_secret': 'secret-aaaaaaaaaaaaaaaa',
+    })
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data['submitted'] is False
+    assert data['status'] == 'DRAFT_RECOMMENDATION'
+    assert 'structured_extraction' in data
+    assert 'category_suggestion' in data
+    assert 'missing_fields' in data
+    assert 'open_questions' in data
+    assert 'editable_draft' in data
+    assert 'retrieval_evidence' in data
+    assert 'request_secret' not in str(data)
+    # no grievance created
+    assert 'grievance_id' not in data
+
+
+def test_intake_clarify_applies_clarification(client):
+    r = client.post('/api/intake/clarify', json={
+        'description': 'Water problem in our area',
+        'clarification_response': 'Broken drinking water pipeline near school in Hadgaon',
+        'broad_location': 'Hadgaon',
+        'language': 'en',
+    })
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data['submitted'] is False
+    assert data.get('clarification_applied') is True
+    assert 'editable_draft' in data
+
+
+def test_case_memory_has_semantic_metadata_and_safe_shape(client):
+    # create and confirm a routine grievance
+    g = client.post('/api/grievances', json={
+        'description': 'Streetlight not working near the main road for three days.',
+        'category_id': 'C003', 'broad_location': 'Bhokar'
+    }).json()
+    gid = g['grievance_id']
+    c = client.post(f'/api/grievances/{gid}/confirm', json={'citizen_token': g['citizen_token']})
+    assert c.status_code == 200
+    r = client.get(f'/api/officer/case-memory/{gid}', headers=ADMIN)
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data['grievance_id'] == gid
+    assert data['retrieval_mode'] in ('LEXICAL_BASELINE_NOT_VECTOR_RAG', 'SEMANTIC_RAG')
+    assert isinstance(data.get('is_semantic_rag'), bool)
+    assert 'retrieval_status' in data
+    assert 'model' in data
+    assert 'fallback_reason' in data
+    assert 'stats' in data
+    assert isinstance(data.get('supporting_cases'), list)
+    for sc in data['supporting_cases']:
+        assert 'historical_grievance_id' in sc
+        assert 'score' in sc
+        assert 'basis' in sc
+        assert 'complaint_text' not in sc
+        assert 'description_private' not in sc
+
+
+def test_case_memory_protected_still_403(client):
+    g = client.post('/api/grievances', json={
+        'description': 'Sensitive harassment complaint with private details.',
+        'category_id': 'C017', 'broad_location': 'Demo Taluka'
+    }).json()
+    gid = g['grievance_id']
+    client.post(f'/api/grievances/{gid}/confirm', json={'citizen_token': g['citizen_token']})
+    r = client.get(f'/api/officer/case-memory/{gid}', headers=ADMIN)
+    assert r.status_code == 403
+
+
+def test_agent_graph_run_requires_admin(client):
+    r = client.post('/api/agent/graph/run', json={'description': 'Water leak in Hadgaon'})
+    assert r.status_code == 403
+
+
+def test_agent_graph_run_returns_safe_structure(client):
+    r = client.post('/api/agent/graph/run', headers=ADMIN, json={
+        'description': 'Water pipe leaking near main road in Hadgaon for three days',
+        'broad_location': 'Hadgaon',
+        'language': 'en',
+    })
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data['status'] == 'OK'
+    assert 'final_state' in data
+    assert 'audit_trace' in data
+    assert 'thread_id' in data
+    # without confirmation event, should not claim resumed filing
+    assert data.get('resumed') in (False, None)
+
+
+def test_voice_transcribe_requires_consent(client):
+    wav = make_wav_bytes()
+    r = client.post('/api/voice/transcribe', files={'audio': ('test.wav', wav, 'audio/wav')}, data={'consent': 'false', 'language': 'en'})
+    assert r.status_code == 422
+
+
+def test_voice_transcribe_rejects_bad_format(client):
+    r = client.post('/api/voice/transcribe', files={'audio': ('test.txt', b'hello', 'text/plain')}, data={'consent': 'true', 'language': 'en'})
+    assert r.status_code == 422
+
+
+def test_voice_transcribe_honest_fallback_or_ok(client):
+    wav = make_wav_bytes(duration_s=0.2)
+    r = client.post('/api/voice/transcribe', files={'audio': ('test.wav', wav, 'audio/wav')}, data={'consent': 'true', 'language': 'en'})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data['needs_review'] is True
+    assert data['submitted'] is False
+    assert 'transcript' in data
+    assert 'editable_transcript' in data
+    assert 'status' in data
+    assert 'real_call' in data
+    # no fabricated transcript on failure
+    if not data['real_call']:
+        assert data['transcript'] == ''

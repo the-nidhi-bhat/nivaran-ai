@@ -333,7 +333,11 @@ def test_case_memory_allows_non_protected_case(client):
     client.post(f"/api/grievances/{g['grievance_id']}/confirm", json={"citizen_token": g["citizen_token"]})
     r = client.get(f"/api/officer/case-memory/{g['grievance_id']}", headers=ADMIN_HEADERS)
     assert r.status_code == 200
-    assert r.json()["retrieval_mode"] == "LEXICAL_BASELINE_NOT_VECTOR_RAG"
+    data = r.json()
+    assert data["retrieval_mode"] in ("LEXICAL_BASELINE_NOT_VECTOR_RAG", "SEMANTIC_RAG")
+    assert "supporting_cases" in data
+    assert "is_semantic_rag" in data
+    assert "retrieval_status" in data
 
 
 def test_case_memory_blocks_sensitive_case(client):
