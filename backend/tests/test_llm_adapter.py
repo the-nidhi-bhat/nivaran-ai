@@ -203,3 +203,20 @@ def test_grounding_drops_unrelated_english_summary(monkeypatch, tmp_path):
     assert r.real_call is True
     assert "summary" not in r.structured
     assert r.structured.get("summary_grounding") == "dropped_unverified"
+
+
+def test_local_inference_busy_fallback_when_locked(monkeypatch, tmp_path):
+    monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "local")
+    data_dir = tmp_path / "data"; data_dir.mkdir()
+    (data_dir / "grievance_category_master.csv").write_text("category_id,category\nC001,Roads\n", encoding="utf-8")
+    monkeypatch.setenv("NIVARAN_DATA_DIR", str(data_dir))
+    a = LLMAdapter()
+    a._infer_lock.acquire()
+    try:
+        r = a._generate_local("test prompt")
+    finally:
+        a._infer_lock.release()
+    assert r.ok is False
+    assert r.real_call is False
+    assert r.mode == "busy_fallback"
+    assert "retry" in (r.error or "").lower()
