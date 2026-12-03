@@ -109,12 +109,12 @@ export default function Citizen() {
         language: locale,
         request_id: rid,
         request_secret: rsec,
-      });
+      }, AbortSignal.timeout(90000));
       setIntake(res);
       const suggested = res.category_suggestion?.category_id;
       if (suggested && !category) setCategory(suggested);
-    } catch {
-      setIntakeError('intakeFailed');
+    } catch (e) {
+      setIntakeError(e instanceof Error && (e.name === 'AbortError' || e.name === 'TimeoutError') ? 'timedOut' : 'intakeFailed');
     } finally {
       setIntakeBusy(false);
     }
@@ -144,12 +144,12 @@ export default function Citizen() {
         language: locale,
         request_id: rid,
         request_secret: rsec,
-      });
+      }, AbortSignal.timeout(90000));
       setIntake(res);
       applyIntakeDraft(res);
       setClarification('');
-    } catch {
-      setIntakeError('intakeFailed');
+    } catch (e) {
+      setIntakeError(e instanceof Error && (e.name === 'AbortError' || e.name === 'TimeoutError') ? 'timedOut' : 'intakeFailed');
     } finally {
       setClarifyBusy(false);
     }

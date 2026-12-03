@@ -19,3 +19,7 @@ Thumbs.db
 **/test-results/
 **/playwright/.cache/
 **/blob-report/
+
+# local GPU env (do not commit)
+.venv-gpu/
+

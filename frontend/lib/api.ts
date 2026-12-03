@@ -163,11 +163,11 @@ export type IntakeDraftRequest={
 };
 export type IntakeClarifyRequest=IntakeDraftRequest & {clarification_response:string};
 
-export async function postIntakeDraft(body:IntakeDraftRequest):Promise<IntakeDraftResponse>{
-  return request<IntakeDraftResponse>('/api/intake/draft', jsonRequest('POST', body));
+export async function postIntakeDraft(body:IntakeDraftRequest, signal?:AbortSignal):Promise<IntakeDraftResponse>{
+  return request<IntakeDraftResponse>('/api/intake/draft', {...jsonRequest('POST', body), ...(signal ? {signal} : {})});
 }
-export async function postIntakeClarify(body:IntakeClarifyRequest):Promise<IntakeDraftResponse>{
-  return request<IntakeDraftResponse>('/api/intake/clarify', jsonRequest('POST', body));
+export async function postIntakeClarify(body:IntakeClarifyRequest, signal?:AbortSignal):Promise<IntakeDraftResponse>{
+  return request<IntakeDraftResponse>('/api/intake/clarify', {...jsonRequest('POST', body), ...(signal ? {signal} : {})});
 }
 
 export type VoiceTranscribeResponse={
