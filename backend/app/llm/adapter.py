@@ -297,13 +297,27 @@ class LLMAdapter:
             dtype = torch.float16 if torch.cuda.is_available() else torch.float32
 
             tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True)
-            model = AutoModelForCausalLM.from_pretrained(
-                model_id,
-                torch_dtype=dtype,
-                device_map="auto" if torch.cuda.is_available() else None,
-                trust_remote_code=True,
-                low_cpu_mem_usage=True,
-            )
+            load_kwargs = {
+                "dtype": dtype,
+                "device_map": "auto" if torch.cuda.is_available() else None,
+                "trust_remote_code": True,
+                "low_cpu_mem_usage": True,
+            }
+            # transformers 5.x may attempt hub kernels (triton/rotary) on GPU; disable for Windows/offline safety.
+            load_kwargs["use_kernels"] = False
+            try:
+                model = AutoModelForCausalLM.from_pretrained(model_id, **load_kwargs)
+            except TypeError:
+                # Fallback for older transformers arg names / unsupported kwargs
+                load_kwargs.pop("use_kernels", None)
+                if "dtype" in load_kwargs:
+                    load_kwargs["torch_dtype"] = load_kwargs.pop("dtype")
+                try:
+                    model = AutoModelForCausalLM.from_pretrained(model_id, **load_kwargs)
+                except TypeError:
+                    load_kwargs.pop("torch_dtype", None)
+                    load_kwargs["dtype"] = dtype
+                    model = AutoModelForCausalLM.from_pretrained(model_id, **load_kwargs)
             if not torch.cuda.is_available():
                 model = model.to("cpu")
 
