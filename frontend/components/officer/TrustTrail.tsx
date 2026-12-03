@@ -45,7 +45,7 @@ const STAGES:Stage[]=[
 ];
 
 export default function TrustTrail({events,loading,error,unauthorized,canRefresh,onRetry,grievanceId,caseStatus,sensitive=false}:TrustTrailProps){
-  const {locale,statusLabel}=useOfficerCopy();
+  const {locale,t,statusLabel}=useOfficerCopy();
 
   const caseEvents=useMemo(()=>{
     if(!events||!grievanceId)return [];
@@ -58,41 +58,41 @@ export default function TrustTrail({events,loading,error,unauthorized,canRefresh
   if(unauthorized){
     body=<div className="audit-state audit-state--denied" role="status">
       <ShieldAlert size={20} aria-hidden="true"/>
-      <div><strong>Trust Trail access denied (403).</strong>
-        <p className="micro">Check your demo officer key and try again.</p>
-        <button type="button" className="button secondary small" onClick={onRetry} disabled={!canRefresh}>Retry</button></div>
+      <div><strong>{t('Trust Trail access denied (403).')}</strong>
+        <p className="micro">{t('Check your demo officer key and try again.')}</p>
+        <button type="button" className="button secondary small" onClick={onRetry} disabled={!canRefresh}>{t('Retry')}</button></div>
     </div>;
   }else if(error){
     body=<div className="audit-state audit-state--error" role="status">
-      <div><strong>Trust Trail could not be loaded.</strong>
+      <div><strong>{t('Trust Trail could not be loaded.')}</strong>
         <p className="micro">{error}</p>
-        <button type="button" className="button secondary small" onClick={onRetry} disabled={!canRefresh}>Retry</button></div>
+        <button type="button" className="button secondary small" onClick={onRetry} disabled={!canRefresh}>{t('Retry')}</button></div>
     </div>;
   }else if(loading&&!events){
-    body=<div aria-live="polite"><p className="micro" role="status">Loading Trust Trail…</p>
+    body=<div aria-live="polite"><p className="micro" role="status">{t('Loading Trust Trail…')}</p>
       <div className="audit-skeleton" aria-hidden="true"/><div className="audit-skeleton" aria-hidden="true"/></div>;
   }else if(!grievanceId){
     body=<div className="audit-state" role="status"><History size={20} aria-hidden="true"/>
-      <p className="micro">Select a grievance from the case queue to view its case-specific Trust Trail.</p></div>;
+      <p className="micro">{t('Select a grievance from the case queue to view its case-specific Trust Trail.')}</p></div>;
   }else if(!events){
     body=<div className="audit-state" role="status"><Inbox size={20} aria-hidden="true"/>
-      <p className="micro">Load the dashboard to retrieve the recorded audit events for this grievance.</p></div>;
+      <p className="micro">{t('Load the dashboard to retrieve the recorded audit events for this grievance.')}</p></div>;
   }else{
     const recordedStages=stageViews.filter(stage=>stage.events.length>0).length;
     body=<>
       <div className="o-subcard" style={{marginTop:'12px'}}>
         <div className="o-subcard-head"><strong className="o-mono">{grievanceId}</strong>{caseStatus?<StatusPill label={caseStatus}/>:null}</div>
-        {sensitive&&<div className="o-badges"><span className="o-flag o-flag--amber"><ShieldAlert size={13} aria-hidden="true"/> Sensitive case — redacted audit fields only</span></div>}
+        {sensitive&&<div className="o-badges"><span className="o-flag o-flag--amber"><ShieldAlert size={13} aria-hidden="true"/> {t('Sensitive case — redacted audit fields only')}</span></div>}
         <dl className="o-fields o-fields--tight">
-          <div><dt>Selected grievance</dt><dd className="o-mono">{grievanceId}</dd></div>
-          <div><dt>Recorded events</dt><dd>{caseEvents.length}</dd></div>
-          <div><dt>First recorded</dt><dd>{caseEvents.length?formatAuditTime(caseEvents[0].created_at,locale):'—'}</dd></div>
-          <div><dt>Latest recorded</dt><dd>{caseEvents.length?formatAuditTime(caseEvents[caseEvents.length-1].created_at,locale):'—'}</dd></div>
+          <div><dt>{t('Selected grievance')}</dt><dd className="o-mono">{grievanceId}</dd></div>
+          <div><dt>{t('Recorded events')}</dt><dd>{caseEvents.length}</dd></div>
+          <div><dt>{t('First recorded')}</dt><dd>{caseEvents.length?formatAuditTime(caseEvents[0].created_at,locale):'—'}</dd></div>
+          <div><dt>{t('Latest recorded')}</dt><dd>{caseEvents.length?formatAuditTime(caseEvents[caseEvents.length-1].created_at,locale):'—'}</dd></div>
         </dl>
       </div>
 
       <div className="o-subcard">
-        <div className="o-subcard-head"><strong>Recorded stages</strong><span className="o-count">{recordedStages}/{stageViews.length}</span></div>
+        <div className="o-subcard-head"><strong>{t('Recorded stages')}</strong><span className="o-count">{recordedStages}/{stageViews.length}</span></div>
         <ul className="trust-stages">
           {stageViews.map(stage=>{
             const recorded=stage.events.length>0;
@@ -100,28 +100,28 @@ export default function TrustTrail({events,loading,error,unauthorized,canRefresh
             return <li key={stage.key} className={`trust-stage${recorded?' is-recorded':''}`}>
               <span className="trust-stage-icon" aria-hidden="true">{recorded?<CheckCircle2 size={17}/>:<Circle size={17}/>}</span>
               <div>
-                <strong>{stage.label}</strong>
-                <p className="micro">{recorded&&latest?`${stage.events.length} event${stage.events.length===1?'':'s'} · ${formatAuditTime(latest.created_at,locale)}`:'Not recorded in audit'}</p>
+                <strong>{t(stage.label as any)}</strong>
+                <p className="micro">{recorded&&latest?`${stage.events.length} ${t('event')}${stage.events.length===1?'':'s'} · ${formatAuditTime(latest.created_at,locale)}`:t('Not recorded in audit')}</p>
               </div>
             </li>;
           })}
         </ul>
-        <p className="micro o-note">Stages show only matching audit events. “Not recorded” means no matching event exists in the audit log; it does not prove the action did not occur. Case Memory uses lexical matching and has no recorded retrieval stage in this backend.</p>
+        <p className="micro o-note">{t('Stages show only matching audit events. "Not recorded" means no matching event exists in the audit log; it does not prove the action did not occur.')}</p>
       </div>
 
       <div className="o-subcard">
-        <div className="o-subcard-head"><strong>Chronological timeline</strong><span className="o-count">{caseEvents.length}</span></div>
+        <div className="o-subcard-head"><strong>{t('Chronological timeline')}</strong><span className="o-count">{caseEvents.length}</span></div>
         {caseEvents.length===0
           ?<div className="audit-state" role="status"><Inbox size={20} aria-hidden="true"/>
-            <p className="micro">No audit events are recorded for this grievance yet.</p></div>
-          :<ol className="audit-list" aria-label="Chronological audit events">
+            <p className="micro">{t('No audit events are recorded for this grievance yet.')}</p></div>
+          :<ol className="audit-list" aria-label={t('Chronological timeline')}>
             {caseEvents.map((event,index)=>{
               const group=ACTOR_GROUP[event.actor]||'neutral';
               const caption=ACTOR_LABEL[event.actor];
               return <li className="audit-event" key={event.event_id}>
                 <div className="audit-meta">
                   <div className="audit-case"><strong>{event.grievance_id}</strong>
-                    <span className="audit-current-status"><span className="audit-current-status__label">Step {index+1}</span></span>
+                    <span className="audit-current-status"><span className="audit-current-status__label">{t('event')} {index+1}</span></span>
                   </div>
                   <time className="audit-time" dateTime={event.created_at} title={event.created_at}>{formatAuditTime(event.created_at,locale)}</time>
                 </div>
@@ -137,20 +137,20 @@ export default function TrustTrail({events,loading,error,unauthorized,canRefresh
               </li>;
             })}
           </ol>}
-        <p className="micro o-note">The timeline shows recorded timestamps, actors, actions and policy rules. Free-text reasons are withheld for protected cases.</p>
+        <p className="micro o-note">{t('The timeline shows recorded timestamps, actors, actions and policy rules. Free-text reasons are withheld for protected cases.')}</p>
       </div>
     </>;
   }
 
   return <section className="card o-card" id="trust-trail" aria-labelledby="trust-trail-heading" aria-busy={loading}>
     <div className="o-card-head">
-      <div className="icon-heading"><History size={20} aria-hidden="true"/><h2 id="trust-trail-heading">NIVARAN Trust Trail</h2></div>
-      <button type="button" className="button secondary small" onClick={onRetry} disabled={loading||!canRefresh} title={canRefresh?'Reload the Trust Trail':'Enter the demo officer key first'}>
-        <RefreshCw size={15} aria-hidden="true"/> {loading?'Loading…':'Refresh'}
+      <div className="icon-heading"><History size={20} aria-hidden="true"/><h2 id="trust-trail-heading">{t('Trust Trail')}</h2></div>
+      <button type="button" className="button secondary small" onClick={onRetry} disabled={loading||!canRefresh} title={canRefresh?t('Reload the Trust Trail'):t('Enter the demo officer key first')}>
+        <RefreshCw size={15} aria-hidden="true"/> {loading?t('Loading…'):t('Refresh')}
       </button>
     </div>
-    <p className="micro">A case-specific view of the audit events recorded for the selected grievance. Every entry is read from the server audit log; nothing is fabricated or silently replaced.</p>
-    <p className="micro">Selected grievance · <strong className="o-mono">{grievanceId||'None selected'}</strong></p>
+    <p className="micro">{t('A case-specific view of the audit events recorded for the selected grievance. Every entry is read from the server audit log; nothing is fabricated or silently replaced.')}</p>
+    <p className="micro">{t('Selected grievance')} · <strong className="o-mono">{grievanceId||t('None selected')}</strong></p>
     {body}
   </section>;
 }

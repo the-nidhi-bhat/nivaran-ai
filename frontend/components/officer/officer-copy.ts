@@ -117,8 +117,10 @@ const translations = {
   "score": ["समानता अंक", "साम्य गुण"],
   "Lexical similarity score (baseline)": ["शब्दों की समानता का अंक", "शब्द साम्याचे गुण"],
   "Scores combine shared terms, category and broad locality. Historical matches are advisory. Policy controls permitted actions.": ["अंक समान शब्दों, श्रेणी और व्यापक इलाके पर आधारित हैं। पुराने मामले केवल संदर्भ हैं। कार्रवाई नीति के अनुसार होती है।", "गुण समान शब्द, प्रकार आणि व्यापक परिसर यांवर आधारित आहेत. जुनी प्रकरणे संदर्भासाठी आहेत. कारवाई धोरणानुसार होते."],
+  "Historical matches are advisory and filtered for protection. Policy controls permitted actions.": ["ऐतिहासिक मिलान केवल संदर्भ हैं और सुरक्षा के लिए फ़िल्टर किए गए हैं। कार्रवाई नीति के अनुसार होती है।", "ऐतिहासिक जुळणी संदर्भासाठी आहेत आणि संरक्षणासाठी फिल्टर केलेल्या आहेत. कारवाई धोरणानुसार होते."],
   "Enter a non-sensitive grievance ID (or pick one from the queue) to retrieve supporting historic cases.": ["पुराने उदाहरण देखने के लिए असंवेदनशील शिकायत का क्रमांक डालें या सूची से चुनें।", "जुने संदर्भ पाहण्यासाठी असंवेदनशील तक्रारीचा क्रमांक भरा किंवा यादीतून निवडा."],
   "Privacy-filtered lexical retrieval over historic cases. Protected cases are refused by the backend.": ["पुराने मामलों में शब्दों से खोज होती है। सर्वर सुरक्षित मामलों की खोज रोकता है।", "जुन्या प्रकरणांमध्ये शब्दांवरून शोध घेतला जातो. सर्व्हर संरक्षित प्रकरणांचा शोध रोखतो."],
+  "Privacy-filtered retrieval over historic cases. Protected cases are refused by the backend.": ["पुराने मामलों में गोपनीयता-फ़िल्टर खोज होती है। सर्वर सुरक्षित मामलों की खोज रोकता है।", "जुन्या प्रकरणांमध्ये गोपनीयता-फिल्टर शोध घेतला जातो. सर्व्हर संरक्षित प्रकरणांचा शोध रोखतो."],
   "Grievance ID": ["शिकायत क्रमांक", "तक्रार क्रमांक"],
   "Searching…": ["खोज जारी है…", "शोध सुरू आहे…"],
   "Filter by grievance, actor or rule": ["शिकायत, कर्ता या नियम से छांटें", "तक्रार, कर्ता किंवा नियमानुसार शोधा"],
@@ -158,18 +160,48 @@ const translations = {
   "RootCause Radar": ["RootCause Radar", "RootCause Radar"],
   "SLA Rescue": ["SLA Rescue", "SLA Rescue"],
   "ProofLock": ["ProofLock", "ProofLock"],
+  "Refresh": ["रीफ़्रेश करें", "रीफ्रेश करा"],
+  "Trust Trail access denied (403).": ["Trust Trail पहुंच अस्वीकृत (403)।", "Trust Trail प्रवेश नाकारला (403)."],
+  "Trust Trail could not be loaded.": ["Trust Trail लोड नहीं हो सका।", "Trust Trail लोड होऊ शकला नाही."],
+  "Loading Trust Trail…": ["Trust Trail लोड हो रहा है…", "Trust Trail लोड होत आहे…"],
+  "Select a grievance from the case queue to view its case-specific Trust Trail.": ["इस शिकायत का Trust Trail देखने के लिए सूची से केस चुनें।", "या तक्रारीचा Trust Trail पाहण्यासाठी यादीतून प्रकरण निवडा."],
+  "Load the dashboard to retrieve the recorded audit events for this grievance.": ["इस शिकायत की दर्ज ऑडिट घटनाएं देखने के लिए डैशबोर्ड लोड करें।", "या तक्रारीच्या नोंदवलेल्या ऑडिट घटना मिळवण्यासाठी डॅशबोर्ड लोड करा."],
+  "Sensitive case — redacted audit fields only": ["संवेदनशील केस — केवल संपादित ऑडिट फ़ील्ड", "संवेदनशील प्रकरण — फक्त संपादित ऑडिट फील्ड"],
+  "Selected grievance": ["चयनित शिकायत", "निवडलेली तक्रार"],
+  "Recorded events": ["दर्ज घटनाएं", "नोंदवलेल्या घटना"],
+  "First recorded": ["पहली दर्ज घटना", "पहिली नोंद"],
+  "Latest recorded": ["नवीनतम दर्ज घटना", "नवीनतम नोंद"],
+  "Recorded stages": ["दर्ज चरण", "नोंदवलेले टप्पे"],
+  "Not recorded in audit": ["ऑडिट में दर्ज नहीं", "ऑडिटमध्ये नोंद नाही"],
+  "Chronological timeline": ["समयक्रम", "कालक्रम"],
+  "No audit events are recorded for this grievance yet.": ["इस शिकायत के लिए अभी कोई ऑडिट घटना दर्ज नहीं है।", "या तक्रारीसाठी अद्याप कोणतीही ऑडिट घटना नोंदवलेली नाही."],
+  "The timeline shows recorded timestamps, actors, actions and policy rules. Free-text reasons are withheld for protected cases.": ["समयक्रम में दर्ज समय, कर्ता, कार्रवाई और नीति नियम दिखते हैं। सुरक्षित मामलों में मुक्त-पाठ कारण छिपाए जाते हैं।", "कालक्रमात नोंदवलेली वेळ, कर्ता, कृती आणि धोरण नियम दिसतात. संरक्षित प्रकरणांसाठी मुक्त-मजकूर कारणे लपवली जातात."],
+  "A case-specific view of the audit events recorded for the selected grievance. Every entry is read from the server audit log; nothing is fabricated or silently replaced.": ["चयनित शिकायत की दर्ज ऑडिट घटनाओं का केस-विशिष्ट दृश्य। हर प्रविष्टि सर्वर ऑडिट लॉग से पढ़ी जाती है; कुछ भी बनाया या बदला नहीं जाता।", "निवडलेल्या तक्रारीच्या नोंदवलेल्या ऑडिट घटनांचे प्रकरण-विशिष्ट दृश्य. प्रत्येक नोंद सर्व्हर ऑडिट लॉगमधून वाचली जाते; काहीही बनवले किंवा बदलले जात नाही."],
+  "None selected": ["कुछ चयनित नहीं", "काहीही निवडलेले नाही"],
+  "Reload the Trust Trail": ["Trust Trail फिर लोड करें", "Trust Trail पुन्हा लोड करा"],
+  "Stages show only matching audit events. \"Not recorded\" means no matching event exists in the audit log; it does not prove the action did not occur.": ["चरण केवल मेल खाने वाली ऑडिट घटनाएं दिखाते हैं। \"दर्ज नहीं\" का मतलब है कि ऑडिट लॉग में मेल खाने वाली घटना नहीं है; यह साबित नहीं करता कि कार्रवाई नहीं हुई।", "टप्पे फक्त जुळणाऱ्या ऑडिट घटना दाखवतात. \"नोंद नाही\" म्हणजे ऑडिट लॉगमध्ये जुळणारी घटना नाही; याचा अर्थ कृती झाली नाही असे सिद्ध होत नाही."],
+  "Citizen intake": ["नागरिक इनटेक", "नागरिक इनटेक"],
+  "Citizen confirmation and routing": ["नागरिक पुष्टि और रूटिंग", "नागरिक पुष्टी आणि रूटिंग"],
+  "Policy evaluation": ["नीति मूल्यांकन", "धोरण मूल्यांकन"],
+  "Assignment": ["असाइनमेंट", "नेमणूक"],
+  "Human review requested": ["मानवी समीक्षा अनुरोधित", "मानवी पुनरावलोकन विनंती"],
+  "Work completion recorded": ["कार्य पूर्णता दर्ज", "काम पूर्णता नोंदवली"],
+  "Citizen feedback": ["नागरिक प्रतिक्रिया", "नागरिक अभिप्राय"],
+  "Closure": ["बंद करना", "बंद करणे"],
+  "Reopening": ["फिर से खोलना", "पुन्हा उघडणे"],
 } as const;
 
 export type OfficerMessage = keyof typeof translations;
 
 export function useOfficerCopy() {
   const {locale} = useLocale();
-  function t(message: OfficerMessage) {
+  function t(message: string) {
     if (locale === 'en') return message;
-    return translations[message][locale === 'hi' ? 0 : 1];
+    const entry = (translations as Record<string, readonly [string, string]>)[message];
+    return entry ? entry[locale === 'hi' ? 0 : 1] : message;
   }
   function statusLabel(code: string) {
-    return Object.prototype.hasOwnProperty.call(translations, code) ? t(code as OfficerMessage) : code;
+    return Object.prototype.hasOwnProperty.call(translations, code) ? t(code) : code;
   }
   return {locale, t, statusLabel};
 }

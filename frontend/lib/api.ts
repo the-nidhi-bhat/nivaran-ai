@@ -23,7 +23,18 @@ export type IncidentCandidate={candidate_key:string;category_id:string;broad_loc
 export type SlaAlert={grievance_id:string;due_at:string;hours_remaining:number;severity:string;basis:string};
 export type Insights={incident_candidates:IncidentCandidate[];sla_alerts:SlaAlert[];analysis_mode:string;simulated_clock:boolean;simulated_days_ahead:number};
 export type SupportingCase={historical_grievance_id:string;category_id:string;score:number;past_status:string;resolution_text?:string|null;basis:string};
-export type CaseMemoryResult={grievance_id:string;retrieval_mode:string;supporting_cases:SupportingCase[]};
+export type CaseMemoryResult={
+  grievance_id:string;
+  retrieval_mode:string;
+  mode?:string;
+  is_semantic_rag?:boolean;
+  retrieval_status?:string;
+  model?:string;
+  threshold?:number|null;
+  fallback_reason?:string|null;
+  stats?:Record<string,unknown>;
+  supporting_cases:SupportingCase[];
+};
 export type Department={department_id:string;department_name:string;source:string;service_scope?:string|null;jurisdiction_type?:string|null;jurisdiction_mapping?:string|null;contact_channel?:string|null;mock_webhook_id?:string|null};
 export type IncidentGroup={incident_id:string;status:string;rationale:string;created_at:string};
 export type IncidentMember={grievance_id:string;description_redacted:string;status:string;broad_location:string;category_id:string;sensitive:number;identity_hiding:number};
@@ -70,4 +81,85 @@ export async function getCaseMemory(grievance_id:string,key:string):Promise<Case
 
 export async function officerReviewDecision(grievance_id:string, decision:'approve'|'reject'|'escalate', reviewer:string, reason:string, key:string):Promise<Record<string,unknown>>{
   return request<Record<string,unknown>>(`/api/officer/grievances/${encodeURIComponent(grievance_id)}/review`, adminRequest('POST',`/api/officer/grievances/${grievance_id}/review`, {decision, reviewer, reason}, key));
+}
+
+export type IntakeStructuredExtraction={
+  normalized_description?:string;
+  extracted_facts?:string[]|Record<string,unknown>;
+  urgency?:string|number|null;
+  severity?:string|number|null;
+  affected_population?:string|number|null;
+  advisory_sentiment?:string|null;
+  is_protected?:boolean;
+};
+export type IntakeCategorySuggestion={
+  category_id?:string|null;
+  confidence?:number|null;
+  abstention_reason?:string|null;
+  category_hint_received?:boolean;
+  category_hint_applied?:boolean;
+};
+export type IntakeEditableDraft={
+  description?:string;
+  category_id?:string|null;
+  broad_location?:string|null;
+  language?:string|null;
+};
+export type IntakeDraftResponse={
+  status?:string;
+  submitted?:boolean;
+  request_id?:string;
+  source_mode?:string;
+  structured_extraction?:IntakeStructuredExtraction;
+  category_suggestion?:IntakeCategorySuggestion;
+  missing_fields?:string[];
+  open_questions?:string[];
+  editable_draft?:IntakeEditableDraft;
+  retrieval_evidence?:Record<string,unknown>;
+  clarification_applied?:boolean;
+};
+export type IntakeDraftRequest={
+  description:string;
+  category_id?:string;
+  broad_location?:string;
+  language?:string;
+  request_id?:string;
+  request_secret?:string;
+};
+export type IntakeClarifyRequest=IntakeDraftRequest & {clarification_response:string};
+
+export async function postIntakeDraft(body:IntakeDraftRequest):Promise<IntakeDraftResponse>{
+  return request<IntakeDraftResponse>('/api/intake/draft', jsonRequest('POST', body));
+}
+export async function postIntakeClarify(body:IntakeClarifyRequest):Promise<IntakeDraftResponse>{
+  return request<IntakeDraftResponse>('/api/intake/clarify', jsonRequest('POST', body));
+}
+
+export type VoiceTranscribeResponse={
+  status?:string;
+  real_call?:boolean;
+  transcript?:string;
+  editable_transcript?:string;
+  detected_language?:string|null;
+  language_hint?:string|null;
+  needs_review?:boolean;
+  error?:string|null;
+  source?:string|null;
+  duration_seconds?:number|null;
+  submitted?:boolean;
+  message?:string|null;
+};
+
+export async function postVoiceTranscribe(file:Blob, consent:boolean, language:string):Promise<VoiceTranscribeResponse>{
+  const form=new FormData();
+  form.append('audio', file, (file as File).name || 'recording.webm');
+  form.append('consent', consent ? 'true' : 'false');
+  form.append('language', language);
+  const res=await fetch(API+'/api/voice/transcribe',{method:'POST',body:form,cache:'no-store'});
+  const data=await res.json().catch(()=>{
+    if(res.ok) throw new ApiError('The service returned an unreadable response.',502);
+    return {};
+  });
+  if(!res.ok)throw new ApiError(typeof data?.detail==='string'?data.detail:(typeof data?.message==='string'?data.message:`Request failed (${res.status}).`),res.status);
+  return data as VoiceTranscribeResponse;
 }

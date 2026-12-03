@@ -7,7 +7,7 @@ import OfflineNotice from '@/components/citizen/OfflineNotice';
 import SaathiConsent from '@/components/citizen/SaathiConsent';
 import VoiceRecorder from '@/components/citizen/VoiceRecorder';
 import master from '@/data/categories.json';
-import {ApiError, jsonRequest, request, type Category, type DraftResponse} from '@/lib/api';
+import {ApiError, jsonRequest, postIntakeClarify, postIntakeDraft, request, type Category, type DraftResponse, type IntakeDraftResponse} from '@/lib/api';
 import {citizenText, errorPhrase, langIndex, nextSteps, stages, type CitizenPhrase} from '@/lib/citizen-copy';
 import {categoryName} from '@/lib/category-name';
 import {copy} from '@/lib/i18n';
@@ -38,6 +38,11 @@ export default function Citizen() {
   const [requestId, setRequestId] = useState<string>('');
   const [requestSecret, setRequestSecret] = useState<string>('');
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [intake, setIntake] = useState<IntakeDraftResponse|null>(null);
+  const [intakeBusy, setIntakeBusy] = useState(false);
+  const [intakeError, setIntakeError] = useState<CitizenPhrase|null>(null);
+  const [clarification, setClarification] = useState('');
+  const [clarifyBusy, setClarifyBusy] = useState(false);
   const panel = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
   const sending = useRef(false);
@@ -70,6 +75,84 @@ export default function Citizen() {
     if (missing === null) return;
     setError(({description:'needDescription', category:'needCategory', location:'needLocation'} as const)[missing]);
     document.getElementById('complaint-' + missing)?.focus();
+  }
+
+  function applyIntakeDraft(next: IntakeDraftResponse | null) {
+    setIntake(next);
+    const d = next?.editable_draft;
+    if (!d) return;
+    if (typeof d.description === 'string' && d.description.trim()) setDescription(d.description);
+    if (typeof d.broad_location === 'string' && d.broad_location.trim()) setLocation(d.broad_location);
+    if (typeof d.category_id === 'string' && d.category_id.trim()) setCategory(d.category_id);
+  }
+
+  async function analyzeDraft() {
+    if (intakeBusy || clarifyBusy) return;
+    if (description.trim().length < 12) {
+      setError('needDescription');
+      setIntakeError(null);
+      document.getElementById('complaint-description')?.focus();
+      return;
+    }
+    setIntakeBusy(true);
+    setIntakeError(null);
+    setError(null);
+    try {
+      const rid = requestId || crypto.randomUUID();
+      const rsec = requestSecret || crypto.randomUUID();
+      if (!requestId) setRequestId(rid);
+      if (!requestSecret) setRequestSecret(rsec);
+      const res = await postIntakeDraft({
+        description: description.trim(),
+        category_id: category || undefined,
+        broad_location: location.trim() || undefined,
+        language: locale,
+        request_id: rid,
+        request_secret: rsec,
+      });
+      setIntake(res);
+      const suggested = res.category_suggestion?.category_id;
+      if (suggested && !category) setCategory(suggested);
+    } catch {
+      setIntakeError('intakeFailed');
+    } finally {
+      setIntakeBusy(false);
+    }
+  }
+
+  async function clarifyDraft() {
+    const answer = clarification.trim();
+    if (!answer || intakeBusy || clarifyBusy) return;
+    if (description.trim().length < 12) {
+      setError('needDescription');
+      document.getElementById('complaint-description')?.focus();
+      return;
+    }
+    setClarifyBusy(true);
+    setIntakeError(null);
+    setError(null);
+    try {
+      const rid = requestId || crypto.randomUUID();
+      const rsec = requestSecret || crypto.randomUUID();
+      if (!requestId) setRequestId(rid);
+      if (!requestSecret) setRequestSecret(rsec);
+      const res = await postIntakeClarify({
+        description: description.trim(),
+        clarification_response: answer,
+        category_id: category || undefined,
+        broad_location: location.trim() || undefined,
+        language: locale,
+        request_id: rid,
+        request_secret: rsec,
+      });
+      setIntake(res);
+      applyIntakeDraft(res);
+      setClarification('');
+    } catch {
+      setIntakeError('intakeFailed');
+    } finally {
+      setClarifyBusy(false);
+    }
   }
 
   async function save() {
@@ -176,6 +259,9 @@ export default function Citizen() {
     setAssisted(false);
     setNotice(null);
     setError(null);
+    setIntake(null);
+    setIntakeError(null);
+    setClarification('');
     panel.current?.focus();
   }
   const steps = [t('describe'), t('review'), t('submit'), t('receipt')];
@@ -190,17 +276,73 @@ export default function Citizen() {
         <fieldset disabled={busy}><label className={styles.field}>{labels.record}<textarea id="complaint-description" required rows={5} maxLength={4000} aria-describedby="issue-hint" aria-invalid={error==='needDescription'} value={description} onChange={e=>{setDescription(e.target.value);setError(null);}}/></label>
           <p id="issue-hint">{t('hint')} {t('example')}</p>
           <details id="voice-reporting" className={styles.details} open={voiceOpen} onToggle={e=>setVoiceOpen(e.currentTarget.open)}>
-            <summary><Mic size={19} aria-hidden="true"/> {t('voice')}</summary><p>{t('voiceHelp')}</p><div lang="en"><VoiceRecorder/></div>
+            <summary><Mic size={19} aria-hidden="true"/> {t('voice')}</summary>
+            <p>{t('voiceHelp')}</p>
+            <VoiceRecorder
+              locale={locale}
+              disabled={busy || intakeBusy || clarifyBusy}
+              onTranscript={(text) => {
+                setDescription(prev => {
+                  const next = prev.trim() ? `${prev.trim()}\n${text.trim()}` : text.trim();
+                  return next.slice(0, 4000);
+                });
+                setError(null);
+              }}
+            />
           </details>
           <label className={styles.field}>{labels.category}<select id="complaint-category" required value={chosen?.category_id ?? ''} aria-invalid={error==='needCategory'} onChange={e=>{setCategory(e.target.value);setError(null);}}>
             <option value="">{t('choose')}</option>{categories.map(c=><option value={c.category_id} key={c.category_id}>{categoryName(c,locale)}</option>)}
           </select></label><p>{cached?t('cached'):t('catHelp')}</p>
           {protectedCase && <p className={styles.note}>{t('protected')}</p>}
           <label className={styles.field}>{t('place')}<input id="complaint-location" required maxLength={120} aria-invalid={error==='needLocation'} value={location} onChange={e=>{setLocation(e.target.value);setError(null);}}/></label>
+
+          {(intakeBusy || intakeError || intake) && <section className={styles.details} aria-labelledby="intake-draft-heading" aria-busy={intakeBusy}>
+            <h3 id="intake-draft-heading" style={{marginTop: 0}}>{t('intakeResult')}</h3>
+            <p className="micro">{t('analyzeHelp')} {t('intakeNoAuto')}</p>
+            {intakeBusy && <p role="status" className="micro">{t('analyzing')}</p>}
+            {intakeError && <p role="alert" className={styles.error}>{t(intakeError)}</p>}
+            {intake && !intakeBusy && <>
+              {intake.structured_extraction?.is_protected && <p className={styles.note}>{t('intakeProtected')}</p>}
+              <dl className={styles.facts}>
+                {intake.structured_extraction?.normalized_description && <><dt>{labels.record}</dt><dd>{String(intake.structured_extraction.normalized_description)}</dd></>}
+                {intake.category_suggestion?.category_id && <><dt>{t('intakeCategory')}</dt><dd>
+                  {categoryName(categories.find(c => c.category_id === intake.category_suggestion?.category_id) || {category_id: intake.category_suggestion.category_id, category: intake.category_suggestion.category_id, subcategory: '', sensitive: 0, identity_hiding: 0}, locale)}
+                  {typeof intake.category_suggestion.confidence === 'number' ? ` (${Math.round(intake.category_suggestion.confidence * 100)}%)` : ''}
+                  {intake.category_suggestion.abstention_reason ? ` · ${String(intake.category_suggestion.abstention_reason)}` : ''}
+                  {' '}
+                  <button type="button" className="button small secondary" onClick={() => { const id = intake.category_suggestion?.category_id; if (id) { setCategory(id); setError(null); } }}>{t('intakeApply')}</button>
+                </dd></>}
+                {Array.isArray(intake.missing_fields) && intake.missing_fields.length > 0 && <><dt>{t('intakeMissing')}</dt><dd>{intake.missing_fields.join(', ')}</dd></>}
+                {Array.isArray(intake.open_questions) && intake.open_questions.length > 0 && <><dt>{t('intakeQuestions')}</dt><dd><ul style={{margin: 0, paddingLeft: 18}}>{intake.open_questions.map((q, i) => <li key={i}>{String(q)}</li>)}</ul></dd></>}
+                {intake.structured_extraction?.urgency != null && <><dt>Urgency</dt><dd>{String(intake.structured_extraction.urgency)}</dd></>}
+                {intake.structured_extraction?.severity != null && <><dt>Severity</dt><dd>{String(intake.structured_extraction.severity)}</dd></>}
+              </dl>
+              {intake.editable_draft && <div className={styles.actions} style={{marginTop: 8}}>
+                <button type="button" className="button small secondary" onClick={() => applyIntakeDraft(intake)}>{t('intakeApplyDraft')}</button>
+                <span className="micro">{t('intakeEdited')}</span>
+              </div>}
+              {(Array.isArray(intake.open_questions) && intake.open_questions.length > 0 || Array.isArray(intake.missing_fields) && intake.missing_fields.length > 0) && (
+                <div style={{marginTop: 10, display: 'grid', gap: 8}}>
+                  <label className={styles.field}>{t('clarifyLabel')}
+                    <textarea rows={3} maxLength={2000} value={clarification} onChange={e => setClarification(e.target.value)} placeholder={t('clarifyPlaceholder')} disabled={clarifyBusy || intakeBusy}/>
+                  </label>
+                  <div>
+                    <button type="button" className="button small" onClick={clarifyDraft} disabled={clarifyBusy || intakeBusy || !clarification.trim()}>
+                      {t(clarifyBusy ? 'clarifying' : 'clarifySend')}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>}
+          </section>}
+
           {locale==='en' ? <SaathiConsent label={t('helper')} assisted={assisted} onChange={setAssisted}/> :
             <><label className={styles.check}><input type="checkbox" checked={assisted} onChange={e=>setAssisted(e.target.checked)}/>{t('helper')}</label>{assisted && <p>{t('helperInfo')}</p>}</>}
-          <div className={styles.actions}><button className={styles.primary}>{t('proceed')}</button>
-            <button type="button" disabled={protectedCase} onClick={save}><Save size={17} aria-hidden="true"/>{t('save')}</button></div>
+          <div className={styles.actions}>
+            <button className={styles.primary}>{t('proceed')}</button>
+            <button type="button" onClick={analyzeDraft} disabled={intakeBusy || clarifyBusy || busy}><ShieldCheck size={17} aria-hidden="true"/>{t(intakeBusy ? 'analyzing' : 'analyze')}</button>
+            <button type="button" disabled={protectedCase} onClick={save}><Save size={17} aria-hidden="true"/>{t('save')}</button>
+          </div>
         </fieldset></form>}
       {(step===1 || step===2) && <><p>{t(step===1?'reviewHelp':'routeHelp')}</p><dl className={styles.facts}><dt>{labels.record}</dt><dd>{description}</dd><dt>{labels.category}</dt><dd>{chosen && categoryName(chosen,locale)}</dd><dt>{t('place')}</dt><dd>{location}</dd></dl>
         {protectedCase && <p className={styles.note}>{t('protected')}</p>}</>}
