@@ -174,11 +174,88 @@ def create_app(db_path=None,data_dir=None):
     raw = db_path or os.environ.get('NIVARAN_DB_PATH')
     path = str(Path(raw).resolve()) if raw else str(default_db)
     source = Path(data_dir or os.environ.get('NIVARAN_DATA_DIR',DEFAULT_DATA_DIR))
+    def _run_sla_scan(simulate_days_ahead: int = 0) -> dict:
+        """Idempotent SLA escalation scan. Persists notifications/audit events once per alert key."""
+        with connect(path) as con:
+            cases=[dict(r) for r in con.execute('''SELECT g.grievance_id,g.category_id,g.broad_location,g.status,g.created_at,g.due_at,
+                   c.sensitive,c.identity_hiding FROM grievances g JOIN categories c ON g.category_id=c.category_id''')]
+        clock=now()+timedelta(days=simulate_days_ahead)
+        alerts=sla_watch(cases,as_of=clock)
+        persisted=[]
+        duplicates=0
+        with connect(path, isolation_level=None) as con:
+            with atomic_transaction(con):
+                for alert in alerts:
+                    gid=alert['grievance_id']
+                    event_key=alert['alert_key']
+                    notification_id='NOTIF-' + uuid.uuid4().hex[:8].upper()
+                    inserted=con.execute(
+                        '''INSERT INTO notifications (notification_id, grievance_id, channel, event_key, state, created_at)
+                           VALUES (?, ?, ?, ?, ?, ?)
+                           ON CONFLICT(grievance_id, channel, event_key) DO NOTHING''',
+                        (notification_id, gid, 'sla_rescue', event_key, 'PENDING', timestamp())
+                    ).rowcount
+                    if inserted:
+                        con.execute(
+                            'INSERT INTO audit_events VALUES (?,?,?,?,?,?,?)',
+                            (str(uuid.uuid4()), gid, 'SYSTEM_SLA', 'SLA_ESCALATION', 'SLA_PRE_BREACH',
+                             redact(f"{alert['severity']} alert persisted; hours_remaining={alert['hours_remaining']}; due_at={alert['due_at']}"),
+                             timestamp())
+                        )
+                        persisted.append({**alert, 'notification_id': notification_id, 'persisted': True})
+                    else:
+                        duplicates += 1
+                        existing=con.execute(
+                            'SELECT notification_id, created_at FROM notifications WHERE grievance_id=? AND channel=? AND event_key=?',
+                            (gid, 'sla_rescue', event_key)
+                        ).fetchone()
+                        persisted.append({**alert, 'notification_id': existing['notification_id'] if existing else None,
+                                          'created_at': existing['created_at'] if existing else None, 'persisted': False})
+        return {
+            'scanned': len(cases),
+            'preexisting_alerts': len(alerts),
+            'persisted_count': len(alerts) - duplicates,
+            'duplicate_count': duplicates,
+            'as_of': clock.isoformat(),
+            'simulated_clock': simulate_days_ahead > 0,
+            'simulated_days_ahead': simulate_days_ahead,
+            'analysis_mode': 'DETERMINISTIC_BASELINE_NOT_PREDICTIVE_AI',
+            'model_trained': False,
+            'alerts': persisted,
+        }
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        import asyncio
         app.state.db_path = path
         app.state.ingest = init_db(path,source)
-        yield
+        stop = asyncio.Event()
+
+        async def _sla_auto_scan_loop():
+            # Proactive SLA scan: idempotent, lightweight DB-only, env-configurable.
+            interval = int(os.getenv("NIVARAN_SLA_AUTO_SCAN_INTERVAL", "900"))
+            if interval <= 0 or os.getenv("PYTEST_CURRENT_TEST"):
+                return
+            while not stop.is_set():
+                try:
+                    _run_sla_scan(0)
+                except Exception:
+                    pass
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=interval)
+                except asyncio.TimeoutError:
+                    pass
+
+        task = asyncio.create_task(_sla_auto_scan_loop())
+        try:
+            yield
+        finally:
+            stop.set()
+            task.cancel()
+            try:
+                await task
+            except Exception:
+                pass
     app = FastAPI(title='NIVARAN: Auditable Grievance Officer (Starter)', lifespan=lifespan)
     allowed = os.getenv('NIVARAN_CORS_ORIGINS','http://localhost:3000,http://127.0.0.1:3000').split(',')
     app.add_middleware(CORSMiddleware, allow_origins=allowed,allow_credentials=False,
@@ -976,6 +1053,12 @@ def create_app(db_path=None,data_dir=None):
     def officer_insights(x_demo_admin_key: str | None=Header(None), simulate_days_ahead: int=Query(default=0,ge=0,le=15)):
         # Candidate groups and SLA watch, with an explicit virtual clock for demo.
         require_admin(x_demo_admin_key)
+        # Proactive: idempotent real-time scan on dashboard load (no simulated clock).
+        if simulate_days_ahead == 0:
+            try:
+                _run_sla_scan(0)
+            except Exception:
+                pass
         with connect(path) as con:
             cases=[dict(r) for r in con.execute('''SELECT g.grievance_id,g.category_id,g.broad_location,g.status,g.created_at,g.due_at,
                    c.sensitive,c.identity_hiding FROM grievances g JOIN categories c ON g.category_id=c.category_id''')]
@@ -993,53 +1076,7 @@ def create_app(db_path=None,data_dir=None):
         This is a historical-baseline indicator, not a trained prediction.
         """
         require_admin(x_demo_admin_key)
-        with connect(path) as con:
-            cases=[dict(r) for r in con.execute('''SELECT g.grievance_id,g.category_id,g.broad_location,g.status,g.created_at,g.due_at,
-                   c.sensitive,c.identity_hiding FROM grievances g JOIN categories c ON g.category_id=c.category_id''')]
-        clock=now()+timedelta(days=simulate_days_ahead)
-        alerts=sla_watch(cases,as_of=clock)
-        persisted=[]
-        duplicates=0
-        with connect(path, isolation_level=None) as con:
-            with atomic_transaction(con):
-                for alert in alerts:
-                    gid=alert['grievance_id']
-                    event_key=alert['alert_key']
-                    notification_id='NOTIF-' + uuid.uuid4().hex[:8].upper()
-                    inserted=con.execute(
-                        '''INSERT INTO notifications (notification_id, grievance_id, channel, event_key, state, created_at)
-                           VALUES (?, ?, ?, ?, ?, ?)
-                           ON CONFLICT(grievance_id, channel, event_key) DO NOTHING''',
-                        (notification_id, gid, 'sla_rescue', event_key, 'PENDING', timestamp())
-                    ).rowcount
-                    if inserted:
-                        con.execute(
-                            'INSERT INTO audit_events VALUES (?,?,?,?,?,?,?)',
-                            (str(uuid.uuid4()), gid, 'SYSTEM_SLA', 'SLA_ESCALATION', 'SLA_PRE_BREACH',
-                             redact(f"{alert['severity']} alert persisted; hours_remaining={alert['hours_remaining']}; due_at={alert['due_at']}"),
-                             timestamp())
-                        )
-                        persisted.append({**alert, 'notification_id': notification_id, 'persisted': True})
-                    else:
-                        duplicates += 1
-                        existing=con.execute(
-                            'SELECT notification_id, created_at FROM notifications WHERE grievance_id=? AND channel=? AND event_key=?',
-                            (gid, 'sla_rescue', event_key)
-                        ).fetchone()
-                        persisted.append({**alert, 'notification_id': existing['notification_id'] if existing else None,
-                                          'created_at': existing['created_at'] if existing else None, 'persisted': False})
-        return {
-            'scanned': len(cases),
-            'preexisting_alerts': len(alerts),
-            'persisted_count': len(alerts) - duplicates,
-            'duplicate_count': duplicates,
-            'as_of': clock.isoformat(),
-            'simulated_clock': simulate_days_ahead > 0,
-            'simulated_days_ahead': simulate_days_ahead,
-            'analysis_mode': 'DETERMINISTIC_BASELINE_NOT_PREDICTIVE_AI',
-            'model_trained': False,
-            'alerts': persisted,
-        }
+        return _run_sla_scan(simulate_days_ahead)
 
     @app.post('/api/agent/run')
     def agent_run(
