@@ -8,10 +8,41 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-# Allowed category IDs from Category Master (C001-C030)
-_ALLOWED_CATEGORIES = {f"C{i:03d}" for i in range(1, 31)}
 _ALLOWED_PRIORITIES = {"CRITICAL", "HIGH", "MEDIUM", "LOW"}
 _ALLOWED_SENTIMENTS = {"negative", "neutral", "positive", "distressed", "angry", "urgent"}
+_CATEGORY_CACHE: dict[str, Any] = {"path": None, "mtime": None, "ids": set()}
+
+
+def _default_data_dir() -> str:
+    # backend/app/llm/adapter.py -> repo/data
+    here = os.path.dirname(os.path.abspath(__file__))
+    return os.getenv("NIVARAN_DATA_DIR") or os.path.normpath(os.path.join(here, "..", "..", "..", "data"))
+
+
+def _load_allowed_categories(data_dir: str | None = None) -> set[str]:
+    """Load active Category Master IDs from the authoritative CSV. Fail-closed on read errors."""
+    base = data_dir or _default_data_dir()
+    csv_path = os.path.join(base, "grievance_category_master.csv")
+    try:
+        mtime = os.path.getmtime(csv_path)
+    except Exception:
+        # Fall back to cached IDs if available; otherwise empty (fail-closed)
+        return set(_CATEGORY_CACHE.get("ids") or set())
+    if _CATEGORY_CACHE.get("path") == csv_path and _CATEGORY_CACHE.get("mtime") == mtime:
+        return set(_CATEGORY_CACHE["ids"])
+    ids: set[str] = set()
+    try:
+        import csv
+        with open(csv_path, newline="", encoding="utf-8-sig") as fp:
+            reader = csv.DictReader(fp)
+            for row in reader:
+                cid = str(row.get("category_id") or "").strip().upper()
+                if re.fullmatch(r"C\d{3,}", cid):
+                    ids.add(cid)
+    except Exception:
+        return set(_CATEGORY_CACHE.get("ids") or set())
+    _CATEGORY_CACHE.update({"path": csv_path, "mtime": mtime, "ids": ids})
+    return set(ids)
 
 
 @dataclass
@@ -71,19 +102,23 @@ def _extract_json(text: str) -> dict[str, Any] | None:
     return None
 
 
-def _validate_structured(data: dict[str, Any] | None) -> dict[str, Any]:
+def _validate_structured(data: dict[str, Any] | None, allowed_categories: set[str] | None = None) -> dict[str, Any]:
     """Validate and sanitize LLM-structured output against known constraints."""
     if not isinstance(data, dict):
         return {}
 
     out: dict[str, Any] = {}
+    allowed = allowed_categories if allowed_categories is not None else _load_allowed_categories()
 
-    # Category - must be in allowed set or null
+    # Category - must be in active Category Master or null
     cat = data.get("category_id") or data.get("category")
     if isinstance(cat, str):
         cat = cat.strip().upper()
-        if cat in _ALLOWED_CATEGORIES:
+        if allowed and cat in allowed:
             out["category_id"] = cat
+        elif not allowed and re.fullmatch(r"C\d{3,}", cat):
+            # No category master available - keep as advisory hint but mark unverified
+            out["category_id_unverified"] = cat
 
     # Confidence - clamp to [0,1], advisory only
     conf = data.get("confidence")
@@ -160,10 +195,13 @@ class LLMAdapter:
         self.api_key = os.getenv("NIVARAN_LLM_API_KEY", "").strip()
         self.base_url = os.getenv("NIVARAN_LLM_BASE_URL", "").strip()
         self.timeout = int(os.getenv("NIVARAN_LLM_TIMEOUT", "30"))
-        self.max_tokens = int(os.getenv("NIVARAN_LLM_MAX_TOKENS", "512"))
+        self.max_tokens = int(os.getenv("NIVARAN_LLM_MAX_TOKENS", "256"))
         self._local_pipeline = None
         self._local_load_error: str | None = None
         self._local_model_id = ""
+        self._cache: dict[str, LLMResult] = {}
+        self._cache_order: list[str] = []
+        self._cache_max = 64
 
         if not self.model_id:
             if self.provider == "local":
@@ -234,6 +272,7 @@ class LLMAdapter:
                 error=self._local_load_error or "Local model unavailable",
             )
         try:
+            import torch
             messages = [
                 {"role": "system", "content": (
                     "You are a grievance intake assistant for a public grievance system. "
@@ -243,18 +282,26 @@ class LLMAdapter:
                 )},
                 {"role": "user", "content": prompt},
             ]
-            # Use chat template if available
-            try:
-                text = pipe.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-                out = pipe(text, max_new_tokens=self.max_tokens, do_sample=False, return_full_text=False)
-            except Exception:
-                out = pipe(prompt, max_new_tokens=self.max_tokens, do_sample=False, return_full_text=False)
+            gen_kwargs = {
+                "max_new_tokens": min(self.max_tokens, 256),
+                "do_sample": False,
+                "return_full_text": False,
+            }
+            # pad token guard
+            if getattr(pipe.tokenizer, "pad_token_id", None) is None and getattr(pipe.tokenizer, "eos_token_id", None) is not None:
+                gen_kwargs["pad_token_id"] = pipe.tokenizer.eos_token_id
+            with torch.inference_mode():
+                try:
+                    text = pipe.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+                    out = pipe(text, **gen_kwargs)
+                except Exception:
+                    out = pipe(prompt, **gen_kwargs)
 
             generated = ""
             if out and isinstance(out, list):
                 generated = out[0].get("generated_text", "") or ""
             generated = str(generated).strip()
-            structured = _validate_structured(_extract_json(generated))
+            structured = _validate_structured(_extract_json(generated), _load_allowed_categories())
             latency = int((time.time() - t0) * 1000)
             return LLMResult(
                 ok=True, real_call=True, provider="local", model_id=self._local_model_id or self.model_id,
@@ -324,16 +371,32 @@ class LLMAdapter:
                 mode="disabled", latency_ms=0, text="", structured={},
                 error=None,
             )
+        cache_key = f"{self.provider}|{self.model_id}|{hash(prompt)}"
+        cached = self._cache.get(cache_key)
+        if cached is not None and cached.ok:
+            return cached
         if self.provider == "openai_compatible":
-            return self._generate_openai_compatible(prompt)
-        # default: local
-        return self._generate_local(prompt)
+            result = self._generate_openai_compatible(prompt)
+        else:
+            result = self._generate_local(prompt)
+        if result.ok:
+            self._cache[cache_key] = result
+            self._cache_order.append(cache_key)
+            while len(self._cache_order) > self._cache_max:
+                old_k = self._cache_order.pop(0)
+                self._cache.pop(old_k, None)
+        return result
 
     def analyze_grievance(self, description: str, language: str = "en", broad_location: str = "") -> LLMResult:
         """Analyze a grievance description and return structured advisory extraction."""
+        allowed = sorted(_load_allowed_categories())
+        cat_hint = ", ".join(allowed[:30]) if allowed else "active Category Master IDs"
+        if len(allowed) > 30:
+            cat_hint += ", ..."
         prompt = (
             "Analyze this citizen grievance and return JSON with keys: "
-            "category_id (one of C001-C030 or null), confidence (0-1, advisory only), "
+            f"category_id (one of active Category Master IDs [{cat_hint}] or null), "
+            "confidence (0-1, advisory only), "
             "priority (CRITICAL/HIGH/MEDIUM/LOW), sentiment, summary (short), "
             "missing_information (list), clarifying_questions (list, max 3), "
             "location_hint, issue_type, multiple_issues (bool), issues (list if multiple), "
@@ -341,7 +404,7 @@ class LLMAdapter:
             "Do NOT make policy decisions. Do NOT authorize actions.\n\n"
             f"Language hint: {language}\n"
             f"Broad location: {broad_location}\n"
-            f"Complaint: {description[:2000]}"
+            f"Complaint: {description[:1500]}"
         )
         return self.generate(prompt)
 
