@@ -36,6 +36,7 @@ export default function Citizen() {
   const [stored, setStored] = useState<OfflineDraft[]>([]);
   const [localId, setLocalId] = useState<string|null>(null);
   const [requestId, setRequestId] = useState<string>('');
+  const [requestSecret, setRequestSecret] = useState<string>('');
   const [voiceOpen, setVoiceOpen] = useState(false);
   const panel = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
@@ -43,6 +44,7 @@ export default function Citizen() {
 
   useEffect(() => {
     setRequestId(id => id || crypto.randomUUID());
+    setRequestSecret(s => s || crypto.randomUUID());
     const controller = new AbortController();
     request<Category[]>('/api/categories', {signal:controller.signal}).then(items => {
       if (Array.isArray(items) && items.length) setCategories(items);
@@ -79,8 +81,10 @@ export default function Citizen() {
     try {
       const id = localId ?? crypto.randomUUID();
       const rid = requestId || crypto.randomUUID();
+      const rsec = requestSecret || crypto.randomUUID();
       if (!requestId) setRequestId(rid);
-      await saveDraft({id, request_id: rid, description, category_id:category, broad_location:location, created_at:new Date().toISOString()});
+      if (!requestSecret) setRequestSecret(rsec);
+      await saveDraft({id, request_id: rid, request_secret: rsec, description, category_id:category, broad_location:location, created_at:new Date().toISOString()});
       setLocalId(id);
       setStored(await listDrafts());
       setNotice('saved');
@@ -101,8 +105,10 @@ export default function Citizen() {
     setError(null);
     try {
       let rid = requestId || crypto.randomUUID();
+      let rsec = requestSecret || crypto.randomUUID();
       if (!requestId) setRequestId(rid);
-      const body = {description:description.trim(), category_id:category, broad_location:location.trim(), request_id: rid};
+      if (!requestSecret) setRequestSecret(rsec);
+      const body = {description:description.trim(), category_id:category, broad_location:location.trim(), request_id: rid, request_secret: rsec};
       let current: DraftResponse;
       try {
         current = await request<DraftResponse>('/api/grievances', {
@@ -112,9 +118,11 @@ export default function Citizen() {
       } catch (e) {
         if (e instanceof ApiError && e.status === 409 && /request_id conflicts/.test(e.message)) {
           rid = crypto.randomUUID();
+          rsec = crypto.randomUUID();
           setRequestId(rid);
+          setRequestSecret(rsec);
           current = await request<DraftResponse>('/api/grievances', {
-            ...jsonRequest('POST', {...body, request_id: rid}),
+            ...jsonRequest('POST', {...body, request_id: rid, request_secret: rsec}),
             signal:AbortSignal.timeout(15000),
           });
         } else {
@@ -149,6 +157,7 @@ export default function Citizen() {
       setStatus(confirmed.status);
       setStep(3);
       setRequestId(crypto.randomUUID());
+      setRequestSecret(crypto.randomUUID());
       if (localId) {
         try { await deleteDraft(localId); setStored(await listDrafts()); }
         catch { setNotice('storage'); }
@@ -162,6 +171,7 @@ export default function Citizen() {
     setCategory(item.category_id);
     setLocalId(item.id);
     setRequestId(item.request_id || crypto.randomUUID());
+    setRequestSecret(item.request_secret || crypto.randomUUID());
     setConsent(false);
     setAssisted(false);
     setNotice(null);

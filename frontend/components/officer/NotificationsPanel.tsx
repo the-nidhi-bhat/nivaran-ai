@@ -114,7 +114,8 @@ export default function NotificationsPanel({adminKey,onAccessDenied,grievanceId}
     creatingRef.current=true;
     setCreating(true);setError(null);setSuccess(null);
     try{
-      const created=await createNotification(target,'in_app','pending',adminKey);
+      const eventKey=`manual:${target}:in_app:pending:${Date.now()}`;
+      const created=await createNotification(target,'in_app','pending',adminKey,eventKey);
       if(gen!==generation.current)return;
       setNotifications(prev=>[created,...prev.filter(n=>n.notification_id!==created.notification_id)]);
       setLoaded(true);

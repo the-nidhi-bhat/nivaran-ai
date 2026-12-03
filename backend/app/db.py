@@ -34,7 +34,7 @@ def timestamp() -> str:
 
 # Schema version constants
 SCHEMA_VERSION_UNVERSIONED = 0
-SCHEMA_VERSION_CURRENT = 4
+SCHEMA_VERSION_CURRENT = 5
 
 
 @contextmanager
@@ -407,6 +407,27 @@ def migrate_to_version_4(con: sqlite3.Connection) -> None:
         set_schema_version(con, 4)
 
 
+def migrate_to_version_5(con: sqlite3.Connection) -> None:
+    """Migration 4->5: draft request secret hash for replay authorization."""
+    current = get_schema_version(con)
+    if current is None:
+        raise ValueError('Cannot migrate: schema_version table does not exist')
+    if current >= 5:
+        return
+    if current < 4:
+        migrate_to_version_4(con)
+        current = 4
+
+    with atomic_transaction(con):
+        cols = [r[1] for r in con.execute('PRAGMA table_info(grievances)').fetchall()]
+        if 'draft_request_secret_hash' not in cols:
+            con.execute('ALTER TABLE grievances ADD COLUMN draft_request_secret_hash TEXT')
+        violations = check_foreign_key_integrity(con)
+        if violations:
+            raise ValueError(f'Foreign key violations after migration v5: {violations}')
+        set_schema_version(con, 5)
+
+
 def validate_backup(backup_path: str) -> bool:
     """Validate a backup SQLite database using PRAGMA integrity_check.
 
@@ -554,6 +575,9 @@ def init_db(db_path: str, data_dir: Path = DEFAULT_DATA_DIR) -> dict:
         if current_version == 3:
             migrate_to_version_4(con)
             current_version = 4
+        if current_version == 4:
+            migrate_to_version_5(con)
+            current_version = 5
         if current_version == SCHEMA_VERSION_CURRENT:
             pass
         elif current_version > SCHEMA_VERSION_CURRENT:

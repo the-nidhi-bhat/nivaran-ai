@@ -29,21 +29,17 @@ Verified in this worktree:
 - Local English ASR works with `faster-whisper:small`; the citizen must review/edit.
 - Sanitized trace rejects planted raw fields and redacts token-like thread IDs.
 
-## Blocked (backend-owned)
+## 2A/2B/2C hardening (current integration pass)
 
-See `docs/integration/BACKEND_ISSUES_FOR_SAMRUDDHI.md` for exact file:line,
-reproduction and fix. Highest impact:
+- **2A Draft idempotency:** `POST /api/grievances` accepts optional `request_id` + `request_secret`. Same request_id+same payload+DRAFT replays with `replayed:true` and rotates a recovery token only when request_secret matches the stored hash (schema v5 `draft_request_secret_hash`); request_id knowledge alone is insufficient (403). Different payload => 409; after confirm/advance => 409. Frontend offline draft stores/sends request_id/request_secret and retries safely.
+- **2B Work-order completion:** direct and agent completion use transactional `complete_work_order_record` with eligibility checks (no DRAFT/CLOSED, no open dispute), conditional update, idempotent repeat 200, and audit-event consistency. Agent path requires admin and completion_note min 15 chars.
+- **2C Notification outbox:** backend timestamp create/read-back was not reproducible as discrepant; `NotificationsPanel` now sends `event_key` on manual records for dedupe hardening. Event-level idempotency exists on `(grievance_id,channel,event_key)`.
 
-- **B1** `clear_dispute` always 500 (7 columns / 6 placeholders).
-- **B2** `/api/agent/run` accepts the literal default admin key when the env var is
-  unset; citizen-token branch is dead.
-- **B3** agent `submit_feedback` closes a disputed case that the direct route denies.
-- **B5** no authorized `HUMAN_REVIEW -> ASSIGNED` approval transition.
-- **B6** SLA alerts leak protected case IDs.
-- **B7** notification retries create duplicate outbox rows.
+## Blocked / watch items
 
-Do not work around these in AI code. The integration branch did not edit
-`backend/app/main.py`, `insights.py`, `policy.py` or `schema.sql`.
+- Previously reported backend defects B1-B9 were fixed in earlier integration-branch work; re-verify against latest backend before reopening. `BACKEND_ISSUES_FOR_SAMRUDDHI.md` remains historical evidence.
+- War Room P0s still needing runtime proof: full E2E browser/DB/trace acceptance for all mandatory scenarios, public/privacy-safe trace sharing decision (Langfuse Hobby/Core cannot share public traces per War Room; local NIVARAN_TRACE_DIR is implemented), real Marathi/Hindi voice accuracy, E5 case-memory UI/runtime proof in officer flow, and complete frontend multilingual/accessibility polish.
+- Do not claim browser E2E, public trace URL, or multilingual ASR accuracy without direct evidence.
 
 ## Commands (authoritative interpreter)
 

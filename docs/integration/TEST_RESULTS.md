@@ -144,6 +144,20 @@ structured policy reasons survive, and a planted top-level raw key fails
 `verify_sanitized()`. No public trace endpoint or link exists; see
 `OBSERVABILITY.md`.
 
+## 2A/2B/2C hardening (2026-12-03, integration branch)
+
+Environment: same Python 3.11 + `PYTHONPATH=backend` + `HF_HUB_OFFLINE=1`.
+
+| Check | Command / evidence | Result |
+|---|---|---|
+| 2A draft idempotency | `pytest backend/tests/test_draft_idempotency.py -q` | **5 passed** (replay same draft with rotated recovery token; old token 403, new token 200; conflict on different payload; conflict after confirm; no request_id preserves distinct submissions; replay requires request_secret, not just request_id) |
+| 2B work-order completion | `pytest backend/tests/test_work_order_completion.py -q` | **1 passed** (concurrent completion attempts: one COMPLETED work order, grievance AWAITING_CITIZEN, >=1 WORK_COMPLETED audit) |
+| Security regression | `pytest backend/tests/test_security.py -q` | **45 passed** (includes idempotent repeat completion 200; dispute blocks completion 409 and blocks closure) |
+| 2C notification timestamp | Live dev API check: create grievance, confirm, POST /api/notifications event_key=test-ts-1, GET /api/notifications | **Not reproduced** - `create_created_at == get_created_at == 2026-12-02T18:06:47.050379+00:00`, equal=true, dedup=false |
+| 2A/2B/2C combined rerun (post security hardening) | `pytest backend/tests/test_draft_idempotency.py backend/tests/test_work_order_completion.py backend/tests/test_security.py -q -rs` | **51 passed in 337.23s** (pre-hardening baseline); rerun after request_secret hardening in progress/pending final record |
+
+2A security hardening (uncommitted at time of writing): `draft_request_secret_hash` (schema v5) required for replay/recovery; request_id knowledge alone does not return/rotate token (403). Frontend stores/sends `request_id`+`request_secret` in offline draft and retries safely. 2B completion uses transactional eligibility check, blocks DRAFT/CLOSED/open dispute, conditional update, idempotent repeat 200, avoids duplicate completion audit. 2C frontend `NotificationsPanel` now sends `event_key` on manual outbox record.
+
 ## Evaluation artifact warning
 
 `evals/evaluation_report.json` reports `category_accuracy: 13.3` from 2026-11-28 with

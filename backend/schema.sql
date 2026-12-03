@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS grievances (
   grievance_id TEXT PRIMARY KEY,
   token_sha256 TEXT NOT NULL,
   draft_request_id TEXT,
+  draft_request_secret_hash TEXT,
   description_private TEXT NOT NULL,
   description_redacted TEXT NOT NULL,
   category_id TEXT NOT NULL REFERENCES categories(category_id),

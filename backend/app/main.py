@@ -109,6 +109,7 @@ class NewComplaint(BaseModel):
     category_id: str
     broad_location: str = Field(min_length=2, max_length=120)
     request_id: str | None = Field(default=None, min_length=8, max_length=128)
+    request_secret: str | None = Field(default=None, min_length=16, max_length=256)
 
 class TokenBody(BaseModel):
     citizen_token: str
@@ -252,20 +253,41 @@ def create_app(db_path=None,data_dir=None):
     def draft(payload: NewComplaint):
         from fastapi.responses import JSONResponse
         request_id = (payload.request_id or '').strip() or None
+        request_secret = (payload.request_secret or '').strip() or None
         norm_desc = payload.description.strip()
         norm_loc = payload.broad_location.strip()
         if not norm_loc:
             raise HTTPException(422, 'broad_location required')
+        secret_hash = sha256(request_secret.encode()).hexdigest() if request_secret else None
+
         def _draft_payload_match(row) -> bool:
             return (
                 (row['description_private'] or '') == norm_desc
                 and (row['category_id'] or '') == payload.category_id
                 and (row['broad_location'] or '') == norm_loc
             )
-        def _draft_response(gid: str, token: str, status_code: int = 201):
+
+        def _draft_response(gid: str, token: str, status_code: int = 201, replayed: bool = False):
             body = {'grievance_id': gid, 'citizen_token': token, 'status': 'DRAFT',
-                    'next_step': 'Citizen confirmation required before routing.'}
+                    'next_step': 'Citizen confirmation required before routing.', 'replayed': replayed}
             return JSONResponse(status_code=status_code, content=body)
+
+        def _replay_existing(con, existing):
+            if not _draft_payload_match(existing):
+                raise HTTPException(409, 'request_id conflicts with a different draft payload')
+            if existing['status'] != 'DRAFT':
+                raise HTTPException(409, 'Draft already submitted; use existing grievance tracking')
+            stored_hash = existing['draft_request_secret_hash'] if 'draft_request_secret_hash' in existing.keys() else None
+            if stored_hash:
+                if not request_secret or not hmac.compare_digest(stored_hash, sha256(request_secret.encode()).hexdigest()):
+                    raise HTTPException(403, 'Draft replay requires the original request secret')
+                token = secrets.token_urlsafe(24)
+                con.execute('UPDATE grievances SET token_sha256=? WHERE grievance_id=?',
+                            (sha256(token.encode()).hexdigest(), existing['grievance_id']))
+                log(con, existing['grievance_id'], 'CITIZEN', 'DRAFT_REPLAYED', 'IDEMPOTENT_RETRY',
+                    'Identical draft replayed with verified request secret; issued recovery token.')
+                return _draft_response(existing['grievance_id'], token, status_code=200, replayed=True)
+            raise HTTPException(409, 'Draft replay requires request_secret; start a new draft request if the original response was lost')
 
         with connect(path, isolation_level=None) as con:
             with atomic_transaction(con):
@@ -275,48 +297,29 @@ def create_app(db_path=None,data_dir=None):
 
                 if request_id:
                     existing = con.execute(
-                        'SELECT grievance_id, token_sha256, description_private, category_id, broad_location, status FROM grievances WHERE draft_request_id=?',
+                        'SELECT grievance_id, token_sha256, draft_request_secret_hash, description_private, category_id, broad_location, status FROM grievances WHERE draft_request_id=?',
                         (request_id,)
                     ).fetchone()
                     if existing:
-                        if not _draft_payload_match(existing):
-                            raise HTTPException(409, 'request_id conflicts with a different draft payload')
-                        if existing['status'] != 'DRAFT':
-                            raise HTTPException(409, 'Draft already submitted; use existing grievance tracking')
-                        # Safe retry after lost response: rotate token for the same logical draft.
-                        token = secrets.token_urlsafe(24)
-                        con.execute('UPDATE grievances SET token_sha256=? WHERE grievance_id=?',
-                                    (sha256(token.encode()).hexdigest(), existing['grievance_id']))
-                        log(con, existing['grievance_id'], 'CITIZEN', 'DRAFT_REPLAYED', 'IDEMPOTENT_RETRY',
-                            'Identical draft request replayed; returned existing draft with rotated citizen token.')
-                        return _draft_response(existing['grievance_id'], token, status_code=200)
+                        return _replay_existing(con, existing)
 
                 gid = 'NIV-' + uuid.uuid4().hex[:10].upper()
                 token = secrets.token_urlsafe(24)
                 try:
-                    con.execute('''INSERT INTO grievances(grievance_id,token_sha256,draft_request_id,description_private,description_redacted,category_id,category_source,category_confidence,broad_location,status,created_at)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
-                        (gid, sha256(token.encode()).hexdigest(), request_id, norm_desc, redact(norm_desc), payload.category_id,
+                    con.execute('''INSERT INTO grievances(grievance_id,token_sha256,draft_request_id,draft_request_secret_hash,description_private,description_redacted,category_id,category_source,category_confidence,broad_location,status,created_at)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
+                        (gid, sha256(token.encode()).hexdigest(), request_id, secret_hash, norm_desc, redact(norm_desc), payload.category_id,
                          'CITIZEN_SELECTED', 1.0, norm_loc, 'DRAFT', timestamp()))
                 except sqlite3.IntegrityError:
                     if not request_id:
                         raise
                     existing = con.execute(
-                        'SELECT grievance_id, token_sha256, description_private, category_id, broad_location, status FROM grievances WHERE draft_request_id=?',
+                        'SELECT grievance_id, token_sha256, draft_request_secret_hash, description_private, category_id, broad_location, status FROM grievances WHERE draft_request_id=?',
                         (request_id,)
                     ).fetchone()
                     if not existing:
                         raise
-                    if not _draft_payload_match(existing):
-                        raise HTTPException(409, 'request_id conflicts with a different draft payload')
-                    if existing['status'] != 'DRAFT':
-                        raise HTTPException(409, 'Draft already submitted; use existing grievance tracking')
-                    token = secrets.token_urlsafe(24)
-                    con.execute('UPDATE grievances SET token_sha256=? WHERE grievance_id=?',
-                                (sha256(token.encode()).hexdigest(), existing['grievance_id']))
-                    log(con, existing['grievance_id'], 'CITIZEN', 'DRAFT_REPLAYED', 'IDEMPOTENT_RETRY',
-                        'Concurrent identical draft request replayed; returned existing draft with rotated citizen token.')
-                    return _draft_response(existing['grievance_id'], token, status_code=200)
+                    return _replay_existing(con, existing)
 
                 log(con, gid, 'CITIZEN', 'DRAFT_CREATED', 'CITIZEN_SELECTED', 'Citizen chose category; AI classification not yet implemented.')
         return _draft_response(gid, token, status_code=201)

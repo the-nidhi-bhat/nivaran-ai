@@ -14,6 +14,7 @@ PAYLOAD = {
     'category_id': 'C003',
     'broad_location': 'Bhokar',
     'request_id': 'req-11111111-1111-1111-1111-111111111111',
+    'request_secret': 'secret-11111111-1111-1111-1111-111111111111',
 }
 
 
@@ -60,3 +61,16 @@ def test_draft_without_request_id_preserves_distinct_submissions(client):
     assert r1.status_code == 201
     assert r2.status_code == 201
     assert r1.json()['grievance_id'] != r2.json()['grievance_id']
+
+
+def test_draft_replay_requires_secret_not_just_request_id(client):
+    r1 = client.post('/api/grievances', json=PAYLOAD)
+    assert r1.status_code == 201
+    no_secret = {k: v for k, v in PAYLOAD.items() if k != 'request_secret'}
+    r2 = client.post('/api/grievances', json=no_secret)
+    assert r2.status_code in (403, 409)
+    assert r2.json().get('detail')
+    wrong_secret = dict(PAYLOAD)
+    wrong_secret['request_secret'] = 'wrong-secret-11111111-111111111111'
+    r3 = client.post('/api/grievances', json=wrong_secret)
+    assert r3.status_code == 403
