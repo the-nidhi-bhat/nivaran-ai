@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -258,6 +259,7 @@ class LLMAdapter:
         self._cache_order: list[str] = []
         self._cache_max = 32
         self._cache_enabled = os.getenv("NIVARAN_LLM_CACHE", "0").strip() == "1"
+        self._infer_lock = threading.Lock()
 
         if not self.model_id:
             if self.provider == "local":
@@ -334,56 +336,66 @@ class LLMAdapter:
 
     def _generate_local(self, prompt: str) -> LLMResult:
         t0 = time.time()
-        pipe = self._load_local()
-        if pipe is None:
+        # Prevent uncontrolled inference accumulation when clients cancel/timeout.
+        if not self._infer_lock.acquire(blocking=False):
             return LLMResult(
                 ok=False, real_call=False, provider="local", model_id=self.model_id,
-                mode="error_fallback", latency_ms=int((time.time() - t0) * 1000),
-                error=self._local_load_error or "Local model unavailable",
+                mode="busy_fallback", latency_ms=int((time.time() - t0) * 1000),
+                error="Inference busy; please retry or submit manually.",
             )
         try:
-            import torch
-            messages = [
-                {"role": "system", "content": (
-                    "You are a grievance intake assistant for a public grievance system. "
-                    "Extract structured information from citizen complaints. "
-                    "Return ONLY valid JSON. Never include markdown fences. "
-                    "Never make policy decisions, never authorize actions, never determine legal liability."
-                )},
-                {"role": "user", "content": prompt},
-            ]
-            gen_kwargs = {
-                "max_new_tokens": min(self.max_tokens, 256),
-                "do_sample": False,
-                "return_full_text": False,
-            }
-            # pad token guard
-            if getattr(pipe.tokenizer, "pad_token_id", None) is None and getattr(pipe.tokenizer, "eos_token_id", None) is not None:
-                gen_kwargs["pad_token_id"] = pipe.tokenizer.eos_token_id
-            with torch.inference_mode():
-                try:
-                    text = pipe.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-                    out = pipe(text, **gen_kwargs)
-                except Exception:
-                    out = pipe(prompt, **gen_kwargs)
+            pipe = self._load_local()
+            if pipe is None:
+                return LLMResult(
+                    ok=False, real_call=False, provider="local", model_id=self.model_id,
+                    mode="error_fallback", latency_ms=int((time.time() - t0) * 1000),
+                    error=self._local_load_error or "Local model unavailable",
+                )
+            try:
+                import torch
+                messages = [
+                    {"role": "system", "content": (
+                        "You are a grievance intake assistant for a public grievance system. "
+                        "Extract structured information from citizen complaints. "
+                        "Return ONLY valid JSON. Never include markdown fences. "
+                        "Never make policy decisions, never authorize actions, never determine legal liability."
+                    )},
+                    {"role": "user", "content": prompt},
+                ]
+                gen_kwargs = {
+                    "max_new_tokens": min(self.max_tokens, 256),
+                    "do_sample": False,
+                    "return_full_text": False,
+                }
+                # pad token guard
+                if getattr(pipe.tokenizer, "pad_token_id", None) is None and getattr(pipe.tokenizer, "eos_token_id", None) is not None:
+                    gen_kwargs["pad_token_id"] = pipe.tokenizer.eos_token_id
+                with torch.inference_mode():
+                    try:
+                        text = pipe.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+                        out = pipe(text, **gen_kwargs)
+                    except Exception:
+                        out = pipe(prompt, **gen_kwargs)
 
-            generated = ""
-            if out and isinstance(out, list):
-                generated = out[0].get("generated_text", "") or ""
-            generated = str(generated).strip()
-            structured = _validate_structured(_extract_json(generated), _load_allowed_categories())
-            latency = int((time.time() - t0) * 1000)
-            return LLMResult(
-                ok=True, real_call=True, provider="local", model_id=self._local_model_id or self.model_id,
-                mode="llm_inference", latency_ms=latency, text=generated,
-                structured=structured, raw_response_preview=_sanitize_preview(generated),
-            )
-        except Exception as exc:
-            return LLMResult(
-                ok=False, real_call=False, provider="local", model_id=self.model_id,
-                mode="error_fallback", latency_ms=int((time.time() - t0) * 1000),
-                error=f"{type(exc).__name__}: {str(exc)[:200]}",
-            )
+                generated = ""
+                if out and isinstance(out, list):
+                    generated = out[0].get("generated_text", "") or ""
+                generated = str(generated).strip()
+                structured = _validate_structured(_extract_json(generated), _load_allowed_categories())
+                latency = int((time.time() - t0) * 1000)
+                return LLMResult(
+                    ok=True, real_call=True, provider="local", model_id=self._local_model_id or self.model_id,
+                    mode="llm_inference", latency_ms=latency, text=generated,
+                    structured=structured, raw_response_preview=_sanitize_preview(generated),
+                )
+            except Exception as exc:
+                return LLMResult(
+                    ok=False, real_call=False, provider="local", model_id=self.model_id,
+                    mode="error_fallback", latency_ms=int((time.time() - t0) * 1000),
+                    error=f"{type(exc).__name__}: {str(exc)[:200]}",
+                )
+        finally:
+            self._infer_lock.release()
 
     def _generate_openai_compatible(self, prompt: str) -> LLMResult:
         t0 = time.time()

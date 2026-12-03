@@ -337,7 +337,8 @@ export default function Citizen() {
               {intake.llm_advisory && (() => {
                 const a = intake.llm_advisory;
                 const s = (a.structured || {}) as Record<string, unknown>;
-                const summary = typeof s.summary === 'string' ? s.summary : '';
+                const summaryGrounding = typeof s.summary_grounding === 'string' ? s.summary_grounding : '';
+                const summary = (typeof s.summary === 'string' && summaryGrounding !== 'unverified_non_latin') ? s.summary : '';
                 const issue = typeof s.issue_type === 'string' ? s.issue_type : '';
                 const detected = typeof s.detected_language === 'string' ? s.detected_language : '';
                 const isReal = a.real_call === true && a.mode === 'llm_inference';
