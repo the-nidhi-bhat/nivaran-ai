@@ -55,6 +55,7 @@ const phrases = {
   invalid: ['Check the information entered and try again.', 'जानकारी जाँचकर फिर प्रयास करें।', 'माहिती तपासून पुन्हा प्रयत्न करा.'],
   failed: ['The demo service could not be reached. Check your connection and try again.', 'डेमो सेवा से संपर्क नहीं हुआ। कनेक्शन जाँचकर फिर प्रयास करें।', 'डेमो सेवेशी संपर्क झाला नाही. जोडणी तपासून पुन्हा प्रयत्न करा.'],
   timedOut: ['This is taking too long. The service may be busy. Your entered information is still here - please try again.', 'इसमें अधिक समय लग रहा है। सेवा व्यस्त हो सकती है। आपकी भरी हुई जानकारी सुरक्षित है - कृपया फिर प्रयास करें।', 'यास जास्त वेळ लागत आहे. सेवा व्यस्त असू शकते. तुम्ही भरलेली माहिती तशीच आहे - कृपया पुन्हा प्रयत्न करा.'],
+  cancelled: ['Analysis stopped. Your entered information is still here - you can edit and submit manually.', 'जांच रोक दी गई। आपकी भरी हुई जानकारी सुरक्षित है - आप इसे बदलकर सीधे जमा कर सकते हैं।', 'तपासणी थांबवली. तुम्ही भरलेली माहिती तशीच आहे - तुम्ही बदल करून थेट पाठवू शकता.'],
   server: ['The service could not complete this request. Please try again.', 'सेवा अनुरोध पूरा नहीं कर सकी। फिर प्रयास करें।', 'सेवा विनंती पूर्ण करू शकली नाही. पुन्हा प्रयत्न करा.'],
   conflict: ['The case state has changed. Check the current status before continuing.', 'शिकायत की स्थिति बदल गई है। आगे बढ़ने से पहले स्थिति जाँचें।', 'तक्रारीची स्थिती बदलली आहे. पुढे जाण्यापूर्वी स्थिती तपासा.'],
   department: ['Assigned department', 'संबंधित विभाग', 'संबंधित विभाग'],
@@ -72,6 +73,7 @@ const phrases = {
   retry: ['Retry confirmation', 'पुष्टि फिर करें', 'पुन्हा पुष्टी करा'],
   analyze: ['Analyze draft', 'मसौदा जांचें', 'मसुदा तपासा'],
   analyzing: ['Analyzing…', 'जांच हो रही है…', 'तपासत आहे…'],
+  stopAnalysis: ['Stop analysis', 'जांच रोकें', 'तपासणी थांबवा'],
   analyzeHelp: ['Review the prepared draft before you confirm. This does not submit your complaint.', 'पुष्टि से पहले तैयार मसौदा जांचें। इससे शिकायत जमा नहीं होती।', 'पुष्टी करण्यापूर्वी तयार मसुदा तपासा. यामुळे तक्रार सादर होत नाही.'],
   intakeResult: ['Prepared draft', 'तैयार मसौदा', 'तयार मसुदा'],
   intakeCategory: ['Suggested category', 'सुझाई गई श्रेणी', 'सुचवलेला प्रकार'],
@@ -114,7 +116,8 @@ export const langIndex = {en:0, hi:1, mr:2} as const;
 export type CitizenPhrase = keyof typeof phrases;
 export function citizenText(locale:Locale) { return (key:CitizenPhrase) => phrases[key][langIndex[locale]]; }
 export function errorPhrase(error: unknown): CitizenPhrase {
-  if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) return 'timedOut';
+  if (error instanceof Error && error.name === 'TimeoutError') return 'timedOut';
+  if (error instanceof Error && error.name === 'AbortError') return 'cancelled';
   if (!(error instanceof ApiError)) return 'failed';
   if ([403,404].includes(error.status)) return 'denied';
   if (error.status === 409) return 'conflict';

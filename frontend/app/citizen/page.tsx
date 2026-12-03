@@ -43,6 +43,7 @@ export default function Citizen() {
   const [intakeError, setIntakeError] = useState<CitizenPhrase|null>(null);
   const [clarification, setClarification] = useState('');
   const [clarifyBusy, setClarifyBusy] = useState(false);
+  const intakeAbortRef = useRef<AbortController | null>(null);
   const panel = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
   const sending = useRef(false);
@@ -94,6 +95,10 @@ export default function Citizen() {
       document.getElementById('complaint-description')?.focus();
       return;
     }
+    intakeAbortRef.current?.abort();
+    const controller = new AbortController();
+    intakeAbortRef.current = controller;
+    const timeoutId = window.setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), 90000);
     setIntakeBusy(true);
     setIntakeError(null);
     setError(null);
@@ -109,13 +114,17 @@ export default function Citizen() {
         language: locale,
         request_id: rid,
         request_secret: rsec,
-      }, AbortSignal.timeout(90000));
+      }, controller.signal);
       setIntake(res);
       const suggested = res.category_suggestion?.category_id;
       if (suggested && !category) setCategory(suggested);
     } catch (e) {
-      setIntakeError(e instanceof Error && (e.name === 'AbortError' || e.name === 'TimeoutError') ? 'timedOut' : 'intakeFailed');
+      if (e instanceof Error && e.name === 'TimeoutError') setIntakeError('timedOut');
+      else if (e instanceof Error && e.name === 'AbortError') setIntakeError('cancelled');
+      else setIntakeError('intakeFailed');
     } finally {
+      window.clearTimeout(timeoutId);
+      if (intakeAbortRef.current === controller) intakeAbortRef.current = null;
       setIntakeBusy(false);
     }
   }
@@ -128,6 +137,10 @@ export default function Citizen() {
       document.getElementById('complaint-description')?.focus();
       return;
     }
+    intakeAbortRef.current?.abort();
+    const controller = new AbortController();
+    intakeAbortRef.current = controller;
+    const timeoutId = window.setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), 90000);
     setClarifyBusy(true);
     setIntakeError(null);
     setError(null);
@@ -144,13 +157,17 @@ export default function Citizen() {
         language: locale,
         request_id: rid,
         request_secret: rsec,
-      }, AbortSignal.timeout(90000));
+      }, controller.signal);
       setIntake(res);
       applyIntakeDraft(res);
       setClarification('');
     } catch (e) {
-      setIntakeError(e instanceof Error && (e.name === 'AbortError' || e.name === 'TimeoutError') ? 'timedOut' : 'intakeFailed');
+      if (e instanceof Error && e.name === 'TimeoutError') setIntakeError('timedOut');
+      else if (e instanceof Error && e.name === 'AbortError') setIntakeError('cancelled');
+      else setIntakeError('intakeFailed');
     } finally {
+      window.clearTimeout(timeoutId);
+      if (intakeAbortRef.current === controller) intakeAbortRef.current = null;
       setClarifyBusy(false);
     }
   }
@@ -299,7 +316,7 @@ export default function Citizen() {
           {(intakeBusy || intakeError || intake) && <section className={styles.details} aria-labelledby="intake-draft-heading" aria-busy={intakeBusy}>
             <h3 id="intake-draft-heading" style={{marginTop: 0}}>{t('intakeResult')}</h3>
             <p className="micro">{t('analyzeHelp')} {t('intakeNoAuto')}</p>
-            {intakeBusy && <p role="status" className="micro">{t('analyzing')}</p>}
+            {(intakeBusy || clarifyBusy) && <p role="status" className="micro">{t('analyzing')} <button type="button" className="button small secondary" style={{marginLeft:8}} onClick={() => intakeAbortRef.current?.abort()}>{t('stopAnalysis')}</button></p>}
             {intakeError && <p role="alert" className={styles.error}>{t(intakeError)}</p>}
             {intake && !intakeBusy && <>
               {intake.structured_extraction?.is_protected && <p className={styles.note}>{t('intakeProtected')}</p>}
