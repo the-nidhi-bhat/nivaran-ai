@@ -35,12 +35,14 @@ export default function Citizen() {
   const [busy, setBusy] = useState(false);
   const [stored, setStored] = useState<OfflineDraft[]>([]);
   const [localId, setLocalId] = useState<string|null>(null);
+  const [requestId, setRequestId] = useState<string>('');
   const [voiceOpen, setVoiceOpen] = useState(false);
   const panel = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
   const sending = useRef(false);
 
   useEffect(() => {
+    setRequestId(id => id || crypto.randomUUID());
     const controller = new AbortController();
     request<Category[]>('/api/categories', {signal:controller.signal}).then(items => {
       if (Array.isArray(items) && items.length) setCategories(items);
@@ -76,7 +78,9 @@ export default function Citizen() {
     setBusy(true);
     try {
       const id = localId ?? crypto.randomUUID();
-      await saveDraft({id, description, category_id:category, broad_location:location, created_at:new Date().toISOString()});
+      const rid = requestId || crypto.randomUUID();
+      if (!requestId) setRequestId(rid);
+      await saveDraft({id, request_id: rid, description, category_id:category, broad_location:location, created_at:new Date().toISOString()});
       setLocalId(id);
       setStored(await listDrafts());
       setNotice('saved');
@@ -96,10 +100,27 @@ export default function Citizen() {
     setBusy(true);
     setError(null);
     try {
-      const current = await request<DraftResponse>('/api/grievances', {
-        ...jsonRequest('POST', {description:description.trim(), category_id:category, broad_location:location.trim()}),
-        signal:AbortSignal.timeout(15000),
-      });
+      let rid = requestId || crypto.randomUUID();
+      if (!requestId) setRequestId(rid);
+      const body = {description:description.trim(), category_id:category, broad_location:location.trim(), request_id: rid};
+      let current: DraftResponse;
+      try {
+        current = await request<DraftResponse>('/api/grievances', {
+          ...jsonRequest('POST', body),
+          signal:AbortSignal.timeout(15000),
+        });
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409 && /request_id conflicts/.test(e.message)) {
+          rid = crypto.randomUUID();
+          setRequestId(rid);
+          current = await request<DraftResponse>('/api/grievances', {
+            ...jsonRequest('POST', {...body, request_id: rid}),
+            signal:AbortSignal.timeout(15000),
+          });
+        } else {
+          throw e;
+        }
+      }
       if (!current.grievance_id || !current.citizen_token || current.status !== 'DRAFT') throw Error();
       setDraft(current);
       setStep(2);
@@ -127,6 +148,7 @@ export default function Citizen() {
       if (!confirmed.status || confirmed.status === 'DRAFT') throw Error();
       setStatus(confirmed.status);
       setStep(3);
+      setRequestId(crypto.randomUUID());
       if (localId) {
         try { await deleteDraft(localId); setStored(await listDrafts()); }
         catch { setNotice('storage'); }
@@ -139,6 +161,7 @@ export default function Citizen() {
     setLocation(item.broad_location);
     setCategory(item.category_id);
     setLocalId(item.id);
+    setRequestId(item.request_id || crypto.randomUUID());
     setConsent(false);
     setAssisted(false);
     setNotice(null);

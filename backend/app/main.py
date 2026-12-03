@@ -108,6 +108,7 @@ class NewComplaint(BaseModel):
     description: str = Field(min_length=12, max_length=4000)
     category_id: str
     broad_location: str = Field(min_length=2, max_length=120)
+    request_id: str | None = Field(default=None, min_length=8, max_length=128)
 
 class TokenBody(BaseModel):
     citizen_token: str
@@ -155,6 +156,78 @@ def create_app(db_path=None,data_dir=None):
         if not actual or not key or not hmac.compare_digest(key,actual):
             raise HTTPException(403,'Officer demo key required; production needs real authentication and RBAC')
 
+    def has_open_dispute(con, gid: str) -> bool:
+        events = con.execute(
+            'SELECT action, created_at FROM audit_events WHERE grievance_id=? ORDER BY created_at',
+            (gid,)
+        ).fetchall()
+        for ev in events:
+            if ev['action'] == 'DISPUTE':
+                cleared = any(
+                    e['action'] in ('CLEAR_DISPUTE', 'AUTO_CLOSE') and e['created_at'] > ev['created_at']
+                    for e in events
+                )
+                if not cleared:
+                    return True
+        return False
+
+    def complete_work_order_record(con, order_id: str, actor: str, rule_code: str, reason: str):
+        work = con.execute('SELECT * FROM work_orders WHERE work_order_id=?', (order_id,)).fetchone()
+        if not work:
+            raise HTTPException(404, 'Work order not found')
+        gid = work['grievance_id']
+        g = con.execute('SELECT grievance_id, status FROM grievances WHERE grievance_id=?', (gid,)).fetchone()
+        if not g:
+            raise HTTPException(404, 'Grievance not found')
+        if work['state'] == 'COMPLETED':
+            return {
+                'work_order_id': order_id,
+                'status': 'COMPLETED',
+                'grievance_id': gid,
+                'grievance_status': g['status'],
+                'idempotent': True,
+            }
+        if g['status'] in ('DRAFT', 'CLOSED'):
+            raise HTTPException(409, f"Cannot complete work order while grievance is {g['status']}")
+        if has_open_dispute(con, gid):
+            raise HTTPException(409, 'Open dispute must be cleared before work order completion')
+        completed_at = timestamp()
+        updated = con.execute(
+            '''UPDATE work_orders SET state='COMPLETED', officer_verified=1, completion_note=?, completed_at=?
+               WHERE work_order_id=? AND state!='COMPLETED' ''',
+            (reason, completed_at, order_id)
+        ).rowcount
+        if updated == 0:
+            work2 = con.execute('SELECT * FROM work_orders WHERE work_order_id=?', (order_id,)).fetchone()
+            g2 = con.execute('SELECT status FROM grievances WHERE grievance_id=?', (gid,)).fetchone()
+            return {
+                'work_order_id': order_id,
+                'status': 'COMPLETED',
+                'grievance_id': gid,
+                'grievance_status': g2['status'] if g2 else g['status'],
+                'idempotent': True,
+            }
+        # Only advance grievance if it is in a completable workflow state.
+        g_status = g['status']
+        if g_status in ('ASSIGNED', 'REOPENED', 'HUMAN_REVIEW', 'AWAITING_CITIZEN'):
+            con.execute("UPDATE grievances SET status='AWAITING_CITIZEN' WHERE grievance_id=? AND status NOT IN ('CLOSED','DRAFT')", (gid,))
+            g_status = con.execute('SELECT status FROM grievances WHERE grievance_id=?', (gid,)).fetchone()['status']
+        # Audit-event consistency: avoid duplicate completion audit for same work order.
+        existing = con.execute(
+            "SELECT 1 FROM audit_events WHERE grievance_id=? AND action='WORK_COMPLETED' AND reason=? ORDER BY created_at DESC LIMIT 1",
+            (gid, f'work_order:{order_id}')
+        ).fetchone()
+        if not existing:
+            con.execute('INSERT INTO audit_events VALUES (?,?,?,?,?,?,?)',
+                        (str(uuid.uuid4()), gid, actor, 'WORK_COMPLETED', rule_code, redact(f'work_order:{order_id} {reason}'), completed_at))
+        return {
+            'work_order_id': order_id,
+            'status': 'COMPLETED',
+            'grievance_id': gid,
+            'grievance_status': g_status,
+            'idempotent': False,
+        }
+
     @app.get('/')
     def homepage():
         return FileResponse(FRONTEND_PATH)
@@ -175,22 +248,78 @@ def create_app(db_path=None,data_dir=None):
         with connect(path) as con:
             return [dict(r) for r in con.execute('SELECT department_id,department_name,source,service_scope,jurisdiction_type,jurisdiction_mapping,contact_channel,mock_webhook_id FROM departments ORDER BY department_id')]
 
-    @app.post('/api/grievances',status_code=201)
+    @app.post('/api/grievances')
     def draft(payload: NewComplaint):
-        gid='NIV-'+uuid.uuid4().hex[:10].upper()
-        token=secrets.token_urlsafe(24)
+        from fastapi.responses import JSONResponse
+        request_id = (payload.request_id or '').strip() or None
+        norm_desc = payload.description.strip()
+        norm_loc = payload.broad_location.strip()
+        if not norm_loc:
+            raise HTTPException(422, 'broad_location required')
+        def _draft_payload_match(row) -> bool:
+            return (
+                (row['description_private'] or '') == norm_desc
+                and (row['category_id'] or '') == payload.category_id
+                and (row['broad_location'] or '') == norm_loc
+            )
+        def _draft_response(gid: str, token: str, status_code: int = 201):
+            body = {'grievance_id': gid, 'citizen_token': token, 'status': 'DRAFT',
+                    'next_step': 'Citizen confirmation required before routing.'}
+            return JSONResponse(status_code=status_code, content=body)
+
         with connect(path, isolation_level=None) as con:
             with atomic_transaction(con):
-                c=con.execute('SELECT category_id FROM categories WHERE category_id=?',(payload.category_id,)).fetchone()
+                c = con.execute('SELECT category_id FROM categories WHERE category_id=?', (payload.category_id,)).fetchone()
                 if not c:
-                    raise HTTPException(422,'Unknown category. Choose a category from the loaded master.')
-                con.execute('''INSERT INTO grievances(grievance_id,token_sha256,description_private,description_redacted,category_id,category_source,category_confidence,broad_location,status,created_at)
-                    VALUES (?,?,?,?,?,?,?,?,?,?)''',
-                    (gid,sha256(token.encode()).hexdigest(),payload.description,redact(payload.description),payload.category_id,
-                     'CITIZEN_SELECTED',1.0,payload.broad_location,'DRAFT',timestamp()))
-                log(con,gid,'CITIZEN','DRAFT_CREATED','CITIZEN_SELECTED','Citizen chose category; AI classification not yet implemented.')
-        return {'grievance_id':gid,'citizen_token':token,'status':'DRAFT',
-                'next_step':'Citizen confirmation required before routing.'}
+                    raise HTTPException(422, 'Unknown category. Choose a category from the loaded master.')
+
+                if request_id:
+                    existing = con.execute(
+                        'SELECT grievance_id, token_sha256, description_private, category_id, broad_location, status FROM grievances WHERE draft_request_id=?',
+                        (request_id,)
+                    ).fetchone()
+                    if existing:
+                        if not _draft_payload_match(existing):
+                            raise HTTPException(409, 'request_id conflicts with a different draft payload')
+                        if existing['status'] != 'DRAFT':
+                            raise HTTPException(409, 'Draft already submitted; use existing grievance tracking')
+                        # Safe retry after lost response: rotate token for the same logical draft.
+                        token = secrets.token_urlsafe(24)
+                        con.execute('UPDATE grievances SET token_sha256=? WHERE grievance_id=?',
+                                    (sha256(token.encode()).hexdigest(), existing['grievance_id']))
+                        log(con, existing['grievance_id'], 'CITIZEN', 'DRAFT_REPLAYED', 'IDEMPOTENT_RETRY',
+                            'Identical draft request replayed; returned existing draft with rotated citizen token.')
+                        return _draft_response(existing['grievance_id'], token, status_code=200)
+
+                gid = 'NIV-' + uuid.uuid4().hex[:10].upper()
+                token = secrets.token_urlsafe(24)
+                try:
+                    con.execute('''INSERT INTO grievances(grievance_id,token_sha256,draft_request_id,description_private,description_redacted,category_id,category_source,category_confidence,broad_location,status,created_at)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
+                        (gid, sha256(token.encode()).hexdigest(), request_id, norm_desc, redact(norm_desc), payload.category_id,
+                         'CITIZEN_SELECTED', 1.0, norm_loc, 'DRAFT', timestamp()))
+                except sqlite3.IntegrityError:
+                    if not request_id:
+                        raise
+                    existing = con.execute(
+                        'SELECT grievance_id, token_sha256, description_private, category_id, broad_location, status FROM grievances WHERE draft_request_id=?',
+                        (request_id,)
+                    ).fetchone()
+                    if not existing:
+                        raise
+                    if not _draft_payload_match(existing):
+                        raise HTTPException(409, 'request_id conflicts with a different draft payload')
+                    if existing['status'] != 'DRAFT':
+                        raise HTTPException(409, 'Draft already submitted; use existing grievance tracking')
+                    token = secrets.token_urlsafe(24)
+                    con.execute('UPDATE grievances SET token_sha256=? WHERE grievance_id=?',
+                                (sha256(token.encode()).hexdigest(), existing['grievance_id']))
+                    log(con, existing['grievance_id'], 'CITIZEN', 'DRAFT_REPLAYED', 'IDEMPOTENT_RETRY',
+                        'Concurrent identical draft request replayed; returned existing draft with rotated citizen token.')
+                    return _draft_response(existing['grievance_id'], token, status_code=200)
+
+                log(con, gid, 'CITIZEN', 'DRAFT_CREATED', 'CITIZEN_SELECTED', 'Citizen chose category; AI classification not yet implemented.')
+        return _draft_response(gid, token, status_code=201)
 
     @app.post('/api/grievances/{gid}/confirm')
     def confirm(gid:str,body:TokenBody):
@@ -299,16 +428,9 @@ def create_app(db_path=None,data_dir=None):
         validate_order_id(order_id)
         with connect(path, isolation_level=None) as con:
             with atomic_transaction(con):
-                work=con.execute('SELECT * FROM work_orders WHERE work_order_id=?',(order_id,)).fetchone()
-                if not work:
-                    raise HTTPException(404,'Work order not found')
-                if work['state']=='COMPLETED':
-                    raise HTTPException(409,'Work order already completed')
-                con.execute('''UPDATE work_orders SET state='COMPLETED',officer_verified=1,completion_note=?,completed_at=? WHERE work_order_id=?''',
-                            (body.completion_note,timestamp(),order_id))
-                con.execute("UPDATE grievances SET status='AWAITING_CITIZEN' WHERE grievance_id=?",(work['grievance_id'],))
-                log(con,work['grievance_id'],'DEMO_OFFICER','WORK_COMPLETED','OFFICER_COMPLETION','Officer asserted completion; citizen confirmation still required.')
-                return {'work_order_id':order_id,'status':'COMPLETED','grievance_status':'AWAITING_CITIZEN'}
+                return complete_work_order_record(
+                    con, order_id, 'DEMO_OFFICER', 'OFFICER_COMPLETION', body.completion_note
+                )
 
     @app.post('/api/officer/grievances/{gid}/review')
     def officer_review_decision(gid: str, body: ReviewDecisionBody, x_demo_admin_key: str | None = Header(None)):
@@ -557,25 +679,18 @@ def create_app(db_path=None,data_dir=None):
 
         elif action == 'complete_work_order':
             oid = payload.get('order_id')
-            note = payload.get('completion_note', '')
+            note = (payload.get('completion_note') or '').strip()
             if not oid:
-                raise HTTPException(422,'order_id required')
+                raise HTTPException(422, 'order_id required')
+            if len(note) < 15:
+                raise HTTPException(422, 'completion_note must be at least 15 characters')
             validate_order_id(oid)
             require_admin(x_demo_admin_key)
             with connect(app.state.db_path, isolation_level=None) as con:
                 with atomic_transaction(con):
-                    work = con.execute('SELECT * FROM work_orders WHERE work_order_id=?', (oid,)).fetchone()
-                    if not work:
-                        raise HTTPException(404,'Work order not found')
-                    if work['state'] == 'COMPLETED':
-                        raise HTTPException(409,'Work order already completed')
-                    con.execute(
-                        'UPDATE work_orders SET state=\'COMPLETED\', officer_verified=1, completion_note=?, completed_at=? WHERE work_order_id=?',
-                        (note, timestamp(), oid)
+                    return complete_work_order_record(
+                        con, oid, 'AGENT', 'AGENT_COMPLETED', note
                     )
-                    con.execute("UPDATE grievances SET status='AWAITING_CITIZEN' WHERE grievance_id=?", (work['grievance_id'],))
-                    log(con, work['grievance_id'], 'AGENT', 'WORK_COMPLETED', 'AGENT_COMPLETED', 'Agent-completed work order')
-                    return {'work_order_id': oid, 'status': 'COMPLETED', 'grievance_status': 'AWAITING_CITIZEN'}
 
         elif action == 'get_case_status':
             gid = payload.get('grievance_id')

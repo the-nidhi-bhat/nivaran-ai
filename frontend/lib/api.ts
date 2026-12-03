@@ -28,7 +28,7 @@ export type Department={department_id:string;department_name:string;source:strin
 export type IncidentGroup={incident_id:string;status:string;rationale:string;created_at:string};
 export type IncidentMember={grievance_id:string;description_redacted:string;status:string;broad_location:string;category_id:string;sensitive:number;identity_hiding:number};
 export type IncidentGroupDetail=IncidentGroup&{members:IncidentMember[]};
-export type Notification={notification_id:string;grievance_id:string;channel:string;state:string;created_at:string};
+export type Notification={notification_id:string;grievance_id:string;channel:string;event_key?:string;state:string;created_at:string;deduplicated?:boolean};
 export type AgentActionRequest={action:string;payload?:Record<string,unknown>;citizen_token?:string};
 export type AgentActionResult=Record<string,unknown>;
 export function adminRequest(method:string,path:string,body?:unknown,key?:string):RequestInit{
@@ -53,8 +53,8 @@ export async function addIncidentMember(incident_id:string,grievance_id:string,k
 export async function listIncidentMembers(incident_id:string,key:string):Promise<{incident_id:string;members:IncidentMember[]}>{
   return request<{incident_id:string;members:IncidentMember[]}>(`/api/incident-members/${encodeURIComponent(incident_id)}`,{headers:{'X-Demo-Admin-Key':key},cache:'no-store'});
 }
-export async function createNotification(grievance_id:string,channel:string,state:string,key:string):Promise<Notification>{
-  return request<Notification>('/api/notifications',adminRequest('POST','/api/notifications',{grievance_id,channel,state},key));
+export async function createNotification(grievance_id:string,channel:string,state:string,key:string,event_key?:string):Promise<Notification>{
+  return request<Notification>('/api/notifications',adminRequest('POST','/api/notifications',{grievance_id,channel,state,...(event_key?{event_key}:{})},key));
 }
 export async function listNotifications(key:string,channel?:string,state?:string):Promise<{notifications:Notification[]}>{
   const qs=[];if(channel)qs.push(`channel=${encodeURIComponent(channel)}`);if(state)qs.push(`state=${encodeURIComponent(state)}`);

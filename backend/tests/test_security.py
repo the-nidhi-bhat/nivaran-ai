@@ -259,7 +259,7 @@ def test_confirm_twice_rejected(client):
     assert r2.status_code == 409  # already confirmed
 
 
-def test_complete_work_order_twice_rejected(client):
+def test_complete_work_order_twice_idempotent(client):
     g = new_grievance(client)
     token = g["citizen_token"]
     gid = g["grievance_id"]
@@ -269,10 +269,11 @@ def test_complete_work_order_twice_rejected(client):
     r1 = client.post(f"/api/officer/work-orders/{oid}/complete", headers=ADMIN_HEADERS, json={"completion_note": "x" * 20})
     assert r1.status_code == 200
     r2 = client.post(f"/api/officer/work-orders/{oid}/complete", headers=ADMIN_HEADERS, json={"completion_note": "x" * 20})
-    assert r2.status_code == 409  # already completed
+    assert r2.status_code == 200
+    assert r2.json().get("idempotent") is True
 
 
-def test_dispute_blocks_closure_until_resolved(client):
+def test_dispute_blocks_completion_and_closure_until_resolved(client):
     g = new_grievance(client)
     token = g["citizen_token"]
     gid = g["grievance_id"]
@@ -280,10 +281,12 @@ def test_dispute_blocks_closure_until_resolved(client):
     # Citizen disputes (not fixed)
     r = client.post(f"/api/grievances/{gid}/feedback", json={"citizen_token": token, "fixed": False})
     assert r.json()["status"] == "REOPENED"
-    # Officer completes work, but open dispute still blocks closure
+    # Open dispute blocks work-order completion (atomic dispute safeguard)
     q = client.get("/api/officer/queue", headers=ADMIN_HEADERS).json()
     oid = q["work_orders"][0]["work_order_id"]
-    client.post(f"/api/officer/work-orders/{oid}/complete", headers=ADMIN_HEADERS, json={"completion_note": "x" * 20})
+    blocked = client.post(f"/api/officer/work-orders/{oid}/complete", headers=ADMIN_HEADERS, json={"completion_note": "x" * 20})
+    assert blocked.status_code == 409
+    # Citizen fixed=True still cannot auto-close while dispute is open
     r = client.post(f"/api/grievances/{gid}/feedback", json={"citizen_token": token, "fixed": True})
     assert not r.json()["auto_closed"]
     assert r.json()["policy_rule"] == "OPEN_DISPUTE"

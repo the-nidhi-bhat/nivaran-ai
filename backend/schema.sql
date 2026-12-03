@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS history_cases (
 CREATE TABLE IF NOT EXISTS grievances (
   grievance_id TEXT PRIMARY KEY,
   token_sha256 TEXT NOT NULL,
+  draft_request_id TEXT,
   description_private TEXT NOT NULL,
   description_redacted TEXT NOT NULL,
   category_id TEXT NOT NULL REFERENCES categories(category_id),
@@ -77,6 +78,7 @@ CREATE TABLE IF NOT EXISTS audit_events (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_grievances_status ON grievances(status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_grievances_draft_request_id ON grievances(draft_request_id) WHERE draft_request_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_work_orders_grievance ON work_orders(grievance_id);
 CREATE INDEX IF NOT EXISTS idx_audit_grievance ON audit_events(grievance_id);
 -- Expansion tables, with implementation intentionally left to subsequent milestones:

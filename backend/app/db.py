@@ -34,7 +34,7 @@ def timestamp() -> str:
 
 # Schema version constants
 SCHEMA_VERSION_UNVERSIONED = 0
-SCHEMA_VERSION_CURRENT = 3
+SCHEMA_VERSION_CURRENT = 4
 
 
 @contextmanager
@@ -378,6 +378,35 @@ def migrate_to_version_3(con: sqlite3.Connection) -> None:
         set_schema_version(con, 3)
 
 
+def migrate_to_version_4(con: sqlite3.Connection) -> None:
+    """Migration 3->4: draft idempotency for grievance creation.
+
+    - grievances: adds draft_request_id column and a unique partial index so
+      retries with the same logical request id can be resolved atomically.
+    """
+    current = get_schema_version(con)
+    if current is None:
+        raise ValueError('Cannot migrate: schema_version table does not exist')
+    if current >= 4:
+        return
+    if current < 3:
+        migrate_to_version_3(con)
+        current = 3
+
+    with atomic_transaction(con):
+        cols = [r[1] for r in con.execute('PRAGMA table_info(grievances)').fetchall()]
+        if 'draft_request_id' not in cols:
+            con.execute('ALTER TABLE grievances ADD COLUMN draft_request_id TEXT')
+        con.execute(
+            'CREATE UNIQUE INDEX IF NOT EXISTS idx_grievances_draft_request_id '
+            'ON grievances(draft_request_id) WHERE draft_request_id IS NOT NULL'
+        )
+        violations = check_foreign_key_integrity(con)
+        if violations:
+            raise ValueError(f'Foreign key violations after migration v4: {violations}')
+        set_schema_version(con, 4)
+
+
 def validate_backup(backup_path: str) -> bool:
     """Validate a backup SQLite database using PRAGMA integrity_check.
 
@@ -522,6 +551,9 @@ def init_db(db_path: str, data_dir: Path = DEFAULT_DATA_DIR) -> dict:
         if current_version == 2:
             migrate_to_version_3(con)
             current_version = 3
+        if current_version == 3:
+            migrate_to_version_4(con)
+            current_version = 4
         if current_version == SCHEMA_VERSION_CURRENT:
             pass
         elif current_version > SCHEMA_VERSION_CURRENT:
