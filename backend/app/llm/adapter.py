@@ -478,6 +478,28 @@ class LLMAdapter:
                 self._cache.pop(old_k, None)
         return result
 
+    def _trace(self, result: "LLMResult", language: str = "") -> None:
+        try:
+            from app.observability import trace
+            s = result.structured or {}
+            trace("llm_inference", {
+                "component": "llm_adapter",
+                "provider": result.provider,
+                "model_id": result.model_id,
+                "mode": result.mode,
+                "real_call": result.real_call,
+                "latency_ms": result.latency_ms,
+                "error_type": type(result.error).__name__ if result.error else None,
+                "category_id": s.get("category_id"),
+                "detected_language": s.get("detected_language") or language,
+                "grounding_applied": s.get("grounding_applied"),
+                "summary_grounding": s.get("summary_grounding"),
+                "multiple_issues": s.get("multiple_issues"),
+                "fallback_used": result.mode != "llm_inference",
+            })
+        except Exception:
+            pass
+
     def analyze_grievance(self, description: str, language: str = "en", broad_location: str = "") -> LLMResult:
         """Analyze a grievance description and return structured advisory extraction."""
         allowed = sorted(_load_allowed_categories())
@@ -501,12 +523,13 @@ class LLMAdapter:
         result = self.generate(prompt)
         if result.ok and result.structured:
             grounded = _ground_structured(result.structured, description, broad_location)
-            return LLMResult(
+            result = LLMResult(
                 ok=result.ok, real_call=result.real_call, provider=result.provider,
                 model_id=result.model_id, mode=result.mode, latency_ms=result.latency_ms,
                 text=result.text, structured=grounded, error=result.error,
                 raw_response_preview=result.raw_response_preview,
             )
+        self._trace(result, language)
         return result
 
 
