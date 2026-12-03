@@ -88,6 +88,9 @@ class ComplaintState(TypedDict, total=False):
     audit_trace: List[Dict[str, Any]]
     auto_close_decision: Dict[str, Any]
 
+    # LLM advisory (never authoritative; policy remains deterministic)
+    llm_advisory: Dict[str, Any]
+
 
 def _initial_state(
     description: str,
@@ -126,6 +129,7 @@ def _initial_state(
         "action_result": {},
         "audit_trace": [],
         "auto_close_decision": {},
+        "llm_advisory": {},
     }
 
 
@@ -170,12 +174,48 @@ def _audit(state: ComplaintState, node: str, action: str, **safe_fields: Any) ->
 # ---------------------------------------------------------------------------
 
 def intake_node(state: ComplaintState) -> Dict[str, Any]:
-    """Node 1: M2 IntakeService → recommendation-only structured draft."""
+    """Node 1: M2 IntakeService + optional LLM advisory (advisory only, never authoritative)."""
     intake = IntakeInput(
         raw_description=state["raw_description"],
         language_hints=state.get("language", "en"),
     )
     draft = IntakeService(k=3).build_structured_draft(intake)
+
+    llm_advisory: Dict[str, Any] = {"mode": "disabled", "real_call": False}
+    try:
+        from app.llm import get_llm_adapter
+        adapter = get_llm_adapter()
+        llm_result = adapter.analyze_grievance(
+            state["raw_description"],
+            language=state.get("language", "en"),
+            broad_location=state.get("broad_location", ""),
+        )
+        llm_advisory = {
+            "mode": llm_result.mode,
+            "real_call": llm_result.real_call,
+            "provider": llm_result.provider,
+            "model_id": llm_result.model_id,
+            "latency_ms": llm_result.latency_ms,
+            "structured": llm_result.structured,
+            "error": llm_result.error,
+        }
+        if llm_result.ok and llm_result.structured:
+            s = llm_result.structured
+            if s.get("summary") and not draft.get("llm_summary"):
+                draft["llm_summary"] = s["summary"]
+            if s.get("sentiment") and not draft.get("advisory_sentiment_llm"):
+                draft["advisory_sentiment_llm"] = s["sentiment"]
+            if s.get("issue_type") and not draft.get("issue_type"):
+                draft["issue_type_llm"] = s["issue_type"]
+            if s.get("category_id") and not draft.get("candidate_category_id"):
+                draft["llm_suggested_category_id"] = s["category_id"]
+                draft["llm_suggested_category_confidence"] = s.get("confidence", 0.0)
+            if s.get("clarifying_questions") and not draft.get("open_questions"):
+                draft["open_questions"] = s["clarifying_questions"]
+            draft["llm_advisory"] = llm_advisory
+    except Exception as exc:
+        llm_advisory = {"mode": "error_fallback", "real_call": False, "error": str(exc)[:200]}
+        draft["llm_advisory"] = llm_advisory
 
     candidate = draft.get("candidate_category_id")
     confidence = float(draft.get("candidate_confidence") or 0.0)
@@ -185,14 +225,18 @@ def intake_node(state: ComplaintState) -> Dict[str, Any]:
         "extracted_facts": list(draft.get("extracted_facts", [])),
         "candidate_category_id": candidate,
         "candidate_confidence": confidence,
-        "effective_category_id": candidate,  # policy may override with protected meaning
+        "effective_category_id": candidate,
         "open_questions": list(draft.get("open_questions", [])),
+        "llm_advisory": llm_advisory,
         "audit_trace": _audit(
             state, "intake", "structured_draft_generated",
             candidate_category_id=candidate,
             retrieval_status=draft.get("source_mode", "lexical_fallback"),
             abstention_reason=draft.get("abstention_reason"),
             is_protected=bool(draft.get("is_protected", False)),
+            llm_mode=llm_advisory.get("mode"),
+            llm_real_call=llm_advisory.get("real_call"),
+            llm_model=llm_advisory.get("model_id"),
         ),
     }
 
@@ -682,6 +726,7 @@ def run_graph(
             "needs_clarification": bool(first_values.get("needs_clarification")),
             "editable_draft": first_values.get("draft", {}),
             "open_questions": first_values.get("open_questions", []),
+            "llm_advisory": first_values.get("llm_advisory", {}),
             "final_state": safe_final(first_values),
             "audit_trace": first_values.get("audit_trace", []),
         }
@@ -695,6 +740,7 @@ def run_graph(
             "paused_at": [],
             "resumed": False,
             "terminal_before_confirmation": True,
+            "llm_advisory": first_values.get("llm_advisory", {}),
             "final_state": safe_final(first_values),
             "audit_trace": first_values.get("audit_trace", []),
         }
@@ -739,6 +785,7 @@ def run_graph(
         "thread_id": thread,
         "trace_id": trail.trace_id,
         "trace_saved": trace_saved,
+        "llm_advisory": final_values.get("llm_advisory", first_values.get("llm_advisory", {})),
         # Initial pause position (workflow history); `awaiting_confirmation`
         # below reflects the FINAL state, so a rejected event is not reported
         # as still awaiting a confirmation it already consumed.

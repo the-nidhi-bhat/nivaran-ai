@@ -64,6 +64,29 @@ export async function addIncidentMember(incident_id:string,grievance_id:string,k
 export async function listIncidentMembers(incident_id:string,key:string):Promise<{incident_id:string;members:IncidentMember[]}>{
   return request<{incident_id:string;members:IncidentMember[]}>(`/api/incident-members/${encodeURIComponent(incident_id)}`,{headers:{'X-Demo-Admin-Key':key},cache:'no-store'});
 }
+export type ApprovedIncidentGroup={
+  incident_id:string;status:string;rationale:string;category_id:string;broad_location:string;
+  members:Array<{grievance_id:string;status:string}>;merged:boolean;individual_identities_preserved:boolean;
+};
+export async function approveIncidentCandidate(body:{
+  category_id:string;broad_location:string;grievance_ids:string[];rationale:string;incident_id?:string;
+},key:string):Promise<ApprovedIncidentGroup>{
+  return request<ApprovedIncidentGroup>('/api/incident-groups/approve',adminRequest('POST','/api/incident-groups/approve',body,key));
+}
+export async function splitIncidentMember(incident_id:string,grievance_id:string,key:string):Promise<{
+  incident_id:string;grievance_id:string;removed:boolean;members_remaining:number;grievance_preserved:boolean;
+}>{
+  return request(`/api/incident-members/${encodeURIComponent(incident_id)}/${encodeURIComponent(grievance_id)}`,adminRequest('DELETE',`/api/incident-members/${incident_id}/${grievance_id}`,undefined,key));
+}
+export type SlaScanAlert=SlaAlert&{alert_key?:string;notification_id?:string;persisted:boolean;created_at?:string;historical_baseline?:Record<string,unknown>};
+export type SlaScanResult={
+  scanned:number;preexisting_alerts:number;persisted_count:number;duplicate_count:number;
+  as_of:string;simulated_clock:boolean;simulated_days_ahead:number;analysis_mode:string;model_trained:boolean;
+  alerts:SlaScanAlert[];
+};
+export async function scanSlaEscalations(simulate_days_ahead:number,key:string):Promise<SlaScanResult>{
+  return request<SlaScanResult>(`/api/officer/sla/scan?simulate_days_ahead=${encodeURIComponent(simulate_days_ahead)}`,adminRequest('POST',`/api/officer/sla/scan?simulate_days_ahead=${simulate_days_ahead}`,undefined,key));
+}
 export async function createNotification(grievance_id:string,channel:string,state:string,key:string,event_key?:string):Promise<Notification>{
   return request<Notification>('/api/notifications',adminRequest('POST','/api/notifications',{grievance_id,channel,state,...(event_key?{event_key}:{})},key));
 }

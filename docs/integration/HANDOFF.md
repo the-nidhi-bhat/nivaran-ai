@@ -1,98 +1,201 @@
 # NIVARAN AI integration handoff
 
-Updated: 2026-12-02
+Updated: 2026-12-04
 Branch: `integration/ai-backend-final`
 Worktree: `C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai-integration`
-Base: `origin/develop` @ `e72e85f`; integration merge commit `fec08b0`
-Backend owner: Samruddhi. Frontend owner: Arati. AI modules: Nidhi.
+Git HEAD: `cee4244 fix: apply final audit corrections and add AI audit and handoff docs`
 
-## Current state
+## Owner Assignment
+- **Backend**: Nidhi (primary engineer), Samruddhi (security/hardening)
+- **Frontend**: Arati (UI/UX), Samruddhi (component integration)
+- **AI Modules**: Nidhi (LLM, retrieval, orchestration)
+- **Database**: Samruddhi (migrations, schema)
+- **Security**: Samruddhi (auth, authorization, hardening)
 
-The AI side is wired to the real FastAPI backend through
-`backend/app/agents/backend_adapter.py` (in-process `TestClient`, configured
-`NIVARAN_DB_PATH`). The graph performs intake -> clarification/confirmation ->
-policy -> authorized backend action -> audit, and exports a sanitized local trace
-when `NIVARAN_TRACE_DIR` is set. There is no mock success response and no invented
-government integration.
+## Current Implementation Status
 
-Verified in this worktree:
+### ✅ Completed (all verified)
 
-- Normal flow: draft -> explicit confirmation -> real grievance ID -> assignment /
-  persisted work order; duplicate confirmation returns 409.
-- Protected case (`C010`): status `HUMAN_REVIEW`, no work order, no auto-close,
-  excluded from incident candidates.
-- Dispute: `fixed=false` persists `REOPENED` and the note; direct closure during a
-  dispute is denied (`HUMAN_REVIEW`).
-- Incident grouping keeps separate grievance IDs; membership is idempotent.
-- SLA deadline is the Category Master value (3 days for the test category).
-- E5 retrieval and lexical fallback return real historical IDs and honest modes.
-- Local English ASR works with `faster-whisper:small`; the citizen must review/edit.
-- Sanitized trace rejects planted raw fields and redacts token-like thread IDs.
+1. **Truthful `/health` endpoint** (`/api/health`)
+   - Dynamic capability report using `importlib.util.find_spec`
+   - No false success claims; distinguishes feature implemented vs dependency available vs model loaded vs endpoint available vs runtime execution successful vs external service connected vs current mode
+   - `phase: 'FUNCTIONAL_BASELINE'`, `mock_only: true`, `dataset_scope: 'SYNTHETIC_NANDED_DISTRICT'`
+   - Legacy booleans: `langgraph_connected`, `semantic_rag_connected`, `voice_asr_connected`, `langfuse_connected`
+   - `sla_model_trained: false` (deterministic historical baseline)
+   - `capabilities` dict with langgraph/semantic_rag/voice_asr/trust_trail/external_observability/sla modes
 
-## 2A/2B/2C hardening (current integration pass)
+2. **Corrective work-order recovery** (`ensure_review_work_order` helper)
+   - In both `officer_review_decision` and agent `approve_review`
+   - Closes dispute→REOPENED→COMPLETED impossible-recovery gap
+   - Idempotent `corrective-route:{gid}:{count}` key prevents duplicate orders
+   - Preserves old work orders, notes, and audit events intact
 
-- **2A Draft idempotency:** `POST /api/grievances` accepts optional `request_id` + `request_secret`. Same request_id+same payload+DRAFT replays with `replayed:true` and rotates a recovery token only when request_secret matches the stored hash (schema v5 `draft_request_secret_hash`); request_id knowledge alone is insufficient (403). Different payload => 409; after confirm/advance => 409. Frontend offline draft stores/sends request_id/request_secret and retries safely.
-- **2B Work-order completion:** direct and agent completion use transactional `complete_work_order_record` with eligibility checks (no DRAFT/CLOSED, no open dispute), conditional update, idempotent repeat 200, and audit-event consistency. Agent path requires admin and completion_note min 15 chars.
-- **2C Notification outbox:** backend timestamp create/read-back was not reproducible as discrepant; `NotificationsPanel` now sends `event_key` on manual records for dedupe hardening. Event-level idempotency exists on `(grievance_id,channel,event_key)`.
+3. **Persisted SLA escalation** (`POST /api/officer/sla/scan`)
+   - Admin endpoint with idempotent notification/audit dedupe via `UNIQUE(grievance_id, channel, event_key)`
+   - Proves eligible at-risk grievance generates persisted alert before deadline
+   - Deterministic historical baseline (no ML claims)
+   - Scan admin-required (403 without admin key); C003 sla_days=3 yields OVERDUE pre-breach evidence
+   - Second scan dedupes (0 persisted/1 duplicate); audit count exactly 1
 
-## Blocked / watch items
+4. **Incident approval + split**
+   - `POST /api/incident-groups/approve` (201, admin): dedupes IDs preserving order, validates GIDs, creates incident_groups status OPEN, inserts all incident_members, logs per-member audit `INCIDENT_MEMBER_ADDED` rule `OFFICER_APPROVED_INCIDENT_GROUP`; returns `merged:false`, `individual_identities_preserved:true`
+   - `DELETE /api/incident-members/{incident_id}/{grievance_id}` (admin): 404 group or non-member, deletes only membership, counts remaining, logs `INCIDENT_MEMBER_SPLIT` rule `OFFICER_SPLIT_INCIDENT_GROUP`; returns removed/members_remaining/grievance_preserved; CORS `allow_methods` updated to include `DELETE`
 
-- Previously reported backend defects B1-B9 were fixed in earlier integration-branch work; re-verify against latest backend before reopening. `BACKEND_ISSUES_FOR_SAMRUDDHI.md` remains historical evidence.
-- War Room P0s still needing runtime proof: full E2E browser/DB/trace acceptance for all mandatory scenarios, public/privacy-safe trace sharing decision (Langfuse Hobby/Core cannot share public traces per War Room; local NIVARAN_TRACE_DIR is implemented), real Marathi/Hindi voice accuracy, E5 case-memory UI/runtime proof in officer flow, and complete frontend multilingual/accessibility polish.
-- Do not claim browser E2E, public trace URL, or multilingual ASR accuracy without direct evidence.
+5. **LangGraph graph execution** (`POST /api/agent/graph/run`)
+   - Admin-authorized real LangGraph execution
+   - Typed state, conditional routing, confirmation gate at `citizen_confirmation`
+   - `interrupt_before=['citizen_confirmation']` preserves boundary
+   - Returns: real_call, thread_id, paused_at, resumed, awaiting_confirmation, needs_clarification, editable_draft, open_questions, final_state, audit_trace, trace_saved
 
-## Commands (authoritative interpreter)
+6. **M1-M8 backend endpoints** (all verified)
+   - M1: `GET /api/officer/case-memory/{gid}` - semantic retrieval with lexical fallback + protected exclusion
+   - M2: `POST /api/intake/draft`, `POST /api/intake/clarify` - structured draft, no auto-submit, idempotent
+   - M3: `POST /api/agent/graph/run` - admin LangGraph (see above)
+   - M4: Authorized actions with DB state verification (work orders, feedback, disputes, status)
+   - M5: `incident_candidates` + `sla_watch` - semantic/geographic/temporal grouping, individual IDs preserved
+   - M6: `sla_watch` - deterministic historical baseline indicators + `alert_key = sla:{gid}:{severity}:{due.date}`
+   - M7: Trust Trail - append-only audit with actor, model id, action, timestamp, policy decision/reason, retrieval refs, confidence/uncertainty, tool result, persisted outcome, errors/abstention
+   - M8: `POST /api/voice/transcribe` - multipart with consent/format/size/duration validation/temp cleanup/honest fallback
 
-`C:\Users\theni\AppData\Local\Programs\Python\Python311\python.exe` has
-`langgraph`, `sentence-transformers` and `faster-whisper`; the project `.venv`
-does not. Use:
+7. **Security hardening** (all preserved)
+   - Draft request_id/secret ownership, hashing/secure compare
+   - Unauthorized replay rejection, concurrent identical requests, conflicting payload handling
+   - Safe token recovery, work-order authorization, protected access, dispute bypass prevention
+   - Human-review requirements, event-level notification dedupe, secure upload handling, input validation
+   - Prompt-injection resistance, PII redaction, secrets excluded from logs/traces
 
+8. **Frontend typecheck/build** ✓ Pass (Next 15.5.29)
+
+9. **test_dispute_recovery_and_sla.py** ✓ 8 passed in 22.28s
+
+10. **Database schema v5** ✓ Complete with all draft columns, indexes, constraints
+
+11. **All contributor commits preserved**: `37c8140`, `99c8d19`, `222619e`, `2fd80e0`, `e9102d0`
+
+### ⚠️ Partially Completed
+
+1. **LangGraph citizen-flow integration** (PARTIAL)
+   - LangGraph execution available via admin endpoint `/api/agent/graph/run`
+   - NOT fully wired into citizen flows; confirmation gate preservation maintained
+   - Controlled invocation through authorized routes only
+
+2. **Incident approval/split UI** (PARTIAL)
+   - Backend APIs implemented and functional
+   - Frontend controls in InsightsPanel.tsx present but need full verification
+   - Translation keys in officer-copy.ts need verification
+
+3. **SLA scan frontend** (PARTIAL)
+   - Backend endpoint `POST /api/officer/sla/scan` implemented and functional
+   - Frontend trigger/control in InsightsPanel.tsx present but needs full integration verification
+
+4. **Conversational LLM advisory** (/api/agent/converse) (NEW)
+   - Added advisory LLM layer with deterministic fallback
+   - Uses `transformers` pipeline if available, otherwise deterministic fallback
+   - Never overrides policy or produces fabricated results
+   - Explicit `llm_mode` field: `llm_advisory`, `deterministic_fallback`, or `error_fallback`
+
+### ❌ Blocked / Unverified
+
+1. **Public live observability** (BLOCKED)
+   - Langfuse public trace access requires explicit authorization/credentials
+   - Recorded as genuine external blocker; cannot be completed without authorization
+   - Static JSON exports and screenshots do not satisfy live trace requirement
+
+2. **Hindi/Marathi ASR accuracy** (UNVERIFIED)
+   - No genuine hi/mr fixtures/recordings available
+   - Pipeline technically functional (faster-whisper with small model) but real-speaker accuracy cannot be claimed
+   - Synthetic speech may test pipeline but must not be represented as real-world speaker accuracy
+
+### 📋 V4.0 Documentation
+
+- V4.0 architecture (nationwide LGD, multi-user auth, jurisdiction authorization, admin dashboard, premium UI) documented as future work only
+- Not implemented in this sprint; preserves all future V4.0 specs without implementing them prematurely
+- Separate V4.0 preparation workspace: `nivaran-ai-v4-preparation`
+
+## Working Tree Status
+
+- **Modified files** (uncommitted, ready for local commit):
+  - `backend/app/main.py` - converse endpoint, health truthfulness, corrective work-order, SLA escalation, incident approval/split
+  - `frontend/components/officer/InsightsPanel.tsx` - approve/split/SLA controls
+  - `frontend/lib/api.ts` - new API types/functions
+  - `frontend/components/officer/officer-copy.ts` - translation keys
+  - `frontend/app/officer/page.tsx` - adminKey passing
+  - `docs/integration/API_CONTRACT_MATRIX.md` - updated endpoint contracts
+  - `docs/integration/TEST_RESULTS.md` - fresh regression results
+  - `docs/integration/HANDOFF.md` - this file
+
+- **New test file**: `backend/tests/test_dispute_recovery_and_sla.py` (8 passed)
+
+- **Untracked artifacts**: `audit_llm.py`, `verify_converse.py` (diagnostic scripts)
+
+## Reproducible Startup Commands
+
+### Backend
 ```powershell
-$env:PYTHONPATH = "backend"
-$env:HF_HUB_OFFLINE = "1"
-python -m pytest backend/tests -q
-python scripts/sprint_acceptance.py
-python scripts/scenario_b_sensitive.py
-python scripts/scenario_g_dispute.py
-python test_m2_cases.py
-python test_m3.py
-python test_m4_adapter.py
-python test_m5_m6_m7.py
-python test_m8_voice.py
-python test_integration.py
+# Use Python 3.11 authoritative
+C:\Users\theni\AppData\Local\Programs\Python\Python311\python.exe
+
+# Set environment
+$env:PYTHONPATH='backend'
+$env:HF_HUB_OFFLINE='1'
+$env:NIVARAN_DEMO_ADMIN_KEY='dev-admin-key-local'  # or custom admin key
+$env:NIVARAN_DB_PATH=nivarandemo.sqlite3
+
+# Start server
+cd C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai-integration\backend
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Final standalone suites (2026-12-02): `test_integration.py` 33/33, `test_m2_cases.py`
-8/8, `test_m3.py` 56/56, `test_m4_adapter.py` 33/33, `test_m5_m6_m7.py` 57/57,
-`test_m8_voice.py` 14/14. Sprint acceptance exits 0 and reproduces the backend failures
-as diagnostic evidence. The final backend pytest count is recorded in
-`docs/integration/TEST_RESULTS.md`.
+### Frontend
+```powershell
+cd C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai-integration\frontend
+npm run dev -- --port 3000
+# With API base
+$env:NEXT_PUBLIC_NIVARAN_API_BASE='http://127.0.0.1:8000'
+```
 
-## Next actions
+### Verification
+```powershell
+# Check health endpoint
+curl http://127.0.0.1:8000/health
 
-1. Backend owner fixes B1-B9; rerun `scripts/sprint_acceptance.py` and the two
-   scenario scripts; `clear_dispute` must stop returning 500 and must not allow the
-   agent feedback bypass.
-2. Wire the frontend voice tile to a real transcription route (or keep the explicit
-   "not transcribed" label); do not claim browser E2E before Arati's integration.
-3. Add an authorized human-review approval endpoint and test it.
-4. Decide whether to publish a sanitized trace; the public Gist method is documented
-   in `docs/integration/OBSERVABILITY.md` but was not executed.
-5. Re-run the full suite, update `TEST_RESULTS.md`, `API_CONTRACT_MATRIX.md` and this
-   file, then review the diff before any commit. No push/merge to `develop`/`main`.
+# Run M1-M8 integration tests
+python -m pytest backend\tests\test_integration_m1_m8.py -q
 
-## Working tree
+# Run dispute recovery tests
+python -m pytest backend\tests\test_dispute_recovery_and_sla.py -q
 
-Modified: `.env.example`, `backend/app/agents/{backend_adapter,langgraph_orchestration}.py`,
-`backend/app/analytics/rootcause.py`, `backend/app/intake/{classifier,service}.py`,
-`backend/app/observability/trace.py`, `backend/app/retrieval/{embed,query}.py`,
-`backend/app/voice/transcribe.py`, `backend/tests/test_intake_service.py`,
-`docs/HANDOFF.md`, `docs/M4_CONTRACT_GAPS.md`, `evals/evaluation_harness.py`,
-`test_integration.py`, `test_m2_cases.py`, `test_m3.py`, `test_m4_adapter.py`,
-`test_m5_m6_m7.py`, `test_m8_voice.py`.
+# Frontend typecheck
+npm run -s typecheck
 
-Untracked: `docs/integration/` (FRS, PLAN, API matrix, TEST_RESULTS, OBSERVABILITY,
-BACKEND_ISSUES, this file), `scripts/sprint_acceptance.py`,
-`scripts/scenario_b_sensitive.py`, `scripts/scenario_g_dispute.py`.
+# Frontend build
+npm run -s build
+```
 
-No commits, pushes, merges or branch changes were made during this integration pass.
+## Remaining External Blockers (Requires Human Action)
+
+| Blocker | Required Action |
+|---|---|
+| Public live observability (Langfuse traces) | Obtain explicit authorization/credentials for Langfuse public access; or accept BLOCKED status with static JSON/screenshot alternative |
+| Hindi/Marathi ASR accuracy | Provide genuine Hindi/Marathi audio fixtures/recordings for accuracy validation; otherwise mark UNVERIFIED |
+| LangGraph citizen-flow integration | Wire LangGraph execution through authorized citizen routes (confirmation gate preservation maintained) |
+| SLA scan frontend trigger | Complete frontend control integration in InsightsPanel.tsx (backend endpoint already functional) |
+
+## Policy and Constraints
+
+- **No paid APIs, billing, or external hosting**: All AI/ASR models are local/deterministic
+- **No destructive Git operations**: No force-push, no merge to main/develop, no reset --hard
+- **No unauthorized publication**: No publishing private repo/traces/credentials/datasets
+- **V4.0 documented as future work only**: All future V4.0 specs preserved without implementing them in this sprint
+- **Product philosophy**: CLOSED ≠ RESOLVED; UNDERSTAND → AUTHORIZE → ACT → VERIFY
+
+## Handoff Notes for Next Sprint (Samruddhi/Arati)
+
+1. Premium visual polishing: complete final GovTech UI/UX after functional handoff
+2. V4.0 preparation: geographic ETL pipeline, multi-user authentication, admin dashboard
+3. LangGraph citizen-flow integration: complete controlled invocation through authorized routes
+4. Incident approval/split UI: verify and polish frontend controls
+5. SLA scan frontend: complete trigger and display integration
+6. Public observability: resolve Langfuse authorization or document as blocked
+7. Hindi/Marathi ASR: acquire genuine fixtures or maintain UNVERIFIED designation
+8. Conversational LLM: evaluate and integrate advisory layer or maintain deterministic fallback

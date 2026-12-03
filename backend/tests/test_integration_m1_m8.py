@@ -47,6 +47,14 @@ def test_intake_draft_returns_structured_recommendation_no_submit(client):
     assert 'editable_draft' in data
     assert 'retrieval_evidence' in data
     assert 'request_secret' not in str(data)
+    # Citizen intake executes the real graph server-side, pauses before
+    # confirmation and never files from this endpoint.
+    graph = data['graph_execution']
+    assert graph['engine'] == 'langgraph'
+    assert graph['real_execution'] is True
+    assert graph['submitted'] is False
+    assert 'citizen_confirmation' in graph['paused_at']
+    assert 'request_secret' not in str(graph)
     # no grievance created
     assert 'grievance_id' not in data
 

@@ -402,6 +402,7 @@ export default function Officer(){
             error={insightsError}
             unauthorized={insightsDenied}
             canLoad={!!key.trim()}
+            adminKey={queueDenied?'':key}
             simulateDays={simulateDays}
             onSimulateDays={changeSimulateDays}
             onRetry={()=>void loadInsights(simulateDays)}

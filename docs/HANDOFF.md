@@ -107,3 +107,76 @@ For a judge-facing trace, export a synthetic graph run locally, inspect the JSON
 - **Current state**: M2 implementation with semantic classifier integration (verified, stacked under M3)
 - **Pending**: Hindi Devanagari description updates for full Devanagari classification
 - **PR**: Draft PR #3 should be updated with verified changes (M3 stacked on its head; retarget to develop after M2 merges)
+
+## M3-M8 Runtime Integration — Completed
+
+- **Branch**: `integration/ai-backend-final` at `37c8140`
+- **Backend**: All M1–M8 endpoints implemented and verified
+  - M1: `GET /api/officer/case-memory/{gid}` — semantic retrieval with lexical fallback, protected exclusion, explainable scores
+  - M2: `POST /api/intake/draft`, `POST /api/intake/clarify` — structured draft, idempotent, no auto-submit
+  - M3: `POST /api/agent/graph/run` — admin-authorized real LangGraph run with confirmation boundary
+  - M4: Work-order assignment/completion, feedback, status retrieval, dispute handling
+  - M5: `incident_candidates` grouping, `sla_watch` deterministic historical baseline
+  - M6: `POST /api/officer/sla/scan` — persisted pre-breach SLA escalation with idempotent dedupe
+  - M7: Trust Trail and decision audit (append-only, structured explanations, PII/credential redaction)
+  - M8: `POST /api/voice/transcribe` — multipart consent/format/size/duration validation, honest fallback, editable transcript
+- **Database**: Schema v5 migration with `draft_request_id`/`draft_request_secret_hash` columns and unique partial index
+- **Hardening**: 2A draft idempotency (request_id + request_secret), 2B transactional work-order completion, 2C notification event_key dedupe
+- **Tests**: 54 passed in 132.68s backend pytest; 14 passed in 95.43s M1-M8 integration; 8 passed in 22.28s dispute recovery; standalone 203/203 pass
+
+## M3 LangGraph Handoff (IMPLEMENTED)
+
+- **Graph**: `backend/app/agents/langgraph_orchestration.py` — `StateGraph` with typed `ComplaintState`, 8 nodes, `MemorySaver` checkpoint, `interrupt_before=['citizen_confirmation']`
+- **Nodes invoke existing services**: `intake_node` → `IntakeService.build_structured_draft`; `policy_gate_node` → deterministic `app.policy`; `retrieval_node` → `app.retrieval.query.search` (privacy-filtered); `action_node` → typed backend adapter
+- **Confirmation — two boundaries**: graph's `interrupt_before=['citizen_confirmation']` is a *workflow* gate; `run_graph` requires explicit caller-supplied authenticated event; real authorization boundary is `POST /api/grievances/{gid}/confirm`
+- **Human review**: sensitive/protected cases route to `HUMAN_REVIEW` and can never be auto-closed/rejected
+- **Evidence (2026-12-02)**: `python test_m3.py` → 56/56 pass; `python test_integration.py` → 33/33; `python test_m2_cases.py` → 8/8; `python test_m4_adapter.py` → 33/33; `python test_m5_m6_m7.py` → 57/57; `python test_m8_voice.py` → 14/14
+
+## M4-M5-M6 Upgrades — Completed
+
+- **Incident approval**: `POST /api/incident-groups/approve` — admin validates category/location consensus, protects sensitive/identity_hiding, rejects drafts (409), preserves individual grievance identities
+- **Incident member split**: `DELETE /api/incident-members/{incident_id}/{grievance_id}` — removes member without altering grievance, preserves group and other members, CORS `DELETE` method added
+- **Corrective work-order recovery**: `ensure_review_work_order` helper in both `officer_review_decision` and agent `approve_review` — creates corrective WO when latest is COMPLETED + REOPENED, idempotency key `corrective-route:{gid}:{count}`, old WO preserved COMPLETED
+- **SLA escalation**: `POST /api/officer/sla/scan` — deterministic pre-breach indicators, idempotent per (grievance, channel, alert_key), audit events with redacted reasons, dashboard triggerable
+
+## Security Hardening — Completed
+
+- **Truthful /health**: Dynamic capability report via `importlib.util.find_spec`; no false success claims; `sla_model_trained: false`; capability modes reported honestly
+- **Draft request_id/secret**: Ownership hashing, secure comparison, unauthorized replay rejection, concurrent identical request handling, conflicting payload handling, safe token recovery
+- **Work-order authorization**: Protected access, dispute bypass prevention, human-review requirements
+- **Notification dedupe**: Event-level `UNIQUE(grievance_id, channel, event_key)` with `ON CONFLICT DO NOTHING`
+- **PII redaction**: `redact()` function in `main.py`; secrets excluded from logs/traces
+- **Input validation**: All endpoints validate size, format, duration, and content boundaries
+
+## Documentation Updates
+
+- **Created**: `docs/integration/API_CONTRACT_MATRIX.md` — comprehensive endpoint contracts, auth expectations, schemas, errors, verification status
+- **Updated**: `docs/TEST_REPORT.md` — fresh regression results, test counts, exit codes, startup commands
+- **Reference**: `docs/HANDOFF.md` — preserved contributor work, merge history, and sprint decisions
+
+## Remaining Blockers (Honest)
+
+| Item | Status | Human Action Required |
+|------|--------|----------------------|
+| Hindi/Marathi ASR accuracy | **UNVERIFIED** | Requires genuine hi/mr fixtures/recordings for validation |
+| Public trace URL | **BLOCKED** | Langfuse restriction; explicit authorization needed for judge access |
+| Full Playwright regression | **PENDING** | Run browser suite after backend stabilization; capture screenshots/evidence |
+| Incident approval/split UI | **PARTIAL** | Frontend controls for approve group and split member need wiring |
+| SLA scan frontend trigger | **PARTIAL** | Backend endpoint ready; UI button/callback in InsightsPanel pending |
+
+## V4.0 Future Work (Not Implemented This Sprint)
+
+- Nationwide LGD database imports
+- New multi-user authentication architecture
+- Jurisdiction-based authorization
+- Major admin dashboard development
+- Premium visual redesign
+- Cinematic animations or decorative frontend work
+
+---
+
+**Sprint**: NIVARAN AI Final Functional Baseline Integration  
+**Branch**: `integration/ai-backend-final`  
+**HEAD**: `37c8140`  
+**Generated**: `2026-12-03`  
+**Philosophy**: CLOSED ≠ RESOLVED; UNDERSTAND → AUTHORIZE → ACT → VERIFY

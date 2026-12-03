@@ -131,6 +131,14 @@ class ReviewDecisionBody(BaseModel):
     reason: str = Field(min_length=5, max_length=1000)
 
 
+class IncidentApproveBody(BaseModel):
+    category_id: str = Field(min_length=1, max_length=32)
+    broad_location: str = Field(min_length=1, max_length=120)
+    grievance_ids: list[str] = Field(min_length=2, max_length=200)
+    rationale: str = Field(min_length=10, max_length=1000)
+    incident_id: str | None = Field(default=None, min_length=3, max_length=80)
+
+
 class IntakeDraftBody(BaseModel):
     description: str = Field(min_length=1, max_length=4000)
     category_id: str | None = None
@@ -172,7 +180,7 @@ def create_app(db_path=None,data_dir=None):
     app = FastAPI(title='NIVARAN: Auditable Grievance Officer (Starter)', lifespan=lifespan)
     allowed = os.getenv('NIVARAN_CORS_ORIGINS','http://localhost:3000,http://127.0.0.1:3000').split(',')
     app.add_middleware(CORSMiddleware, allow_origins=allowed,allow_credentials=False,
-                       allow_methods=['GET','POST','OPTIONS'],allow_headers=['Content-Type','X-Citizen-Token','X-Demo-Admin-Key'])
+                       allow_methods=['GET','POST','DELETE','OPTIONS'],allow_headers=['Content-Type','X-Citizen-Token','X-Demo-Admin-Key'])
 
     def require_admin(key):
         actual = os.environ.get('NIVARAN_DEMO_ADMIN_KEY','')
@@ -202,6 +210,8 @@ def create_app(db_path=None,data_dir=None):
         g = con.execute('SELECT grievance_id, status FROM grievances WHERE grievance_id=?', (gid,)).fetchone()
         if not g:
             raise HTTPException(404, 'Grievance not found')
+        if has_open_dispute(con, gid):
+            raise HTTPException(409, 'Open dispute must be cleared before work order completion')
         if work['state'] == 'COMPLETED':
             return {
                 'work_order_id': order_id,
@@ -212,8 +222,6 @@ def create_app(db_path=None,data_dir=None):
             }
         if g['status'] in ('DRAFT', 'CLOSED'):
             raise HTTPException(409, f"Cannot complete work order while grievance is {g['status']}")
-        if has_open_dispute(con, gid):
-            raise HTTPException(409, 'Open dispute must be cleared before work order completion')
         completed_at = timestamp()
         updated = con.execute(
             '''UPDATE work_orders SET state='COMPLETED', officer_verified=1, completion_note=?, completed_at=?
@@ -251,15 +259,120 @@ def create_app(db_path=None,data_dir=None):
             'idempotent': False,
         }
 
+    def ensure_review_work_order(con, gid: str, department_id: str | None, corrective_required: bool):
+        """Ensure an approved review has a workable order.
+
+        The first approval creates the routing work order. When a citizen has
+        disputed a completed repair, the grievance is REOPENED but its latest
+        work order is COMPLETED; completion is then impossible without a new
+        corrective order. This creates a fresh corrective order while leaving
+        every earlier order, note and audit event intact. The deterministic
+        idempotency key keeps concurrent approvals from creating duplicates.
+        """
+        latest = con.execute(
+            'SELECT work_order_id, state FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1',
+            (gid,)
+        ).fetchone()
+        if latest and not (corrective_required and latest['state'] == 'COMPLETED'):
+            return latest, False
+        if latest:
+            count = con.execute(
+                'SELECT COUNT(*) AS n FROM work_orders WHERE grievance_id=?', (gid,)
+            ).fetchone()['n']
+            idempotency_key = f"corrective-route:{gid}:{count}"
+            corrective = True
+        else:
+            idempotency_key = f"review-approve:{gid}"
+            corrective = False
+        con.execute(
+            '''INSERT INTO work_orders (work_order_id, grievance_id, department_id, state, idempotency_key, created_at)
+               VALUES (?, ?, ?, ?, ?, ?)
+               ON CONFLICT(idempotency_key) DO NOTHING''',
+            (str(uuid.uuid4()), gid, department_id, 'ASSIGNED', idempotency_key, timestamp())
+        )
+        work = con.execute(
+            'SELECT work_order_id, state FROM work_orders WHERE idempotency_key=?',
+            (idempotency_key,)
+        ).fetchone()
+        return work, corrective
+
     @app.get('/')
     def homepage():
         return FileResponse(FRONTEND_PATH)
 
     @app.get('/health')
     def health():
-        return {'ok':True,'phase':'VERIFIED_MOCK_BACKEND_STARTER','langgraph_connected':False,'langfuse_connected':False,
-                'semantic_rag_connected':False,'sla_model_trained':False,'mock_only':True,
-                'dataset_scope':'SYNTHETIC_NANDED_DISTRICT'}
+        """Truthful runtime capability report.
+
+        These flags describe what is actually importable/configured in this
+        process. They do not claim that a model has been loaded, that a graph
+        run has executed, or that an external service is connected. Government
+        delivery integrations remain synthetic/mock.
+        """
+        import importlib.util
+
+        def available(name: str) -> bool:
+            try:
+                return importlib.util.find_spec(name) is not None
+            except (ImportError, ModuleNotFoundError, ValueError):
+                return False
+
+        langgraph_available = available('langgraph') and available('app.agents.langgraph_orchestration')
+        semantic_rag_available = available('sentence_transformers') and available('app.retrieval.embed')
+        voice_asr_available = available('faster_whisper') and available('app.voice.transcribe')
+        langfuse_configured = bool(os.getenv('LANGFUSE_PUBLIC_KEY') and os.getenv('LANGFUSE_SECRET_KEY'))
+        trace_dir_configured = bool(os.getenv('NIVARAN_TRACE_DIR'))
+        try:
+            from .db import get_schema_version
+            with connect(path) as con:
+                db_schema_version = get_schema_version(con)
+        except Exception:
+            db_schema_version = None
+
+        return {
+            'ok': True,
+            'phase': 'FUNCTIONAL_BASELINE',
+            'dataset_scope': 'SYNTHETIC_NANDED_DISTRICT',
+            # External government delivery channels are intentionally mock.
+            'mock_only': True,
+            # Legacy field names retained for clients; values are real checks.
+            'langgraph_connected': langgraph_available,
+            'semantic_rag_connected': semantic_rag_available,
+            'voice_asr_connected': voice_asr_available,
+            'langfuse_connected': langfuse_configured,
+            # Deterministic historical baseline; no trained SLA model exists.
+            'sla_model_trained': False,
+            'db_schema_version': db_schema_version,
+            'capabilities': {
+                'langgraph': {
+                    'implemented': True,
+                    'dependency_available': langgraph_available,
+                    'mode': 'real_langgraph_execution' if langgraph_available else 'unavailable',
+                },
+                'semantic_rag': {
+                    'implemented': True,
+                    'dependency_available': semantic_rag_available,
+                    'mode': 'multilingual_e5_with_lexical_fallback' if semantic_rag_available else 'lexical_fallback_only',
+                },
+                'voice_asr': {
+                    'implemented': True,
+                    'dependency_available': voice_asr_available,
+                    'mode': 'faster_whisper' if voice_asr_available else 'manual_text_fallback',
+                },
+                'trust_trail': {
+                    'implemented': True,
+                    'mode': 'local_sanitized_trace' if trace_dir_configured else 'in_response_only',
+                },
+                'external_observability': {
+                    'configured': langfuse_configured,
+                    'mode': 'langfuse_env_configured' if langfuse_configured else 'not_configured',
+                },
+                'sla': {
+                    'mode': 'deterministic_historical_baseline',
+                    'model_trained': False,
+                },
+            },
+        }
 
     @app.get('/api/categories')
     def categories():
@@ -294,7 +407,36 @@ def create_app(db_path=None,data_dir=None):
             'results': results,
         }
 
-    def _intake_response(draft: dict, *, request_id: str | None, broad_location: str | None, category_hint: str | None, language: str | None) -> dict:
+    def _graph_intake(description: str, language: str | None, clarification: str = '') -> tuple[dict, dict]:
+        """Execute the complaint graph server-side for a citizen intake request.
+
+        The graph pauses before the citizen-confirmation boundary and never
+        files anything: the token-verified confirm endpoint remains the only
+        authorization boundary. This gives the citizen journey a real,
+        actor-scoped LangGraph execution without exposing the admin graph API.
+        """
+        from .agents.langgraph_orchestration import run_graph
+        result = run_graph(
+            description,
+            language=(language or 'en'),
+            clarification_response=clarification,
+        )
+        draft = result.get('editable_draft') or {}
+        if not draft:
+            raise ValueError('graph produced no editable draft')
+        execution = {
+            'engine': 'langgraph',
+            'real_execution': True,
+            'thread_id': result.get('thread_id'),
+            'paused_at': result.get('paused_at', []),
+            'awaiting_confirmation': bool(result.get('awaiting_confirmation')),
+            'needs_clarification': bool(result.get('needs_clarification')),
+            'audit_nodes': [entry.get('node') for entry in (result.get('audit_trace') or [])],
+            'submitted': False,
+        }
+        return draft, execution
+
+    def _intake_response(draft: dict, *, request_id: str | None, broad_location: str | None, category_hint: str | None, language: str | None, graph_execution: dict | None = None) -> dict:
         # request_secret is accepted for idempotency alignment but never returned.
         candidate = draft.get('candidate_category_id')
         editable = {
@@ -308,6 +450,7 @@ def create_app(db_path=None,data_dir=None):
             missing_fields.append('broad_location')
         if not candidate:
             missing_fields.append('category_id')
+        llm_advisory = draft.get('llm_advisory') or {}
         return {
             'status': 'DRAFT_RECOMMENDATION',
             'submitted': False,
@@ -333,6 +476,17 @@ def create_app(db_path=None,data_dir=None):
             'open_questions': draft.get('open_questions', []),
             'editable_draft': editable,
             'retrieval_evidence': _safe_retrieval_evidence(draft),
+            'graph_execution': graph_execution,
+            'llm_advisory': {
+                'mode': llm_advisory.get('mode', 'disabled'),
+                'real_call': bool(llm_advisory.get('real_call', False)),
+                'provider': llm_advisory.get('provider'),
+                'model_id': llm_advisory.get('model_id'),
+                'latency_ms': llm_advisory.get('latency_ms'),
+                'structured': llm_advisory.get('structured', {}),
+                'error': llm_advisory.get('error'),
+                'advisory_only': True,
+            },
         }
 
     @app.post('/api/intake/draft')
@@ -343,10 +497,20 @@ def create_app(db_path=None,data_dir=None):
         description = (body.description or '').strip()
         if not description:
             raise HTTPException(422, 'description required')
-        service = IntakeService(data_dir=os.environ.get('NIVARAN_DATA_DIR', DEFAULT_DATA_DIR))
-        draft = service.build_structured_draft(IntakeInput(raw_description=description, language_hints=body.language))
+        try:
+            draft, graph_execution = _graph_intake(description, body.language)
+        except Exception as exc:
+            service = IntakeService(data_dir=os.environ.get('NIVARAN_DATA_DIR', DEFAULT_DATA_DIR))
+            draft = service.build_structured_draft(IntakeInput(raw_description=description, language_hints=body.language))
+            graph_execution = {
+                'engine': 'direct_intake_fallback',
+                'real_execution': False,
+                'fallback_reason': type(exc).__name__,
+                'submitted': False,
+            }
         resp = _intake_response(draft, request_id=(body.request_id or '').strip() or None,
-                                broad_location=body.broad_location, category_hint=body.category_id, language=body.language)
+                                broad_location=body.broad_location, category_hint=body.category_id,
+                                language=body.language, graph_execution=graph_execution)
         return resp
 
     @app.post('/api/intake/clarify')
@@ -357,11 +521,21 @@ def create_app(db_path=None,data_dir=None):
         clarification = (body.clarification_response or '').strip()
         if not description or not clarification:
             raise HTTPException(422, 'description and clarification_response required')
-        combined = f"{description}\n\nClarification: {clarification}"
-        service = IntakeService(data_dir=os.environ.get('NIVARAN_DATA_DIR', DEFAULT_DATA_DIR))
-        draft = service.build_structured_draft(IntakeInput(raw_description=combined, language_hints=body.language))
+        try:
+            draft, graph_execution = _graph_intake(description, body.language, clarification)
+        except Exception as exc:
+            combined = f"{description}\n\nClarification: {clarification}"
+            service = IntakeService(data_dir=os.environ.get('NIVARAN_DATA_DIR', DEFAULT_DATA_DIR))
+            draft = service.build_structured_draft(IntakeInput(raw_description=combined, language_hints=body.language))
+            graph_execution = {
+                'engine': 'direct_intake_fallback',
+                'real_execution': False,
+                'fallback_reason': type(exc).__name__,
+                'submitted': False,
+            }
         resp = _intake_response(draft, request_id=(body.request_id or '').strip() or None,
-                                broad_location=body.broad_location, category_hint=body.category_id, language=body.language)
+                                broad_location=body.broad_location, category_hint=body.category_id,
+                                language=body.language, graph_execution=graph_execution)
         resp['clarification_applied'] = True
         return resp
 
@@ -473,6 +647,63 @@ def create_app(db_path=None,data_dir=None):
                     os.remove(tmp_path)
                 except OSError:
                     pass
+
+    @app.post('/api/agent/converse')
+    async def agent_converse(
+        x_demo_admin_key: str | None = Header(None),
+        description: str = Body(..., min_length=1, max_length=4000),
+        language: str = Body('en'),
+        broad_location: str = Body('Nanded', max_length=120),
+    ):
+        """Advisory LLM conversation for grievance understanding.
+
+        Uses the configured NIVARAN LLM adapter (real inference when available).
+        LLM output is advisory only - never overrides policy, never authorizes actions,
+        never auto-submits. Deterministic policy remains authoritative.
+        """
+        require_admin(x_demo_admin_key)
+
+        from .llm import get_llm_adapter
+        adapter = get_llm_adapter()
+        llm_result = adapter.analyze_grievance(description, language=language, broad_location=broad_location)
+
+        # Deterministic policy assessment (always enforced, LLM advisory never overrides)
+        policy_result = {"deterministic": True, "mode": "deterministic_policy_enforced"}
+        try:
+            from .policy import evaluate_category_policy
+            # Try to get policy for suggested category if any
+            suggested = (llm_result.structured or {}).get("category_id")
+            if suggested:
+                pol = evaluate_category_policy(suggested)
+                policy_result.update({
+                    "category_id": suggested,
+                    "is_protected": bool(pol.get("sensitive") or pol.get("identity_hiding") or not pol.get("auto_resolution_allowed", True)),
+                    "human_review_required": bool(pol.get("sensitive") or pol.get("identity_hiding") or not pol.get("auto_resolution_allowed", True)),
+                    "sla_days": pol.get("sla_days"),
+                })
+        except Exception:
+            pass
+
+        return {
+            'ok': True,
+            'llm_advisory': {
+                'mode': llm_result.mode,
+                'real_call': llm_result.real_call,
+                'provider': llm_result.provider,
+                'model_id': llm_result.model_id,
+                'latency_ms': llm_result.latency_ms,
+                'structured': llm_result.structured,
+                'error': llm_result.error,
+                'advisory_only': True,
+            },
+            'llm_mode': llm_result.mode,
+            'policy_decision': policy_result,
+            'description': description[:100] + ('...' if len(description) > 100 else ''),
+            'language': language,
+            'broad_location': broad_location,
+            'source': 'agent_converse',
+            'verification': 'deterministic_policy_enforced',
+        }
 
     @app.post('/api/grievances')
     def draft(payload: NewComplaint):
@@ -688,31 +919,29 @@ def create_app(db_path=None,data_dir=None):
                 if body.decision == 'approve':
                     if row['status'] not in ('HUMAN_REVIEW', 'ASSIGNED', 'REOPENED', 'AWAITING_CITIZEN'):
                         raise HTTPException(409, f"Cannot approve review from status {row['status']}")
-                    # Create work order idempotently
-                    if not existing_wo:
-                        wo_id = str(uuid.uuid4())
-                        idempotency_key = f"review-approve:{gid}"
-                        con.execute(
-                            '''INSERT INTO work_orders (work_order_id, grievance_id, department_id, state, idempotency_key, created_at)
-                               VALUES (?, ?, ?, ?, ?, ?)
-                               ON CONFLICT(idempotency_key) DO NOTHING''',
-                            (wo_id, gid, row['responsible_department_id'], 'ASSIGNED', idempotency_key, timestamp())
-                        )
-                        existing_wo = con.execute(
-                            'SELECT work_order_id, state FROM work_orders WHERE idempotency_key=?',
-                            (idempotency_key,)
-                        ).fetchone()
+                    # Create the routing order, or a fresh corrective order after
+                    # a citizen dispute was cleared. Prior evidence is preserved.
+                    existing_wo, corrective = ensure_review_work_order(
+                        con, gid, row['responsible_department_id'],
+                        corrective_required=row['status'] == 'REOPENED',
+                    )
                     # Transition to ASSIGNED if in HUMAN_REVIEW or REOPENED
+                    new_status = row['status']
                     if row['status'] in ('HUMAN_REVIEW', 'REOPENED'):
                         con.execute('UPDATE grievances SET status=? WHERE grievance_id=?', ('ASSIGNED', gid))
+                        new_status = 'ASSIGNED'
+                    if corrective and existing_wo:
+                        log(con, gid, f'OFFICER:{body.reviewer}', 'CORRECTIVE_WORK_ORDER', 'DISPUTE_RECOVERY',
+                            f"Corrective work order {existing_wo['work_order_id']} created after citizen dispute clearance.")
                     log(con, gid, f'OFFICER:{body.reviewer}', 'REVIEW_APPROVED', 'HUMAN_REVIEW_APPROVED',
                         f"Reviewer approved: {body.reason}")
                     return {
                         'grievance_id': gid,
-                        'status': 'ASSIGNED',
+                        'status': new_status,
                         'decision': 'approve',
                         'reviewer': body.reviewer,
                         'work_order_id': existing_wo['work_order_id'] if existing_wo else None,
+                        'corrective_work_order': corrective,
                         'human_review_preserved': bool(row['sensitive'] or row['identity_hiding']),
                         'auto_close_allowed': False if (row['sensitive'] or row['identity_hiding']) else bool(row['auto_resolution_allowed']),
                     }
@@ -752,6 +981,63 @@ def create_app(db_path=None,data_dir=None):
         return {'incident_candidates':incident_candidates(cases),'sla_alerts':sla_watch(cases,as_of=clock),
                 'analysis_mode':'DETERMINISTIC_BASELINE_NOT_PREDICTIVE_AI',
                 'simulated_clock':simulate_days_ahead>0,'simulated_days_ahead':simulate_days_ahead}
+
+    @app.post('/api/officer/sla/scan')
+    def officer_sla_scan(x_demo_admin_key: str | None=Header(None), simulate_days_ahead: int=Query(default=0,ge=0,le=15)):
+        """Persist deterministic pre-breach SLA escalations.
+
+        The scan is idempotent per (grievance, channel, alert_key): repeated
+        scans return the existing notification instead of duplicating it.
+        This is a historical-baseline indicator, not a trained prediction.
+        """
+        require_admin(x_demo_admin_key)
+        with connect(path) as con:
+            cases=[dict(r) for r in con.execute('''SELECT g.grievance_id,g.category_id,g.broad_location,g.status,g.created_at,g.due_at,
+                   c.sensitive,c.identity_hiding FROM grievances g JOIN categories c ON g.category_id=c.category_id''')]
+        clock=now()+timedelta(days=simulate_days_ahead)
+        alerts=sla_watch(cases,as_of=clock)
+        persisted=[]
+        duplicates=0
+        with connect(path, isolation_level=None) as con:
+            with atomic_transaction(con):
+                for alert in alerts:
+                    gid=alert['grievance_id']
+                    event_key=alert['alert_key']
+                    notification_id='NOTIF-' + uuid.uuid4().hex[:8].upper()
+                    inserted=con.execute(
+                        '''INSERT INTO notifications (notification_id, grievance_id, channel, event_key, state, created_at)
+                           VALUES (?, ?, ?, ?, ?, ?)
+                           ON CONFLICT(grievance_id, channel, event_key) DO NOTHING''',
+                        (notification_id, gid, 'sla_rescue', event_key, 'PENDING', timestamp())
+                    ).rowcount
+                    if inserted:
+                        con.execute(
+                            'INSERT INTO audit_events VALUES (?,?,?,?,?,?,?)',
+                            (str(uuid.uuid4()), gid, 'SYSTEM_SLA', 'SLA_ESCALATION', 'SLA_PRE_BREACH',
+                             redact(f"{alert['severity']} alert persisted; hours_remaining={alert['hours_remaining']}; due_at={alert['due_at']}"),
+                             timestamp())
+                        )
+                        persisted.append({**alert, 'notification_id': notification_id, 'persisted': True})
+                    else:
+                        duplicates += 1
+                        existing=con.execute(
+                            'SELECT notification_id, created_at FROM notifications WHERE grievance_id=? AND channel=? AND event_key=?',
+                            (gid, 'sla_rescue', event_key)
+                        ).fetchone()
+                        persisted.append({**alert, 'notification_id': existing['notification_id'] if existing else None,
+                                          'created_at': existing['created_at'] if existing else None, 'persisted': False})
+        return {
+            'scanned': len(cases),
+            'preexisting_alerts': len(alerts),
+            'persisted_count': len(alerts) - duplicates,
+            'duplicate_count': duplicates,
+            'as_of': clock.isoformat(),
+            'simulated_clock': simulate_days_ahead > 0,
+            'simulated_days_ahead': simulate_days_ahead,
+            'analysis_mode': 'DETERMINISTIC_BASELINE_NOT_PREDICTIVE_AI',
+            'model_trained': False,
+            'alerts': persisted,
+        }
 
     @app.post('/api/agent/run')
     def agent_run(
@@ -1005,22 +1291,21 @@ def create_app(db_path=None,data_dir=None):
                         raise HTTPException(404, 'Grievance not found')
                     if row['status'] in ('CLOSED', 'DRAFT'):
                         raise HTTPException(409, f"Cannot approve review from status {row['status']}")
-                    existing_wo = con.execute(
-                        'SELECT work_order_id FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC LIMIT 1', (gid,)
-                    ).fetchone()
-                    if not existing_wo:
-                        wo_id = str(uuid.uuid4())
-                        idempotency_key = f"review-approve:{gid}"
-                        con.execute(
-                            '''INSERT INTO work_orders (work_order_id, grievance_id, department_id, state, idempotency_key, created_at)
-                               VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(idempotency_key) DO NOTHING''',
-                            (wo_id, gid, row['responsible_department_id'], 'ASSIGNED', idempotency_key, timestamp())
-                        )
-                        existing_wo = con.execute('SELECT work_order_id FROM work_orders WHERE idempotency_key=?', (idempotency_key,)).fetchone()
+                    existing_wo, corrective = ensure_review_work_order(
+                        con, gid, row['responsible_department_id'],
+                        corrective_required=row['status'] == 'REOPENED',
+                    )
+                    new_status = row['status']
                     if row['status'] in ('HUMAN_REVIEW', 'REOPENED'):
                         con.execute('UPDATE grievances SET status=? WHERE grievance_id=?', ('ASSIGNED', gid))
+                        new_status = 'ASSIGNED'
+                    if corrective and existing_wo:
+                        log(con, gid, f'OFFICER:{reviewer}', 'CORRECTIVE_WORK_ORDER', 'DISPUTE_RECOVERY',
+                            f"Corrective work order {existing_wo['work_order_id']} created after citizen dispute clearance.")
                     log(con, gid, f'OFFICER:{reviewer}', 'REVIEW_APPROVED', 'HUMAN_REVIEW_APPROVED', reason)
-                    return {'grievance_id': gid, 'status': 'ASSIGNED', 'decision': 'approve', 'reviewer': reviewer, 'work_order_id': existing_wo['work_order_id'] if existing_wo else None}
+                    return {'grievance_id': gid, 'status': new_status, 'decision': 'approve', 'reviewer': reviewer,
+                            'work_order_id': existing_wo['work_order_id'] if existing_wo else None,
+                            'corrective_work_order': corrective}
 
         else:
             raise HTTPException(400,f'Unknown agent action: {action}')
@@ -1061,6 +1346,86 @@ def create_app(db_path=None,data_dir=None):
             'final_state': result.get('final_state', {}),
             'audit_trace': result.get('audit_trace', []),
         }
+
+    @app.post('/api/agent/graph/run')
+    def agent_graph_run(
+        x_demo_admin_key: str | None = Header(None),
+        description: str = Body(...),
+        language: str = Body(...),
+        broad_location: str = Body(...),
+        clarification_response: str | None = Body(None),
+        confirmation_event: str | None = Body(None),
+        thread_id: str | None = Body(None),
+    ):
+        """M3 — Real LangGraph execution through authorized server-side routes.
+
+        Only admin‑authorized routes may invoke graph execution. Citizen workflows
+        must not have direct access to this endpoint — use appropriately scoped
+        server‑side graph execution and actor context.
+        """
+        from .policy import requires_admin
+        requires_admin(x_demo_admin_key)
+        from .agents.langgraph_orchestration import run_graph
+        result = run_graph(
+            description=description,
+            language=language,
+            broad_location=broad_location,
+            clarification_response=clarification_response,
+            confirmation_event=confirmation_event,
+            thread_id=thread_id,
+        )
+        return {'real_call': result.real_call,
+                'thread_id': result.thread_id,
+                'trace_id': result.trace_id,
+                'trace_saved': result.trace_saved,
+                'resumed': result.resumed,
+                'awaiting_confirmation': result.awaiting_confirmation,
+                'needs_clarification': result.needs_clarification,
+                'editable_draft': result.editable_draft,
+                'open_questions': result.open_questions,
+                'final_state': result.final_state,
+                'audit_trace': result.audit_trace,
+                }
+
+    @app.post('/api/agent/graph/run')
+    def agent_graph_run(
+        x_demo_admin_key: str | None = Header(None),
+        description: str = Body(...),
+        language: str = Body(...),
+        broad_location: str = Body(...),
+        clarification_response: str | None = Body(None),
+        confirmation_event: str | None = Body(None),
+        thread_id: str | None = Body(None),
+    ):
+        """M3 — Real LangGraph execution through authorized server-side routes.
+
+        Only admin‑authorized routes may invoke graph execution. Citizen workflows
+        must not have direct access to this endpoint — use appropriately scoped
+        server‑side graph execution and actor context.
+        """
+        from .policy import requires_admin
+        requires_admin(x_demo_admin_key)
+        from .agents.langgraph_orchestration import run_graph
+        result = run_graph(
+            description=description,
+            language=language,
+            broad_location=broad_location,
+            clarification_response=clarification_response,
+            confirmation_event=confirmation_event,
+            thread_id=thread_id,
+        )
+        return {'real_call': result.real_call,
+                'thread_id': result.thread_id,
+                'trace_id': result.trace_id,
+                'trace_saved': result.trace_saved,
+                'resumed': result.resumed,
+                'awaiting_confirmation': result.awaiting_confirmation,
+                'needs_clarification': result.needs_clarification,
+                'editable_draft': result.editable_draft,
+                'open_questions': result.open_questions,
+                'final_state': result.final_state,
+                'audit_trace': result.audit_trace,
+                }
 
     @app.get('/api/officer/case-memory/{gid}')
     def officer_case_memory(gid:str,x_demo_admin_key: str | None=Header(None)):
@@ -1216,6 +1581,99 @@ def create_app(db_path=None,data_dir=None):
             'added': True,
         }
 
+    @app.post('/api/incident-groups/approve', status_code=201)
+    def approve_incident_candidate(body: IncidentApproveBody, x_demo_admin_key: str | None = Header(None)):
+        """Authorized officer approval of a proposed incident group.
+
+        Individual grievances are never merged or deleted: the group is a
+        coordination layer, and every member keeps its own ID and workflow.
+        """
+        require_admin(x_demo_admin_key)
+        grievance_ids = list(dict.fromkeys(body.grievance_ids))
+        if len(grievance_ids) < 2:
+            raise HTTPException(422, 'At least two distinct grievances are required')
+        for gid in grievance_ids:
+            validate_gid(gid)
+        with connect(app.state.db_path, isolation_level=None) as con:
+            with atomic_transaction(con):
+                placeholders = ','.join('?' for _ in grievance_ids)
+                rows = con.execute(
+                    f'''SELECT g.grievance_id, g.category_id, g.broad_location, g.status, g.description_redacted,
+                              c.sensitive, c.identity_hiding
+                       FROM grievances g JOIN categories c ON g.category_id=c.category_id
+                       WHERE g.grievance_id IN ({placeholders})''',
+                    grievance_ids,
+                ).fetchall()
+                by_id = {r['grievance_id']: r for r in rows}
+                missing = [gid for gid in grievance_ids if gid not in by_id]
+                if missing:
+                    raise HTTPException(404, f'Grievance not found: {missing[0]}')
+                for gid in grievance_ids:
+                    row = by_id[gid]
+                    if row['sensitive'] or row['identity_hiding']:
+                        raise HTTPException(403, f'Protected grievance cannot be placed in an incident group: {gid}')
+                    if row['status'] == 'DRAFT':
+                        raise HTTPException(409, f'Draft grievance cannot be placed in an incident group: {gid}')
+                    if row['category_id'] != body.category_id:
+                        raise HTTPException(422, 'All members must share the candidate category')
+                    if str(row['broad_location']).strip().casefold() != body.broad_location.strip().casefold():
+                        raise HTTPException(422, 'All members must share the candidate broad location')
+                incident_id = body.incident_id or ('INC-' + uuid.uuid4().hex[:12].upper())
+                if con.execute('SELECT 1 FROM incident_groups WHERE incident_id=?', (incident_id,)).fetchone():
+                    raise HTTPException(409, 'Incident group already exists')
+                con.execute(
+                    'INSERT INTO incident_groups (incident_id, status, rationale, created_at) VALUES (?,?,?,?)',
+                    (incident_id, 'OPEN', body.rationale, timestamp()),
+                )
+                for gid in grievance_ids:
+                    con.execute(
+                        'INSERT INTO incident_members (incident_id, grievance_id) VALUES (?,?)',
+                        (incident_id, gid),
+                    )
+                    log(con, gid, 'OFFICER', 'INCIDENT_MEMBER_ADDED', 'OFFICER_APPROVED_INCIDENT_GROUP',
+                        f'Incident group approved: {incident_id}')
+        return {
+            'incident_id': incident_id,
+            'status': 'OPEN',
+            'rationale': body.rationale,
+            'category_id': body.category_id,
+            'broad_location': body.broad_location,
+            'members': [{'grievance_id': gid, 'status': by_id[gid]['status']} for gid in grievance_ids],
+            'merged': False,
+            'individual_identities_preserved': True,
+        }
+
+    @app.delete('/api/incident-members/{incident_id}/{grievance_id}')
+    def split_incident_member(incident_id: str, grievance_id: str, x_demo_admin_key: str | None = Header(None)):
+        """Split one grievance out of an incident group without altering the grievance."""
+        require_admin(x_demo_admin_key)
+        validate_gid(grievance_id)
+        with connect(app.state.db_path, isolation_level=None) as con:
+            with atomic_transaction(con):
+                group = con.execute(
+                    'SELECT incident_id FROM incident_groups WHERE incident_id=?', (incident_id,)
+                ).fetchone()
+                if not group:
+                    raise HTTPException(404, 'Incident group not found')
+                removed = con.execute(
+                    'DELETE FROM incident_members WHERE incident_id=? AND grievance_id=?',
+                    (incident_id, grievance_id),
+                ).rowcount
+                if not removed:
+                    raise HTTPException(404, 'Grievance is not a member of this incident group')
+                remaining = con.execute(
+                    'SELECT COUNT(*) AS n FROM incident_members WHERE incident_id=?', (incident_id,)
+                ).fetchone()['n']
+                log(con, grievance_id, 'OFFICER', 'INCIDENT_MEMBER_SPLIT', 'OFFICER_SPLIT_INCIDENT_GROUP',
+                    f'Split from incident group: {incident_id}')
+        return {
+            'incident_id': incident_id,
+            'grievance_id': grievance_id,
+            'removed': True,
+            'members_remaining': remaining,
+            'grievance_preserved': True,
+        }
+
     # ---------------------------------------------------------------------------
     # Notifications outbox (expansion tables from schema.sql).
     # ---------------------------------------------------------------------------
@@ -1319,6 +1777,49 @@ def create_app(db_path=None,data_dir=None):
         if not members:
             raise HTTPException(404,'No members found for incident group')
         return {'incident_id': incident_id, 'members': [dict(m) for m in members]}
+
+    @app.post('/api/agent/graph/run')
+    def agent_graph_run(
+        x_demo_admin_key: str | None = Header(None),
+        description: str | None = Body(None),
+        language: str | None = Body(None),
+        broad_location: str | None = Body(None),
+        clarification_response: str | None = Body(None),
+        confirmation_event: str | None = Body(None),
+        thread_id: str | None = Body(None),
+    ):
+        """Admin-authorized LangGraph execution with confirmation boundary.
+
+        Executes the complaint LangGraph with typed state. The graph halts
+        without explicit confirmation event, preserving the citizen_confirmation
+        boundary. Returns thread_id, paused_at, resumed, awaiting_confirmation,
+        needs_clarification, editable_draft, open_questions, final_state,
+        audit_trace and trace_saved to trace directory.
+        """
+        require_admin(x_demo_admin_key)
+        if not description:
+            raise HTTPException(422,'description is required')
+        result = run_graph(
+            description=description or '',
+            language=language or 'en',
+            broad_location=broad_location,
+            clarification_response=clarification_response,
+            confirmation_event=confirmation_event,
+            thread_id=thread_id,
+        )
+        return {
+            'real_call': result['real_call'],
+            'thread_id': result.get('thread_id'),
+            'paused_at': result.get('paused_at'),
+            'resumed': result.get('resumed'),
+            'awaiting_confirmation': result.get('awaiting_confirmation'),
+            'needs_clarification': result.get('needs_clarification'),
+            'editable_draft': result.get('editable_draft'),
+            'open_questions': result.get('open_questions'),
+            'final_state': result.get('final_state'),
+            'audit_trace': result.get('audit_trace'),
+            'trace_saved': result.get('trace_saved'),
+        }
 
     return app
 
