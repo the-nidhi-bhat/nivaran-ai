@@ -535,7 +535,20 @@ def init_db(db_path: str, data_dir: Path = DEFAULT_DATA_DIR) -> dict:
         if cat_departments - valid_departments or history_departments - valid_departments:
             raise ValueError('Unmapped department IDs in supplied CSVs')
     with connect(db_path, isolation_level=None) as con:
-        con.executescript(SCHEMA_PATH.read_text())
+        try:
+            con.executescript(SCHEMA_PATH.read_text())
+        except sqlite3.OperationalError as e:
+            msg = str(e)
+            if 'draft_request_id' in msg or 'draft_request_secret_hash' in msg:
+                # Existing DB pre-v4/v5: add columns before reapplying schema indexes.
+                cols = {r['name'] for r in con.execute('PRAGMA table_info(grievances)')}
+                if cols and 'draft_request_id' not in cols:
+                    con.execute('ALTER TABLE grievances ADD COLUMN draft_request_id TEXT')
+                if cols and 'draft_request_secret_hash' not in cols:
+                    con.execute('ALTER TABLE grievances ADD COLUMN draft_request_secret_hash TEXT')
+                con.executescript(SCHEMA_PATH.read_text())
+            else:
+                raise
 
         # Schema version check and migration
         table_row = con.execute(
