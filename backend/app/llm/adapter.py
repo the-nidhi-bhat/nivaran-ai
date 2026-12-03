@@ -186,6 +186,61 @@ def _validate_structured(data: dict[str, Any] | None, allowed_categories: set[st
     return out
 
 
+
+def _normalize_for_grounding(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", (text or "").lower())).strip()
+
+
+def _ground_structured(structured: dict[str, Any], description: str, broad_location: str = "") -> dict[str, Any]:
+    """Drop advisory fields not grounded in citizen-provided text. Never invent facts."""
+    if not isinstance(structured, dict) or not structured:
+        return {}
+    out = dict(structured)
+    src = _normalize_for_grounding(f"{description} {broad_location}")
+    src_tokens = set(t for t in src.split() if len(t) >= 3)
+
+    # Location hint must appear in source text
+    loc = out.get("location_hint")
+    if isinstance(loc, str) and loc.strip():
+        loc_n = _normalize_for_grounding(loc)
+        if loc_n and loc_n not in src and not any(t in src_tokens for t in loc_n.split() if len(t) >= 3):
+            out.pop("location_hint", None)
+            out["location_hint_grounding"] = "dropped_unverified"
+
+    # Summary: keep only if it has some lexical overlap with source (very loose guard)
+    summ = out.get("summary")
+    if isinstance(summ, str) and summ.strip():
+        summ_tokens = set(t for t in _normalize_for_grounding(summ).split() if len(t) >= 3)
+        overlap = len(summ_tokens & src_tokens)
+        # For non-Latin scripts, token overlap heuristic is unreliable; keep but mark unverified.
+        non_latin = sum(1 for ch in summ if ord(ch) > 127)
+        if src_tokens and overlap == 0:
+            if non_latin > max(10, len(summ) * 0.2):
+                out["summary_grounding"] = "unverified_non_latin"
+            else:
+                out.pop("summary", None)
+                out["summary_grounding"] = "dropped_unverified"
+
+    # Issue type / issues: drop tokens not grounded at all
+    issue = out.get("issue_type")
+    if isinstance(issue, str) and issue.strip():
+        it_tokens = set(t for t in _normalize_for_grounding(issue).split() if len(t) >= 3)
+        if src_tokens and not (it_tokens & src_tokens):
+            out.pop("issue_type", None)
+
+    if isinstance(out.get("issues"), list):
+        grounded_issues = []
+        for it in out["issues"]:
+            it_tokens = set(t for t in _normalize_for_grounding(str(it)).split() if len(t) >= 3)
+            if not src_tokens or (it_tokens & src_tokens):
+                grounded_issues.append(it)
+        if grounded_issues:
+            out["issues"] = grounded_issues
+        else:
+            out.pop("issues", None)
+
+    out["grounding_applied"] = True
+    return out
 class LLMAdapter:
     """Configurable, provider-independent LLM adapter."""
 
@@ -201,7 +256,8 @@ class LLMAdapter:
         self._local_model_id = ""
         self._cache: dict[str, LLMResult] = {}
         self._cache_order: list[str] = []
-        self._cache_max = 64
+        self._cache_max = 32
+        self._cache_enabled = os.getenv("NIVARAN_LLM_CACHE", "0").strip() == "1"
 
         if not self.model_id:
             if self.provider == "local":
@@ -371,16 +427,25 @@ class LLMAdapter:
                 mode="disabled", latency_ms=0, text="", structured={},
                 error=None,
             )
-        cache_key = f"{self.provider}|{self.model_id}|{hash(prompt)}"
-        cached = self._cache.get(cache_key)
-        if cached is not None and cached.ok:
-            return cached
+        cache_key = None
+        if self._cache_enabled:
+            cm_mtime = _CATEGORY_CACHE.get("mtime")
+            cache_key = f"{self.provider}|{self.model_id}|{cm_mtime}|{hash(prompt)}"
+            cached = self._cache.get(cache_key)
+            if cached is not None and cached.ok:
+                return cached
         if self.provider == "openai_compatible":
             result = self._generate_openai_compatible(prompt)
         else:
             result = self._generate_local(prompt)
-        if result.ok:
-            self._cache[cache_key] = result
+        if self._cache_enabled and cache_key and result.ok:
+            # Store without raw text/preview to reduce sensitive retention
+            safe = LLMResult(
+                ok=result.ok, real_call=result.real_call, provider=result.provider,
+                model_id=result.model_id, mode=result.mode, latency_ms=result.latency_ms,
+                text="", structured=dict(result.structured), error=result.error, raw_response_preview="",
+            )
+            self._cache[cache_key] = safe
             self._cache_order.append(cache_key)
             while len(self._cache_order) > self._cache_max:
                 old_k = self._cache_order.pop(0)
@@ -401,12 +466,22 @@ class LLMAdapter:
             "missing_information (list), clarifying_questions (list, max 3), "
             "location_hint, issue_type, multiple_issues (bool), issues (list if multiple), "
             "detected_language (en/hi/mr/mixed). "
+            "Only extract facts present in the complaint. Do not invent location, incident, or duration. "
             "Do NOT make policy decisions. Do NOT authorize actions.\n\n"
             f"Language hint: {language}\n"
             f"Broad location: {broad_location}\n"
             f"Complaint: {description[:1500]}"
         )
-        return self.generate(prompt)
+        result = self.generate(prompt)
+        if result.ok and result.structured:
+            grounded = _ground_structured(result.structured, description, broad_location)
+            return LLMResult(
+                ok=result.ok, real_call=result.real_call, provider=result.provider,
+                model_id=result.model_id, mode=result.mode, latency_ms=result.latency_ms,
+                text=result.text, structured=grounded, error=result.error,
+                raw_response_preview=result.raw_response_preview,
+            )
+        return result
 
 
 # Singleton

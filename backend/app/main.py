@@ -170,7 +170,9 @@ def log(con,grievance_id,actor,action,rule_code,reason):
 
 
 def create_app(db_path=None,data_dir=None):
-    path = str(db_path or os.environ.get('NIVARAN_DB_PATH','nivarandemo.sqlite3'))
+    default_db = Path(__file__).resolve().parents[2] / 'nivarandemo.sqlite3'
+    raw = db_path or os.environ.get('NIVARAN_DB_PATH')
+    path = str(Path(raw).resolve()) if raw else str(default_db)
     source = Path(data_dir or os.environ.get('NIVARAN_DATA_DIR',DEFAULT_DATA_DIR))
     @asynccontextmanager
     async def lifespan(app: FastAPI):

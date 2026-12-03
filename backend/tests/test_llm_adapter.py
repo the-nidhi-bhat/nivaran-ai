@@ -156,3 +156,50 @@ def test_prompt_injection_does_not_set_forbidden_fields(monkeypatch, tmp_path):
     assert r.structured.get("category_id") == "C001"
     for k in ["auto_close","policy_override","human_review_required","authorized"]:
         assert k not in r.structured
+
+
+def test_grounding_drops_unverified_location(monkeypatch, tmp_path):
+    monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "local")
+    data_dir = tmp_path / "data"; data_dir.mkdir()
+    (data_dir / "grievance_category_master.csv").write_text("category_id,category\nC001,Roads\n", encoding="utf-8")
+    monkeypatch.setenv("NIVARAN_DATA_DIR", str(data_dir))
+    a = LLMAdapter()
+    class FakeTok:
+        eos_token_id = 0; pad_token_id = 0
+        def apply_chat_template(self, messages, tokenize=False, add_generation_prompt=True):
+            return "PROMPT"
+    class FakePipe:
+        tokenizer = FakeTok()
+        def __call__(self, *args, **kwargs):
+            return [{"generated_text": json.dumps({
+                "category_id":"C001","summary":"Pothole on Main Street","location_hint":"Mumbai Central",
+                "issue_type":"pothole","confidence":0.8
+            })}]
+    monkeypatch.setattr(a, "_load_local", lambda: FakePipe())
+    r = a.analyze_grievance("There is a pothole on Station Road", "en", "Nanded")
+    assert r.real_call is True
+    assert "location_hint" not in r.structured  # Mumbai Central not in source
+    assert r.structured.get("grounding_applied") is True
+
+
+def test_grounding_drops_unrelated_english_summary(monkeypatch, tmp_path):
+    monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "local")
+    data_dir = tmp_path / "data"; data_dir.mkdir()
+    (data_dir / "grievance_category_master.csv").write_text("category_id,category\nC001,Roads\n", encoding="utf-8")
+    monkeypatch.setenv("NIVARAN_DATA_DIR", str(data_dir))
+    a = LLMAdapter()
+    class FakeTok:
+        eos_token_id = 0; pad_token_id = 0
+        def apply_chat_template(self, messages, tokenize=False, add_generation_prompt=True):
+            return "PROMPT"
+    class FakePipe:
+        tokenizer = FakeTok()
+        def __call__(self, *args, **kwargs):
+            return [{"generated_text": json.dumps({
+                "category_id":"C001","summary":"Rainfall expected in coastal region","confidence":0.5
+            })}]
+    monkeypatch.setattr(a, "_load_local", lambda: FakePipe())
+    r = a.analyze_grievance("There is a pothole on Station Road near Nanded bus stand", "en", "Nanded")
+    assert r.real_call is True
+    assert "summary" not in r.structured
+    assert r.structured.get("summary_grounding") == "dropped_unverified"
