@@ -1386,86 +1386,6 @@ def create_app(db_path=None,data_dir=None):
             'audit_trace': result.get('audit_trace', []),
         }
 
-    @app.post('/api/agent/graph/run')
-    def agent_graph_run(
-        x_demo_admin_key: str | None = Header(None),
-        description: str = Body(...),
-        language: str = Body(...),
-        broad_location: str = Body(...),
-        clarification_response: str | None = Body(None),
-        confirmation_event: str | None = Body(None),
-        thread_id: str | None = Body(None),
-    ):
-        """M3 — Real LangGraph execution through authorized server-side routes.
-
-        Only admin‑authorized routes may invoke graph execution. Citizen workflows
-        must not have direct access to this endpoint — use appropriately scoped
-        server‑side graph execution and actor context.
-        """
-        from .policy import requires_admin
-        requires_admin(x_demo_admin_key)
-        from .agents.langgraph_orchestration import run_graph
-        result = run_graph(
-            description=description,
-            language=language,
-            broad_location=broad_location,
-            clarification_response=clarification_response,
-            confirmation_event=confirmation_event,
-            thread_id=thread_id,
-        )
-        return {'real_call': result.real_call,
-                'thread_id': result.thread_id,
-                'trace_id': result.trace_id,
-                'trace_saved': result.trace_saved,
-                'resumed': result.resumed,
-                'awaiting_confirmation': result.awaiting_confirmation,
-                'needs_clarification': result.needs_clarification,
-                'editable_draft': result.editable_draft,
-                'open_questions': result.open_questions,
-                'final_state': result.final_state,
-                'audit_trace': result.audit_trace,
-                }
-
-    @app.post('/api/agent/graph/run')
-    def agent_graph_run(
-        x_demo_admin_key: str | None = Header(None),
-        description: str = Body(...),
-        language: str = Body(...),
-        broad_location: str = Body(...),
-        clarification_response: str | None = Body(None),
-        confirmation_event: str | None = Body(None),
-        thread_id: str | None = Body(None),
-    ):
-        """M3 — Real LangGraph execution through authorized server-side routes.
-
-        Only admin‑authorized routes may invoke graph execution. Citizen workflows
-        must not have direct access to this endpoint — use appropriately scoped
-        server‑side graph execution and actor context.
-        """
-        from .policy import requires_admin
-        requires_admin(x_demo_admin_key)
-        from .agents.langgraph_orchestration import run_graph
-        result = run_graph(
-            description=description,
-            language=language,
-            broad_location=broad_location,
-            clarification_response=clarification_response,
-            confirmation_event=confirmation_event,
-            thread_id=thread_id,
-        )
-        return {'real_call': result.real_call,
-                'thread_id': result.thread_id,
-                'trace_id': result.trace_id,
-                'trace_saved': result.trace_saved,
-                'resumed': result.resumed,
-                'awaiting_confirmation': result.awaiting_confirmation,
-                'needs_clarification': result.needs_clarification,
-                'editable_draft': result.editable_draft,
-                'open_questions': result.open_questions,
-                'final_state': result.final_state,
-                'audit_trace': result.audit_trace,
-                }
-
     @app.get('/api/officer/case-memory/{gid}')
     def officer_case_memory(gid:str,x_demo_admin_key: str | None=Header(None)):
         # Privacy-filtered case memory: semantic retrieval when available, lexical fallback.
@@ -1816,49 +1736,6 @@ def create_app(db_path=None,data_dir=None):
         if not members:
             raise HTTPException(404,'No members found for incident group')
         return {'incident_id': incident_id, 'members': [dict(m) for m in members]}
-
-    @app.post('/api/agent/graph/run')
-    def agent_graph_run(
-        x_demo_admin_key: str | None = Header(None),
-        description: str | None = Body(None),
-        language: str | None = Body(None),
-        broad_location: str | None = Body(None),
-        clarification_response: str | None = Body(None),
-        confirmation_event: str | None = Body(None),
-        thread_id: str | None = Body(None),
-    ):
-        """Admin-authorized LangGraph execution with confirmation boundary.
-
-        Executes the complaint LangGraph with typed state. The graph halts
-        without explicit confirmation event, preserving the citizen_confirmation
-        boundary. Returns thread_id, paused_at, resumed, awaiting_confirmation,
-        needs_clarification, editable_draft, open_questions, final_state,
-        audit_trace and trace_saved to trace directory.
-        """
-        require_admin(x_demo_admin_key)
-        if not description:
-            raise HTTPException(422,'description is required')
-        result = run_graph(
-            description=description or '',
-            language=language or 'en',
-            broad_location=broad_location,
-            clarification_response=clarification_response,
-            confirmation_event=confirmation_event,
-            thread_id=thread_id,
-        )
-        return {
-            'real_call': result['real_call'],
-            'thread_id': result.get('thread_id'),
-            'paused_at': result.get('paused_at'),
-            'resumed': result.get('resumed'),
-            'awaiting_confirmation': result.get('awaiting_confirmation'),
-            'needs_clarification': result.get('needs_clarification'),
-            'editable_draft': result.get('editable_draft'),
-            'open_questions': result.get('open_questions'),
-            'final_state': result.get('final_state'),
-            'audit_trace': result.get('audit_trace'),
-            'trace_saved': result.get('trace_saved'),
-        }
 
     return app
 
