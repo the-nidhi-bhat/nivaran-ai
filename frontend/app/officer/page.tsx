@@ -41,7 +41,7 @@ function isProtected(record:OfficerQueue['cases'][number]){
 }
 
 function eligibleOrder(queue:OfficerQueue|null,id:string){
-  const order=queue?.work_orders.find(w=>w.work_order_id===id&&w.state==='CREATED');
+  const order=queue?.work_orders.find(w=>w.work_order_id===id&&(w.state==='CREATED'||w.state==='ASSIGNED'));
   const record=queue?.cases.find(c=>c.grievance_id===order?.grievance_id);
   return !!record&&record.status==='ASSIGNED'&&!isProtected(record);
 }
@@ -278,7 +278,8 @@ export default function Officer(){
     if(completingRef.current)return;
     const orderId=selectedOrder.trim();
     const body=note.trim();
-    if(!eligibleOrder(queue,orderId)||body.length<15||!key||queueLoading)return;
+    const caseAllowsCompletion = !!selectedCase && !isProtected(selectedCase) && ['ASSIGNED','REOPENED','AWAITING_CITIZEN'].includes(selectedCase.status);
+    if((!eligibleOrder(queue,orderId) && !(!!orderId && caseAllowsCompletion)) || body.length<15 || !key || queueLoading) return;
     const gen=generation.current;
     completingRef.current=true;
     setCompleting(true);
@@ -420,7 +421,7 @@ export default function Officer(){
             note={note}
             onNoteChange={v=>{setNote(v);setResultMessage(null);}}
             onSubmit={()=>void finish()}
-            canComplete={!queueLoading&&eligibleOrder(queue,selectedOrder.trim())}
+            canComplete={!queueLoading&&(eligibleOrder(queue,selectedOrder.trim()) || (!!selectedOrder.trim() && !!selectedCase && !isProtected(selectedCase) && ['ASSIGNED','REOPENED','AWAITING_CITIZEN'].includes(selectedCase.status)))}
             completing={completing}
             resultMessage={resultMessage}
             onRetry={()=>void loadQueue()}

@@ -203,47 +203,41 @@ test.describe.serial('Citizen-officer verified lifecycle', () => {
     await shot(page, '11-officer-corrective.png');
 
     // Complete corrective work order (browser-first via ProofLock)
-    const woInput = page.locator('input[placeholder*="NIV-"], input[value^="WO-"]').first();
-    const woBox = page.getByLabel(/Selected work order ID|Work order/i).first();
-    const woField = (await woBox.isVisible().catch(() => false)) ? woBox : woInput;
-    // refresh queue to get corrective WO
+    // wait for corrective WO to exist in API, then refresh dashboard so UI queue contains it
+    let correctiveWo: any = null;
+    await expect.poll(async () => {
+      const q2 = await request.get(`${API}/api/officer/queue`, { headers: { 'X-Demo-Admin-Key': ADMIN_KEY } });
+      const q2b = await q2.json();
+      const wos2 = Array.isArray(q2b?.work_orders) ? q2b.work_orders : [];
+      correctiveWo = wos2.filter((w: any) => w.grievance_id === gid && (w.state === 'ASSIGNED' || w.status === 'ASSIGNED')).pop() || null;
+      return correctiveWo?.work_order_id || '';
+    }, { timeout: 15000 }).not.toBe('');
     await page.getByRole('button', { name: /Load dashboard|Refresh/i }).first().click().catch(() => {});
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(2500);
     const caseBtn3 = page.locator(`button:has-text("${gid}")`).first();
     if (await caseBtn3.isVisible().catch(() => false)) await caseBtn3.click();
     await page.waitForTimeout(1000);
-    const noteField = page.getByLabel(/Completion note/i).first();
-    if (await noteField.isVisible().catch(() => false)) {
-      await noteField.fill('Corrective repair completed and verified on site by officer.');
-      const recordBtn = page.getByRole('button', { name: /Record officer completion claim/i }).first();
-      if (await recordBtn.isVisible().catch(() => false) && await recordBtn.isEnabled().catch(() => false)) {
-        await recordBtn.click();
-        await page.waitForTimeout(2500);
-      }
+    const woField = page.getByLabel(/Selected work order ID/i).first();
+    await expect(woField).toBeVisible({ timeout: 10000 });
+    if (correctiveWo?.work_order_id) {
+      await woField.fill(correctiveWo.work_order_id);
+      await page.waitForTimeout(500);
     }
+    const noteField = page.getByLabel(/Completion note/i).first();
+    await expect(noteField).toBeVisible({ timeout: 10000 });
+    await noteField.fill('Corrective repair completed and verified on site by officer.');
+    const recordBtn = page.getByRole('button', { name: /Record officer completion claim/i }).first();
+    await expect(recordBtn).toBeEnabled({ timeout: 10000 });
+    await recordBtn.click();
+    await page.waitForTimeout(2500);
     await shot(page, '12-officer-corrective-completed.png');
 
-    // If browser completion didn't land, use API fallback for lifecycle continuity
-    trackRes = await request.get(`${API}/api/grievances/${encodeURIComponent(gid)}`, { headers: token ? { 'X-Citizen-Token': token } : {} });
-    body = await trackRes.json();
-    if (body.status !== 'AWAITING_CITIZEN' && body.status !== 'CLOSED') {
-      const q = await request.get(`${API}/api/officer/queue`, { headers: { 'X-Demo-Admin-Key': ADMIN_KEY } });
-      const queue = await q.json();
-      const cases = Array.isArray(queue) ? queue : (Array.isArray(queue?.cases) ? queue.cases : []);
-      const wos = Array.isArray(queue?.work_orders) ? queue.work_orders : [];
-      const item = cases.find((x: any) => x.grievance_id === gid);
-      let wo = item?.current_work_order_id || item?.work_order_id;
-      if (!wo) {
-        const woItem = wos.filter((w: any) => w.grievance_id === gid && (w.state === 'ASSIGNED' || w.status === 'ASSIGNED')).pop();
-        wo = woItem?.work_order_id;
-      }
-      if (wo) {
-        await request.post(`${API}/api/officer/work-orders/${encodeURIComponent(wo)}/complete`, {
-          headers: { 'X-Demo-Admin-Key': ADMIN_KEY, 'Content-Type': 'application/json' },
-          data: { completion_note: 'Corrective repair completed and verified on site by officer.' },
-        }).catch(() => {});
-      }
-    }
+    // Browser action must move case to awaiting citizen (API/DB assertion only)
+    await expect.poll(async () => {
+      const r = await request.get(`${API}/api/grievances/${encodeURIComponent(gid)}`, { headers: token ? { 'X-Citizen-Token': token } : {} });
+      const b = await r.json();
+      return b.status;
+    }, { timeout: 20000 }).toBe('AWAITING_CITIZEN');
 
     // Citizen confirms fixed on /track (browser-first)
     await page.goto('/track');
@@ -253,18 +247,11 @@ test.describe.serial('Citizen-officer verified lifecycle', () => {
     await page.getByRole('button', { name: /Track my complaint|Track/i }).first().click();
     await page.waitForTimeout(2500);
     const fixed = page.getByRole('button', { name: /Yes, my problem is fixed|problem is fixed/i }).first();
-    if (await fixed.isVisible().catch(() => false)) {
-      await fixed.click();
-      await page.getByRole('button', { name: /Confirm my response|Confirm/i }).first().click();
-      await page.waitForTimeout(2500);
-      await shot(page, '13-citizen-closed.png');
-    } else {
-      await request.post(`${API}/api/grievances/${encodeURIComponent(gid)}/feedback`, {
-        headers: token ? { 'X-Citizen-Token': token, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' },
-        data: { citizen_token: token, fixed: true, note: 'Verified fixed after corrective action.' },
-      }).catch(() => {});
-      await shot(page, '13-citizen-closed-api-fallback.png');
-    }
+    await expect(fixed).toBeVisible({ timeout: 15000 });
+    await fixed.click();
+    await page.getByRole('button', { name: /Confirm my response|Confirm/i }).first().click();
+    await page.waitForTimeout(2500);
+    await shot(page, '13-citizen-closed.png');
 
     trackRes = await request.get(`${API}/api/grievances/${encodeURIComponent(gid)}`, { headers: token ? { 'X-Citizen-Token': token } : {} });
     expect(trackRes.status()).toBe(200);
