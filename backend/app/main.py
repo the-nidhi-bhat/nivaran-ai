@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import hmac
 import os
+import sqlite3
 from pathlib import Path
 import re
 import secrets
@@ -777,11 +778,11 @@ def create_app(db_path=None,data_dir=None):
             },
             'llm_mode': llm_result.mode,
             'policy_decision': policy_result,
-            'description': description[:100] + ('...' if len(description) > 100 else ''),
+            'description': redact(description)[:100] + ('...' if len(redact(description)) > 100 else ''),
             'language': language,
             'broad_location': broad_location,
             'source': 'agent_converse',
-            'verification': 'deterministic_policy_enforced',
+            'verification': verification,
         }
 
     @app.post('/api/grievances')
