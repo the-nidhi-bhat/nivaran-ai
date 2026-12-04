@@ -68,6 +68,48 @@ def verify_token(row, citizen_token: str):
     if not ok:
         raise HTTPException(403,'Invalid tracking credentials')
 
+# Token rate-limiting guard (in-memory, per-grievance). Discourages brute-force
+# guessing without persisting state across restarts.
+_GRID_TOKEN_ATTEMPTS: dict[str, list[float]] = {}
+_GRID_MAX_ATTEMPTS = 50
+_GRID_WINDOW_SECONDS = 60 * 60  # 1 hour
+
+
+def _grid_prune_attempts(gid: str, now_ts: float) -> None:
+    attempts = _GRID_TOKEN_ATTEMPTS.get(gid)
+    if attempts is None:
+        return
+    cutoff = now_ts - _GRID_WINDOW_SECONDS
+    while attempts and attempts[0] < cutoff:
+        attempts.pop(0)
+    if not attempts:
+        _GRID_TOKEN_ATTEMPTS.pop(gid, None)
+
+
+def _grid_is_rate_limited(gid: str) -> bool:
+    now_ts = __import__('time').time()
+    attempts = _GRID_TOKEN_ATTEMPTS.get(gid, _grid_prune_attempts(gid, now_ts) or [])
+    return len(attempts) >= _GRID_MAX_ATTEMPTS
+
+
+def _grid_record_failure(gid: str) -> None:
+    now_ts = __import__('time').time()
+    attempts = _GRID_TOKEN_ATTEMPTS.setdefault(gid, [])
+    _grid_prune_attempts(gid, now_ts)
+    attempts.append(now_ts)
+
+
+def validate_gid(gid: str) -> None:
+    import re as _re
+    if not _re.match(r'^NIV-[0-9A-F]{10}$', gid or ''):
+        raise HTTPException(422,'Invalid grievance ID format')
+
+
+def validate_order_id(order_id: str) -> None:
+    import re as _re
+    if not _re.match(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$', order_id or ''):
+        raise HTTPException(422,'Invalid work order ID format')
+
 def policy_from(row):
     return CategoryPolicy(row['category_id'],bool(row['sensitive']),bool(row['identity_hiding']),bool(row['auto_resolution_allowed']))
 
