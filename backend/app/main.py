@@ -894,6 +894,29 @@ def create_app(db_path=None,data_dir=None):
     def _intake_response(draft: dict, *, request_id: str | None, broad_location: str | None, category_hint: str | None, language: str | None, graph_execution: dict | None = None) -> dict:
         # request_secret is accepted for idempotency alignment but never returned.
         candidate = draft.get('candidate_category_id')
+        hint_applied = False
+        hint_flags = None
+        if category_hint:
+            hint = str(category_hint).strip().upper()
+            master_path = os.path.join(os.environ.get('NIVARAN_DATA_DIR', DEFAULT_DATA_DIR), 'grievance_category_master.csv')
+            try:
+                import csv
+                with open(master_path, newline='', encoding='utf-8-sig') as fp:
+                    for row in csv.DictReader(fp):
+                        if str(row.get('category_id') or '').strip().upper() == hint:
+                            candidate = hint
+                            hint_applied = True
+                            hint_flags = row
+                            break
+            except (OSError, csv.Error, UnicodeDecodeError):
+                hint_applied = False
+        if hint_flags:
+            draft = dict(draft)
+            sensitive = str(hint_flags.get('sensitive') or '').strip().lower() == 'true'
+            identity_hiding = str(hint_flags.get('identity_hiding') or '').strip().lower() == 'true'
+            auto_resolution_allowed = str(hint_flags.get('auto_resolution_allowed') or '').strip().lower() == 'true'
+            draft['is_protected'] = sensitive or identity_hiding or not auto_resolution_allowed
+            draft['abstention_reason'] = 'SENSITIVE_HUMAN_ONLY' if draft['is_protected'] else None
         editable = {
             'description': draft.get('normalized_description', ''),
             'category_id': candidate,
@@ -943,7 +966,7 @@ def create_app(db_path=None,data_dir=None):
                 'confidence': draft.get('candidate_confidence'),
                 'abstention_reason': draft.get('abstention_reason'),
                 'category_hint_received': category_hint,
-                'category_hint_applied': False,
+                'category_hint_applied': hint_applied,
             },
             'missing_fields': missing_fields,
             'open_questions': draft.get('open_questions', []),

@@ -264,7 +264,7 @@ class LLMAdapter:
 
         if not self.model_id:
             if self.provider == "local":
-                self.model_id = "Qwen/Qwen2.5-0.5B-Instruct"
+                self.model_id = "Qwen/Qwen2.5-1.5B-Instruct"
             elif self.provider == "openai_compatible":
                 self.model_id = "gpt-3.5-turbo"
             else:

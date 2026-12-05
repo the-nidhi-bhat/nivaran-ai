@@ -5,13 +5,13 @@ LLM output is NEVER authoritative - deterministic policy (app.policy) and
 explicit citizen confirmation remain the sole authorities for actions.
 
 Supported providers (configurable via NIVARAN_LLM_PROVIDER):
-- local: transformers-based local model (default: Qwen/Qwen2.5-0.5B-Instruct)
+- local: transformers-based local model (default: Qwen/Qwen2.5-1.5B-Instruct)
 - openai_compatible: any OpenAI-compatible API (requires NIVARAN_LLM_API_KEY, NIVARAN_LLM_BASE_URL)
 - none: deterministic fallback only (no LLM inference)
 
 Environment variables:
 - NIVARAN_LLM_PROVIDER: local | openai_compatible | none (default: local)
-- NIVARAN_LLM_MODEL: model ID (default: Qwen/Qwen2.5-0.5B-Instruct for local)
+- NIVARAN_LLM_MODEL: model ID (default: Qwen/Qwen2.5-1.5B-Instruct for local)
 - NIVARAN_LLM_API_KEY: API key for openai_compatible provider
 - NIVARAN_LLM_BASE_URL: base URL for openai_compatible provider
 - NIVARAN_LLM_TIMEOUT: request timeout seconds (default: 30)
