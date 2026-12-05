@@ -17,7 +17,7 @@ The three organizer-supplied CSVs are **not all-India grievance data**. They con
 | Policy and protected handling | **WORKING** | Deterministic safety flags from dataset; never auto-close sensitive cases |
 | Mock routing / work orders | **WORKING** | Creates persisted mock work orders, local audit events; **no real messages** |
 | ProofLock baseline | **WORKING** | Blocks early close; requires officer completion assertion + citizen confirmation; disputes reopen |
-| Officer case queue | **WORKING** | Demo-key-gated REST API and Next.js interface; not real authentication |
+| Officer case queue | **PARTIAL** | Backend bearer sessions enforce role, department, ownership and geographic scope; frontend login/provisioning integration remains pending |
 | RootCause Radar | **BASELINE** | Reviewable candidate groups based on category + broad locality; not semantic clustering yet |
 | SLA Rescue | **BASELINE** | Explicit due-date alerts; optional *labeled* simulated clock; no trained model |
 | Case Memory | **BASELINE** | Privacy-filtered lexical retrieval from historic cases; **not embedding-based RAG yet** |
@@ -64,7 +64,7 @@ From the root of the cloned project:
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r backend/requirements.txt
-$env:NIVARAN_DEMO_ADMIN_KEY = "a-long-local-demo-key"
+$env:NIVARAN_AUTH_BOOTSTRAP_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(48))")
 python -m uvicorn app.main:app --app-dir backend --reload
 ```
 
@@ -72,7 +72,7 @@ python -m uvicorn app.main:app --app-dir backend --reload
 - Swagger: `http://127.0.0.1:8000/docs`
 - Legacy fallback web demo: `http://127.0.0.1:8000/`
 
-**Do not put the key in GitHub or deploy this mock officer key publicly.**
+The bootstrap token is a one-time secret for provisioning the initial regional administrator through `POST /api/auth/bootstrap-admin`. It has no default and must not be committed or logged. See [the API contract](docs/API_CONTRACT.md) for the request format and scoped staff provisioning rules.
 
 ## Start the Next.js frontend (second terminal)
 
@@ -102,7 +102,7 @@ Linux/macOS substitute `PYTHONPATH=backend python -m pytest backend/tests -q`.
 
 1. At `/citizen`, select demo category `C028` and submit a text draft, then **confirm** it.
 2. Save the returned private tracking token. It is needed for `/track`.
-3. In `/officer`, enter your **local** `NIVARAN_DEMO_ADMIN_KEY` and load the queue; see the persisted mock work order.
+3. Use an authenticated, explicitly provisioned officer or regional administrator session to load only its authorized queue. The current frontend login/provisioning flow is not yet integrated.
 4. Attempt citizen `Yes, fixed` before work completion: ProofLock refuses.
 5. Officer records a meaningful work-completion **assertion** (not independently verified repair proof).
 6. Citizen confirms fixed; only an eligible routine case closes. A citizen dispute instead reopens.

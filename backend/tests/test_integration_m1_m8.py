@@ -4,18 +4,16 @@ import wave
 import pytest
 from fastapi.testclient import TestClient
 from app.main import create_app
+from backend.tests.auth_support import attach_test_case_scope, create_test_staff
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv('NIVARAN_DEMO_ADMIN_KEY', 'test-key-not-for-production')
     monkeypatch.setenv('HF_HUB_OFFLINE', '1')
     app = create_app(str(tmp_path / 'test.sqlite3'))
     with TestClient(app) as c:
+        c.admin_headers = create_test_staff(c)
         yield c
-
-
-ADMIN = {'X-Demo-Admin-Key': 'test-key-not-for-production'}
 
 
 def make_wav_bytes(duration_s=0.5, sr=16000):
@@ -85,9 +83,10 @@ def test_case_memory_has_semantic_metadata_and_safe_shape(client):
         'category_id': 'C003', 'broad_location': 'Bhokar'
     }).json()
     gid = g['grievance_id']
+    attach_test_case_scope(client, gid)
     c = client.post(f'/api/grievances/{gid}/confirm', json={'citizen_token': g['citizen_token']})
     assert c.status_code == 200
-    r = client.get(f'/api/officer/case-memory/{gid}', headers=ADMIN)
+    r = client.get(f'/api/officer/case-memory/{gid}', headers=client.admin_headers)
     assert r.status_code == 200, r.text
     data = r.json()
     assert data['grievance_id'] == gid
@@ -111,19 +110,20 @@ def test_case_memory_protected_still_403(client):
         'description': 'Sensitive harassment complaint with private details.',
         'category_id': 'C017', 'broad_location': 'Demo Taluka'
     }).json()
+    attach_test_case_scope(client, g['grievance_id'])
     gid = g['grievance_id']
     client.post(f'/api/grievances/{gid}/confirm', json={'citizen_token': g['citizen_token']})
-    r = client.get(f'/api/officer/case-memory/{gid}', headers=ADMIN)
+    r = client.get(f'/api/officer/case-memory/{gid}', headers=client.admin_headers)
     assert r.status_code == 403
 
 
-def test_agent_graph_run_requires_admin(client):
+def test_agent_graph_run_requires_authenticated_session(client):
     r = client.post('/api/agent/graph/run', json={'description': 'Water leak in Hadgaon'})
-    assert r.status_code == 403
+    assert r.status_code == 401
 
 
 def test_agent_graph_run_returns_safe_structure(client):
-    r = client.post('/api/agent/graph/run', headers=ADMIN, json={
+    r = client.post('/api/agent/graph/run', headers=client.admin_headers, json={
         'description': 'Water pipe leaking near main road in Hadgaon for three days',
         'broad_location': 'Hadgaon',
         'language': 'en',
@@ -140,7 +140,7 @@ def test_agent_graph_run_returns_safe_structure(client):
         'description': 'Water pipe leaking in Hadgaon',
         'confirmation_event': {'confirmed': True, 'authenticated': True, 'actor': 'citizen'},
     }
-    assert client.post('/api/agent/graph/run', headers=ADMIN, json=request).status_code == 403
+    assert client.post('/api/agent/graph/run', headers=client.admin_headers, json=request).status_code == 403
     with sqlite3.connect(client.app.state.db_path) as db:
         assert db.execute('SELECT COUNT(*) FROM grievances').fetchone() == (0,)
 

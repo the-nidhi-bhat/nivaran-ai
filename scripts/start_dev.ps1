@@ -16,7 +16,6 @@ $frontendOrigin = "http://localhost:$FrontendPort"
 $frontendOrigin127 = "http://127.0.0.1:$FrontendPort"
 $env:PYTHONPATH = "backend"
 $env:NIVARAN_DB_PATH = $DbPath
-if (-not $env:NIVARAN_DEMO_ADMIN_KEY) { $env:NIVARAN_DEMO_ADMIN_KEY = "test-key-not-for-production" }
 $env:NIVARAN_CORS_ORIGINS = "$frontendOrigin,$frontendOrigin127,http://localhost:3000,http://127.0.0.1:3000"
 $env:NEXT_PUBLIC_NIVARAN_API_BASE = "http://127.0.0.1:$BackendPort"
 

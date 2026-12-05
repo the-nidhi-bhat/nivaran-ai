@@ -3,8 +3,7 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setenv('NIVARAN_DEMO_ADMIN_KEY', 'test-key-not-for-production')
+def client(tmp_path):
     app = create_app(str(tmp_path / 'test.sqlite3'))
     with TestClient(app) as c:
         yield c

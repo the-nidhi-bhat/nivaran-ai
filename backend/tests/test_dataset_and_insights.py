@@ -1,9 +1,9 @@
 from fastapi.testclient import TestClient
 from app.main import create_app
 from app.db import connect
+from backend.tests.auth_support import attach_test_case_scope, create_test_staff
 
 def test_real_directory_and_full_joins(tmp_path, monkeypatch):
-    monkeypatch.setenv('NIVARAN_DEMO_ADMIN_KEY','local-test-key')
     path=str(tmp_path/'db.sqlite3')
     with TestClient(create_app(path)) as c:
         deps=c.get('/api/departments').json()
@@ -16,7 +16,6 @@ def test_real_directory_and_full_joins(tmp_path, monkeypatch):
             assert db.execute('''SELECT count(*) FROM categories c LEFT JOIN departments d ON c.responsible_department_id=d.department_id WHERE d.department_id IS NULL''').fetchone()[0]==0
 
 def test_case_memory_heuristic_and_incident_proposals(tmp_path,monkeypatch):
-    monkeypatch.setenv('NIVARAN_DEMO_ADMIN_KEY','local-test-key')
     # Force deterministic lexical retrieval for this test (semantic RAG may be available in env)
     import app.main as main_mod
     def _lexical_search(query_text, k=5, data_dir=None):
@@ -37,10 +36,11 @@ def test_case_memory_heuristic_and_incident_proposals(tmp_path,monkeypatch):
         }
     monkeypatch.setattr(main_mod, "retrieval_search", _lexical_search)
     with TestClient(create_app(str(tmp_path/'db.sqlite3'))) as c:
-        headers={'X-Demo-Admin-Key':'local-test-key'}
+        headers=create_test_staff(c)
         def create():
             d=c.post('/api/grievances',json={'description':'Water supply pipe has been leaking for several days in our area.',
                 'category_id':'C003','broad_location':'Bhokar'}).json()
+            attach_test_case_scope(c, d['grievance_id'])
             c.post(f"/api/grievances/{d['grievance_id']}/confirm",json={'citizen_token':d['citizen_token']})
             return d
         a=create(); b=create()
@@ -51,8 +51,9 @@ def test_case_memory_heuristic_and_incident_proposals(tmp_path,monkeypatch):
         assert c.get('/api/officer/insights?simulate_days_ahead=4',headers=headers).json()['simulated_clock']
 
 def test_sensitive_not_searchable_through_general_memory(tmp_path,monkeypatch):
-    monkeypatch.setenv('NIVARAN_DEMO_ADMIN_KEY','local-test-key')
     with TestClient(create_app(str(tmp_path/'db.sqlite3'))) as c:
+        headers=create_test_staff(c)
         g=c.post('/api/grievances',json={'description':'I need to report a sensitive harassment issue confidentially.',
             'category_id':'C017','broad_location':'Nanded'}).json()
-        assert c.get(f"/api/officer/case-memory/{g['grievance_id']}",headers={'X-Demo-Admin-Key':'local-test-key'}).status_code==403
+        attach_test_case_scope(c, g['grievance_id'])
+        assert c.get(f"/api/officer/case-memory/{g['grievance_id']}",headers=headers).status_code==403

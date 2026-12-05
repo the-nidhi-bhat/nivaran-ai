@@ -11,10 +11,10 @@
 7. No precise complainant addresses or personal identifiers in public dashboards, demo videos, tracing, analytics or sample prompts.
 8. Any model/agent call must have a structured audit: actor, action, time, policy reason, tool outcome and IDs; **not private chain-of-thought**.
 
-## Demo-only security decisions
+## Local-demo security decisions
 
 - SQLite local persistence + randomly generated citizen secret token, stored as SHA-256 hash; do not save the raw token in public code or traces.
-- Officer demo key is a convenient locally configured shared key, NOT real user authentication. Use production role-based auth before external deployment.
+- The backend uses bearer sessions and server-enforced role/resource checks; the current frontend login and staff provisioning flow is not yet integrated. This local synthetic-data foundation is not a production identity assurance system.
 - `description_private` currently stored unencrypted in SQLite. Only synthetic content is permitted; protected real users must not use this app.
 - Local offline drafts stored in IndexedDB are not encrypted. We block sensitive category offline drafts in the UI; production must design encrypted storage, retention, device loss recovery and consent.
 - Simple regex redaction only handles some emails and phone numbers. It is not sufficient for public cloud traces, embeddings or live PII.
@@ -27,8 +27,18 @@
 - Browser clients send bearer tokens in `Authorization`; the API does not authenticate with cookies, so cookie-based CSRF is not applicable. Do not put bearer or tracking secrets in URLs, logs, or analytics. Any remotely reachable deployment requires TLS.
 - Public registration is citizen-only and rejects extra role fields. Staff provisioning requires an authenticated `regional_admin`; the first administrator requires a one-time `NIVARAN_AUTH_BOOTSTRAP_TOKEN` of at least 32 characters, with no default value.
 - Profile language is restricted to English, Hindi, or Marathi. Supplied district/subdistrict/locality identifiers are checked against the configured read-only V2 geography service and parent relationships.
-- Role metadata is for dashboard routing and staff provisioning only. `operational_authorization_enforced=false` is intentional: existing grievance/officer routes are not yet centrally role- or jurisdiction-authorized. Do not expose new protected operational data before Task 2C.
+- Role metadata supports dashboard routing. Operational authorization is enforced server-side for the current protected routes; frontend integration and production identity/security review remain outstanding.
 - Authentication schema changes use a separate, repeatable additive migration. Existing grievance rows and legacy high-entropy tracking-token verification are untouched; account passwords and tracking secrets are separate credentials.
+
+## Centralized operational authorization (Task 2C)
+
+- Protected operational HTTP endpoints and staff agent/business actions reject the legacy `X-Demo-Admin-Key` and require a valid account bearer session. Citizen agent workflows retain the authorized account-session or legacy tracking-token rules.
+- Citizens may access account-owned cases only as the owning user. Legacy tracking secrets remain available for unowned legacy cases and do not override an account owner.
+- Staff scope comes from explicit, V2-validated geographic assignments. A case must have a resolved incident location in that scope; residence and free-text location labels are never authorization evidence.
+- Officers additionally require a matching assigned department. Regional administrators are constrained to their explicit jurisdiction and delegated provisioning limits. Auditors are read-only.
+- Officers and regional administrators cannot access protected or identity-hiding cases. Auditors may read their in-scope sanitized form; general case-memory retrieval remains unavailable for protected cases.
+- No current role has mutation access to a protected case; protected review and dispute-clearance remain fail-closed pending an approved reviewer permission.
+- Lists and agent/business-tool operations apply the same scope and role checks. Mutations also retain deterministic policy, workflow-state and ProofLock safeguards. This implementation does not claim complete nationwide or production-ready cross-jurisdiction authorization.
 
 ## ProofLock evidence model
 

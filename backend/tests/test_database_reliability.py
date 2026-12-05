@@ -18,6 +18,7 @@ from app.db import (
     SCHEMA_VERSION_CURRENT,
 )
 from app.main import create_app
+from backend.tests.auth_support import attach_test_case_scope, create_test_staff
 
 
 def _make_db(tmp_path: Path) -> str:
@@ -95,7 +96,6 @@ def test_atomic_transaction_rolls_back_on_http_exception(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_draft_creation_atomic_via_api(tmp_path, monkeypatch):
-    monkeypatch.setenv('NIVARAN_DEMO_ADMIN_KEY', 'test-key')
     path = _make_db(tmp_path)
     app = create_app(path)
     with TestClient(app) as client:
@@ -123,10 +123,10 @@ def test_draft_creation_atomic_via_api(tmp_path, monkeypatch):
 
 
 def test_confirm_then_feedback_workflow_atomic(tmp_path, monkeypatch):
-    monkeypatch.setenv('NIVARAN_DEMO_ADMIN_KEY', 'test-key')
     path = _make_db(tmp_path)
     app = create_app(path)
     with TestClient(app) as client:
+        admin_headers = create_test_staff(client)
         r = client.post('/api/grievances', json={
             'description': 'The water supply pipe has been leaking for several days.',
             'category_id': 'C028',
@@ -135,6 +135,7 @@ def test_confirm_then_feedback_workflow_atomic(tmp_path, monkeypatch):
         assert r.status_code == 201
         gid = r.json()['grievance_id']
         token = r.json()['citizen_token']
+        attach_test_case_scope(client, gid)
 
         # Confirm
         r = client.post(f'/api/grievances/{gid}/confirm', json={'citizen_token': token})
@@ -153,7 +154,7 @@ def test_confirm_then_feedback_workflow_atomic(tmp_path, monkeypatch):
         r = client.post(
             f'/api/officer/work-orders/{wo_id}/complete',
             json={'completion_note': 'Verified repair in the demo backend.'},
-            headers={'X-Demo-Admin-Key': 'test-key'}
+            headers=admin_headers
         )
         assert r.status_code == 200
         assert r.json()['status'] == 'COMPLETED'
@@ -286,8 +287,7 @@ def test_restore_rejects_missing_backup(tmp_path):
 # API behavior unchanged tests
 # ---------------------------------------------------------------------------
 
-def test_api_responses_unchanged(tmp_path, monkeypatch):
-    monkeypatch.setenv('NIVARAN_DEMO_ADMIN_KEY', 'test-key')
+def test_api_responses_unchanged(tmp_path):
     path = _make_db(tmp_path)
     app = create_app(path)
     with TestClient(app) as client:
@@ -328,4 +328,4 @@ def test_api_responses_unchanged(tmp_path, monkeypatch):
 
         # Officer without key
         r = client.get('/api/officer/queue')
-        assert r.status_code == 403
+        assert r.status_code == 401

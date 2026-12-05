@@ -124,11 +124,12 @@ def test_missing_snapshot(http, tmp_path, monkeypatch):
     assert not absent.exists()
 
 
-def test_converse_returns_advisory_verification(http, monkeypatch):
-    monkeypatch.setenv("NIVARAN_DEMO_ADMIN_KEY", "synthetic-test-key")
+def test_converse_rejects_demo_key_authorization_bypass(http, monkeypatch):
     monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "none")
     body = {"description": "Synthetic water supply report"}
-    assert http.post("/api/agent/converse", json=body).status_code == 403
-    response = http.post("/api/agent/converse", json=body, headers={"X-Demo-Admin-Key": "synthetic-test-key"})
-    assert response.status_code == 200, response.text
-    assert response.json()["verification"] == {"submitted": False, "advisory_only": True}
+    response = http.post(
+        "/api/agent/converse",
+        json=body,
+        headers={"X-Demo-Admin-Key": "synthetic-test-key"},
+    )
+    assert response.status_code == 401, response.text

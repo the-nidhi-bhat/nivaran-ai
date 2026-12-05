@@ -19,17 +19,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app, verify_token, _FAILED_TOKEN_ATTEMPTS, _is_token_rate_limited
+from backend.tests.auth_support import attach_test_case_scope, create_test_staff
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("NIVARAN_DEMO_ADMIN_KEY", "test-key-not-for-production")
     app = create_app(str(tmp_path / "test.sqlite3"))
     with TestClient(app) as c:
+        c.admin_headers = create_test_staff(c)
+        c.auditor_headers = create_test_staff(c, role="auditor")
         yield c
 
 
-ADMIN_HEADERS = {"X-Demo-Admin-Key": "test-key-not-for-production"}
 VALID_UUID = "00000000-0000-0000-0000-000000000000"
 
 
@@ -40,6 +41,7 @@ def new_grievance(client, category="C028", description="The grievance was assign
         "broad_location": "Demo Taluka"
     })
     assert r.status_code == 201, r.text
+    attach_test_case_scope(client, r.json()["grievance_id"])
     return r.json()
 
 
@@ -118,40 +120,40 @@ def test_cannot_feedback_another_citizens_complaint(client):
 # 3. Missing and invalid officer credentials
 # ---------------------------------------------------------------------------
 
-def test_officer_queue_missing_key_403(client):
+def test_officer_queue_missing_session_401(client):
     r = client.get("/api/officer/queue")
-    assert r.status_code == 403
+    assert r.status_code == 401
 
 
-def test_officer_queue_wrong_key_403(client):
+def test_officer_queue_legacy_header_401(client):
     r = client.get("/api/officer/queue", headers={"X-Demo-Admin-Key": "wrong-key"})
-    assert r.status_code == 403
+    assert r.status_code == 401
 
 
-def test_officer_audit_missing_key_403(client):
+def test_officer_audit_missing_session_401(client):
     r = client.get("/api/officer/audit")
-    assert r.status_code == 403
+    assert r.status_code == 401
 
 
-def test_officer_insights_missing_key_403(client):
+def test_officer_insights_missing_session_401(client):
     r = client.get("/api/officer/insights")
-    assert r.status_code == 403
+    assert r.status_code == 401
 
 
-def test_officer_case_memory_missing_key_403(client):
+def test_officer_case_memory_missing_session_401(client):
     g = new_grievance(client)
     r = client.get(f"/api/officer/case-memory/{g['grievance_id']}")
-    assert r.status_code == 403
+    assert r.status_code == 401
 
 
-def test_officer_work_complete_missing_key_403(client):
+def test_officer_work_complete_missing_session_401(client):
     r = client.post(f"/api/officer/work-orders/{VALID_UUID}/complete", json={"completion_note": "x" * 20})
-    assert r.status_code == 403
+    assert r.status_code == 401
 
 
-def test_officer_work_complete_wrong_key_403(client):
+def test_officer_work_complete_legacy_header_401(client):
     r = client.post(f"/api/officer/work-orders/{VALID_UUID}/complete", headers={"X-Demo-Admin-Key": "wrong-key"}, json={"completion_note": "x" * 20})
-    assert r.status_code == 403
+    assert r.status_code == 401
 
 
 # ---------------------------------------------------------------------------
@@ -162,11 +164,11 @@ def test_citizen_token_does_not_grant_officer_access(client):
     g = new_grievance(client)
     token = g["citizen_token"]
     r = client.get("/api/officer/queue", headers={"X-Demo-Admin-Key": token})
-    assert r.status_code == 403
+    assert r.status_code == 401
     r = client.get("/api/officer/audit", headers={"X-Demo-Admin-Key": token})
-    assert r.status_code == 403
+    assert r.status_code == 401
     r = client.get(f"/api/officer/case-memory/{g['grievance_id']}", headers={"X-Demo-Admin-Key": token})
-    assert r.status_code == 403
+    assert r.status_code == 401
 
 
 # ---------------------------------------------------------------------------
@@ -189,7 +191,7 @@ def test_sensitive_case_private_description_not_leaked_in_tracking(client):
 def test_queue_masks_protected_case_description(client):
     g = new_grievance(client, category="C017", description="Sensitive harassment issue with private details.")
     client.post(f"/api/grievances/{g['grievance_id']}/confirm", json={"citizen_token": g["citizen_token"]})
-    q = client.get("/api/officer/queue", headers=ADMIN_HEADERS).json()
+    q = client.get("/api/officer/queue", headers=client.auditor_headers).json()
     protected_case = next(c for c in q["cases"] if c["grievance_id"] == g["grievance_id"])
     assert protected_case["description_redacted"] == "[PROTECTED]"
     assert "harassment" not in protected_case["description_redacted"]
@@ -198,7 +200,7 @@ def test_queue_masks_protected_case_description(client):
 def test_case_memory_blocks_protected_case(client):
     g = new_grievance(client, category="C017", description="Sensitive confidential issue.")
     client.post(f"/api/grievances/{g['grievance_id']}/confirm", json={"citizen_token": g["citizen_token"]})
-    r = client.get(f"/api/officer/case-memory/{g['grievance_id']}", headers=ADMIN_HEADERS)
+    r = client.get(f"/api/officer/case-memory/{g['grievance_id']}", headers=client.admin_headers)
     assert r.status_code == 403
 
 
@@ -207,7 +209,7 @@ def test_protected_case_not_in_incident_candidates(client):
     b = new_grievance(client, category="C017", description="Sensitive issue two.")
     client.post(f"/api/grievances/{a['grievance_id']}/confirm", json={"citizen_token": a["citizen_token"]})
     client.post(f"/api/grievances/{b['grievance_id']}/confirm", json={"citizen_token": b["citizen_token"]})
-    r = client.get("/api/officer/insights", headers=ADMIN_HEADERS).json()
+    r = client.get("/api/officer/insights", headers=client.admin_headers).json()
     all_candidate_ids = [gid for group in r["incident_candidates"] for gid in group["grievance_ids"]]
     assert a["grievance_id"] not in all_candidate_ids
     assert b["grievance_id"] not in all_candidate_ids
@@ -242,9 +244,9 @@ def test_feedback_on_closed_rejected(client):
     token = g["citizen_token"]
     gid = g["grievance_id"]
     client.post(f"/api/grievances/{gid}/confirm", json={"citizen_token": token})
-    q = client.get("/api/officer/queue", headers=ADMIN_HEADERS).json()
+    q = client.get("/api/officer/queue", headers=client.admin_headers).json()
     oid = q["work_orders"][0]["work_order_id"]
-    client.post(f"/api/officer/work-orders/{oid}/complete", headers=ADMIN_HEADERS, json={"completion_note": "x" * 20})
+    client.post(f"/api/officer/work-orders/{oid}/complete", headers=client.admin_headers, json={"completion_note": "x" * 20})
     client.post(f"/api/grievances/{gid}/feedback", json={"citizen_token": token, "fixed": True})  # closes it
     r = client.post(f"/api/grievances/{gid}/feedback", json={"citizen_token": token, "fixed": True})
     assert r.status_code == 409  # Already closed
@@ -269,11 +271,11 @@ def test_complete_work_order_twice_idempotent(client):
     token = g["citizen_token"]
     gid = g["grievance_id"]
     client.post(f"/api/grievances/{gid}/confirm", json={"citizen_token": token})
-    q = client.get("/api/officer/queue", headers=ADMIN_HEADERS).json()
+    q = client.get("/api/officer/queue", headers=client.admin_headers).json()
     oid = q["work_orders"][0]["work_order_id"]
-    r1 = client.post(f"/api/officer/work-orders/{oid}/complete", headers=ADMIN_HEADERS, json={"completion_note": "x" * 20})
+    r1 = client.post(f"/api/officer/work-orders/{oid}/complete", headers=client.admin_headers, json={"completion_note": "x" * 20})
     assert r1.status_code == 200
-    r2 = client.post(f"/api/officer/work-orders/{oid}/complete", headers=ADMIN_HEADERS, json={"completion_note": "x" * 20})
+    r2 = client.post(f"/api/officer/work-orders/{oid}/complete", headers=client.admin_headers, json={"completion_note": "x" * 20})
     assert r2.status_code == 200
     assert r2.json().get("idempotent") is True
 
@@ -287,9 +289,9 @@ def test_dispute_blocks_completion_and_closure_until_resolved(client):
     r = client.post(f"/api/grievances/{gid}/feedback", json={"citizen_token": token, "fixed": False})
     assert r.json()["status"] == "REOPENED"
     # Open dispute blocks work-order completion (atomic dispute safeguard)
-    q = client.get("/api/officer/queue", headers=ADMIN_HEADERS).json()
+    q = client.get("/api/officer/queue", headers=client.admin_headers).json()
     oid = q["work_orders"][0]["work_order_id"]
-    blocked = client.post(f"/api/officer/work-orders/{oid}/complete", headers=ADMIN_HEADERS, json={"completion_note": "x" * 20})
+    blocked = client.post(f"/api/officer/work-orders/{oid}/complete", headers=client.admin_headers, json={"completion_note": "x" * 20})
     assert blocked.status_code == 409
     # Citizen fixed=True still cannot auto-close while dispute is open
     r = client.post(f"/api/grievances/{gid}/feedback", json={"citizen_token": token, "fixed": True})
@@ -304,12 +306,12 @@ def test_dispute_blocks_completion_and_closure_until_resolved(client):
 def test_citizen_cannot_access_officer_audit(client):
     g = new_grievance(client)
     r = client.get("/api/officer/audit", headers={"X-Demo-Admin-Key": g["citizen_token"]})
-    assert r.status_code == 403
+    assert r.status_code == 401
 
 
-def test_officer_audit_requires_admin_key(client):
+def test_officer_audit_requires_session(client):
     r = client.get("/api/officer/audit")
-    assert r.status_code == 403
+    assert r.status_code == 401
 
 
 def test_tracking_audit_reasons_are_redacted(client):
@@ -323,9 +325,9 @@ def test_tracking_audit_reasons_are_redacted(client):
 
 
 def test_no_audit_write_endpoint(client):
-    r = client.put("/api/officer/audit", headers=ADMIN_HEADERS)
+    r = client.put("/api/officer/audit", headers=client.admin_headers)
     assert r.status_code == 405  # method not allowed
-    r = client.delete("/api/officer/audit", headers=ADMIN_HEADERS)
+    r = client.delete("/api/officer/audit", headers=client.admin_headers)
     assert r.status_code == 405
 
 
@@ -336,7 +338,7 @@ def test_no_audit_write_endpoint(client):
 def test_case_memory_allows_non_protected_case(client):
     g = new_grievance(client, category="C028", description="Routine complaint about something.")
     client.post(f"/api/grievances/{g['grievance_id']}/confirm", json={"citizen_token": g["citizen_token"]})
-    r = client.get(f"/api/officer/case-memory/{g['grievance_id']}", headers=ADMIN_HEADERS)
+    r = client.get(f"/api/officer/case-memory/{g['grievance_id']}", headers=client.admin_headers)
     assert r.status_code == 200
     data = r.json()
     assert data["retrieval_mode"] in ("LEXICAL_BASELINE_NOT_VECTOR_RAG", "SEMANTIC_RAG")
@@ -348,14 +350,14 @@ def test_case_memory_allows_non_protected_case(client):
 def test_case_memory_blocks_sensitive_case(client):
     g = new_grievance(client, category="C017", description="Sensitive confidential issue.")
     client.post(f"/api/grievances/{g['grievance_id']}/confirm", json={"citizen_token": g["citizen_token"]})
-    r = client.get(f"/api/officer/case-memory/{g['grievance_id']}", headers=ADMIN_HEADERS)
+    r = client.get(f"/api/officer/case-memory/{g['grievance_id']}", headers=client.admin_headers)
     assert r.status_code == 403
 
 
 def test_case_memory_blocks_identity_hiding_case(client):
     g = new_grievance(client, category="C030", description="Confidential medical-service access concern.")
     client.post(f"/api/grievances/{g['grievance_id']}/confirm", json={"citizen_token": g["citizen_token"]})
-    r = client.get(f"/api/officer/case-memory/{g['grievance_id']}", headers=ADMIN_HEADERS)
+    r = client.get(f"/api/officer/case-memory/{g['grievance_id']}", headers=client.admin_headers)
     assert r.status_code == 403
 
 
@@ -374,7 +376,7 @@ def test_invalid_grievance_id_format_confirm_422(client):
 
 
 def test_invalid_order_id_format_422(client):
-    r = client.post("/api/officer/work-orders/not-a-uuid/complete", headers=ADMIN_HEADERS, json={"completion_note": "x" * 20})
+    r = client.post("/api/officer/work-orders/not-a-uuid/complete", headers=client.admin_headers, json={"completion_note": "x" * 20})
     assert r.status_code == 422
 
 
@@ -410,31 +412,31 @@ def test_verify_token_rate_limited_returns_429():
 #--------------------------------------------------------------------------
 
 def test_agent_confirm_complaint_missing_auth(client):
-    """Agent confirm_complaint without authentication returns 403."""
+    """Agent confirm_complaint without authentication returns 401."""
     r = client.post('/api/agent/run', json={'action': 'confirm_complaint'})
-    assert r.status_code == 403  # Unauthorized, not 422
+    assert r.status_code == 401
 
 def test_agent_get_case_status_missing_auth(client):
-    """Agent get_case_status without authentication returns 403."""
+    """Agent get_case_status without authentication returns 401."""
     r = client.post('/api/agent/run', json={'action': 'get_case_status'})
-    assert r.status_code == 403  # Unauthorized, not 422
+    assert r.status_code == 401
 
 def test_list_incident_members_admin_with_group(client):
     """List incident members after creating incident group and adding grievance."""
     # Create incident group (admin auth required)
-    r = client.post('/api/incident-groups', json={'incident_id': 'INC-001', 'rationale': 'Test incident group'}, headers=ADMIN_HEADERS)
+    r = client.post('/api/incident-groups', json={'incident_id': 'INC-001', 'rationale': 'Test incident group'}, headers=client.admin_headers)
     assert r.status_code == 201, r.text
     # Add grievance to incident group
     g = new_grievance(client)
     payload = {'incident_id': 'INC-001', 'grievance_id': g['grievance_id']}
-    assert client.post('/api/incident-members', json=payload, headers=ADMIN_HEADERS).status_code == 409
+    assert client.post('/api/incident-members', json=payload, headers=client.admin_headers).status_code == 409
     with sqlite3.connect(client.app.state.db_path) as db:
         assert db.execute('SELECT COUNT(*) FROM incident_members').fetchone() == (0,)
     assert client.post(f"/api/grievances/{g['grievance_id']}/confirm", json={'citizen_token': g['citizen_token']}).status_code == 200
-    r = client.post('/api/incident-members', json={'incident_id': 'INC-001', 'grievance_id': g['grievance_id']}, headers=ADMIN_HEADERS)
+    r = client.post('/api/incident-members', json={'incident_id': 'INC-001', 'grievance_id': g['grievance_id']}, headers=client.admin_headers)
     assert r.status_code == 201, r.text
     # List incident members
-    r = client.get('/api/incident-members/INC-001', headers=ADMIN_HEADERS)
+    r = client.get('/api/incident-members/INC-001', headers=client.admin_headers)
     assert r.status_code == 200, r.text
     data = r.json()
     assert len(data['members']) >= 1
@@ -443,14 +445,14 @@ def test_create_notification_admin_valid(client):
     """Create notification with valid grievance_id and channel returns 201."""
     g = new_grievance(client)
     payload = {'grievance_id': g['grievance_id'], 'channel': 'web'}
-    assert client.post('/api/notifications', json=payload, headers=ADMIN_HEADERS).status_code == 409
+    assert client.post('/api/notifications', json=payload, headers=client.admin_headers).status_code == 409
     with sqlite3.connect(client.app.state.db_path) as db:
         assert db.execute('SELECT COUNT(*) FROM notifications').fetchone() == (0,)
     assert client.post(f"/api/grievances/{g['grievance_id']}/confirm", json={'citizen_token': g['citizen_token']}).status_code == 200
-    r = client.post('/api/notifications', json={'grievance_id': g['grievance_id'], 'channel': 'web'}, headers=ADMIN_HEADERS)
+    r = client.post('/api/notifications', json={'grievance_id': g['grievance_id'], 'channel': 'web'}, headers=client.admin_headers)
     assert r.status_code == 201, r.text
 
 def test_invalid_agent_action_with_auth(client):
     """Agent run with invalid action returns 400 (bad request)."""
-    r = client.post('/api/agent/run', json={'action': 'invalid_action'}, headers=ADMIN_HEADERS)
+    r = client.post('/api/agent/run', json={'action': 'invalid_action'}, headers=client.admin_headers)
     assert r.status_code == 400, r.text  # Unknown action

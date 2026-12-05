@@ -1,8 +1,4 @@
-"""M4 — real authorized backend adapter tests (TestClient, real create_app()).
-
-Calls ONLY existing main.py endpoints. No invented routes, no fake persistence.
-The admin key env var is set locally for the in-process app.
-"""
+"""M4 — real authorized backend adapter tests (TestClient, real create_app())."""
 import os
 import sys
 import io
@@ -16,9 +12,7 @@ os.environ["NIVARAN_DB_PATH"] = str(Path(_test_db.name) / "suite.sqlite3")
 sys.path.insert(0, str(Path(__file__).resolve().parent / "backend"))
 
 from app.agents.backend_adapter import GrievanceBackendAdapter
-
-os.environ["NIVARAN_DEMO_ADMIN_KEY"] = "test-admin-key"
-ADMIN = "test-admin-key"
+from backend.tests.auth_support import attach_test_case_scope, create_test_staff
 
 PASS = 0
 FAIL = 0
@@ -34,9 +28,9 @@ def check(label, condition, detail=""):
         print(f"  [FAIL] {label}" + (f" — {detail}" if detail else ""))
 
 
-def find_work_order(ack, adapter, grievance_id):
+def find_work_order(ack, adapter, grievance_id, access_token):
     """Read real queue rows and return a work order id for the given grievance."""
-    q = adapter.get_officer_queue(admin_key=ADMIN)
+    q = adapter.get_officer_queue(access_token=access_token)
     rows = q.payload.get("work_orders", []) or []
     for row in rows:
         if row.get("grievance_id") == grievance_id or \
@@ -52,6 +46,8 @@ print("=" * 70)
 
 adapter = GrievanceBackendAdapter()
 try:
+    staff_headers = create_test_staff(adapter.client)
+    access_token = staff_headers["Authorization"].removeprefix("Bearer ")
     # --- 1. Real submission creates a real work order for a routine case ---
     print("\n### Real submission + confirmation (routine water C003) ###")
     sub = adapter.submit_and_confirm(
@@ -64,11 +60,12 @@ try:
     check("Submission persisted", sub.success is True, f"status={sub.status}")
     check("Status ASSIGNED (non-human-review)", sub.status == "ASSIGNED", sub.status)
     gid = sub.payload.get("grievance_id")
+    attach_test_case_scope(adapter.client, gid)
     check("Grievance id present", bool(gid), str(gid))
 
     # --- 2. Officer queue (real persisted rows) ---
     print("\n### Officer queue ###")
-    q = adapter.get_officer_queue(admin_key=ADMIN)
+    q = adapter.get_officer_queue(access_token=access_token)
     check("Queue real call", q.real_call is True)
     check("Queue success", q.success is True, q.status)
     check("Queue has cases", q.payload.get("case_count", 0) >= 1,
@@ -78,12 +75,12 @@ try:
 
     # --- 3. Complete a real work order (real persistence + read-back) ---
     print("\n### Complete work order (real state change) ###")
-    order_id = find_work_order(q, adapter, gid) or "unknown"
+    order_id = find_work_order(q, adapter, gid, access_token) or "unknown"
     check("Work order id discovered", order_id != "unknown", str(order_id))
     comp = adapter.complete_work_order(
         order_id=order_id,
         completion_note="Water pipeline repair completed and verified by officer.",
-        admin_key=ADMIN,
+        access_token=access_token,
     )
     check("Complete real call", comp.real_call is True)
     check("Complete persisted", comp.success is True, f"status={comp.status}")
@@ -93,9 +90,10 @@ try:
     comp2 = adapter.complete_work_order(
         order_id=order_id,
         completion_note="Water pipeline repair completed and verified by officer.",
-        admin_key=ADMIN,
+        access_token=access_token,
     )
-    check("Repeat completion refused", comp2.status == "ALREADY_COMPLETED", comp2.status)
+    check("Repeat completion remains idempotent",
+          comp2.success is True and comp2.status == "COMPLETED", comp2.status)
 
     # --- 4. Feedback (real) ---
     print("\n### Citizen feedback (real) ###")
@@ -111,6 +109,7 @@ try:
         "description": "Garbage has not been collected for many days near the market",
         "category_id": "C003", "broad_location": "Hadgaon",
     }).json()
+    attach_test_case_scope(adapter.client, d["grievance_id"])
     # Confirm first — feedback is 409 on a DRAFT.
     adapter.client.post(f"/api/grievances/{d['grievance_id']}/confirm",
                         json={"citizen_token": d["citizen_token"]})
@@ -146,9 +145,10 @@ try:
         "description": "Streetlight near the school gate is not working at night",
         "category_id": "C003", "broad_location": "Hadgaon",
     }).json()
+    attach_test_case_scope(adapter.client, d_closed["grievance_id"])
     adapter.client.post(f"/api/grievances/{d_closed['grievance_id']}/confirm",
                         json={"citizen_token": d_closed["citizen_token"]})
-    closed_queue = adapter.get_officer_queue(admin_key=ADMIN)
+    closed_queue = adapter.get_officer_queue(access_token=access_token)
     closed_order = None
     for row in closed_queue.payload.get("work_orders", []) or []:
         if row.get("grievance_id") == d_closed["grievance_id"]:
@@ -158,7 +158,7 @@ try:
     closed_completion = adapter.complete_work_order(
         order_id=closed_order or "unknown",
         completion_note="Streetlight repaired and verified by officer.",
-        admin_key=ADMIN,
+        access_token=access_token,
     )
     check("Closure test work order completed", closed_completion.success is True,
           closed_completion.status)
@@ -194,23 +194,23 @@ try:
 
     # --- 5. Audit log (real) ---
     print("\n### Officer audit (real) ###")
-    audit = adapter.get_audit(admin_key=ADMIN)
+    audit = adapter.get_audit(access_token=access_token)
     check("Audit real call", audit.real_call is True)
     check("Audit has events", audit.payload.get("event_count", 0) >= 1,
           str(audit.payload.get("event_count")))
 
     # --- 6. Insights (real deterministic baselines) ---
     print("\n### Officer insights (deterministic) ###")
-    ins = adapter.get_insights(admin_key=ADMIN, simulate_days_ahead=0)
+    ins = adapter.get_insights(access_token=access_token, simulate_days_ahead=0)
     check("Insights real call", ins.real_call is True)
     check("Insights success", ins.success is True, ins.status)
     check("Insights payload has incident_groups",
           "incident_groups" in ins.payload, str(ins.payload))
 
-    # --- 7. Admin denial (real 403) ---
-    print("\n### Admin authorization denial ###")
-    denied = adapter.get_officer_queue(admin_key="wrong-key")
-    check("Wrong admin key denied", denied.status == "DENIED", denied.status)
+    # --- 7. Invalid session denial ---
+    print("\n### Invalid session denial ###")
+    denied = adapter.get_officer_queue(access_token="not-a-valid-session")
+    check("Invalid session denied", denied.status == "DENIED", denied.status)
     check("Denial is a real call", denied.real_call is True)
 finally:
     adapter.close()
@@ -219,7 +219,7 @@ finally:
 print("\n### Offline backend labelling ###")
 offline = GrievanceBackendAdapter(offline=True)
 try:
-    o = offline.get_officer_queue(admin_key=ADMIN)
+    o = offline.get_officer_queue(access_token=access_token)
 finally:
     offline.close()
 check("Offline not a real call", o.real_call is False)

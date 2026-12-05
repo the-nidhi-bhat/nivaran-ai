@@ -1,18 +1,21 @@
 import pytest
 from fastapi.testclient import TestClient
 from app.main import create_app
+from backend.tests.auth_support import attach_test_case_scope, create_test_staff
 
 @pytest.fixture
 def client(tmp_path,monkeypatch):
-    monkeypatch.setenv('NIVARAN_DEMO_ADMIN_KEY','test-key-not-for-production')
     app=create_app(str(tmp_path/'test.sqlite3'))
     with TestClient(app) as c:
+        c.admin_headers = create_test_staff(c)
+        c.auditor_headers = create_test_staff(c, role='auditor')
         yield c
 
 
 def new_grievance(client,category='C028',description='The grievance was assigned to the wrong department.'):
     r=client.post('/api/grievances',json={'description':description,'category_id':category,'broad_location':'Demo Taluka'})
     assert r.status_code==201,r.text
+    attach_test_case_scope(client, r.json()['grievance_id'])
     return r.json()
 
 
@@ -31,7 +34,7 @@ def test_sensitive_case_never_creates_autoclose_path(client):
     denied=client.post(f'/api/grievances/{id}/feedback',json={'citizen_token':g['citizen_token'],'fixed':True})
     assert denied.json()['auto_closed'] is False
     assert denied.json()['policy_rule']=='SENSITIVE_HUMAN_ONLY'
-    q=client.get('/api/officer/queue',headers={'X-Demo-Admin-Key':'test-key-not-for-production'}).json()
+    q=client.get('/api/officer/queue',headers=client.admin_headers).json()
     assert not q['work_orders']
 
 
@@ -44,11 +47,11 @@ def test_routine_requires_officer_completion_plus_citizen_confirmation(client):
     assert premature.json()['policy_rule']=='WORK_INCOMPLETE'
     assert premature.json()['auto_closed'] is False
     unauth=client.get('/api/officer/queue')
-    assert unauth.status_code==403
-    q=client.get('/api/officer/queue',headers={'X-Demo-Admin-Key':'test-key-not-for-production'}).json()
+    assert unauth.status_code==401
+    q=client.get('/api/officer/queue',headers=client.admin_headers).json()
     oid=q['work_orders'][0]['work_order_id']
     complete=client.post(f'/api/officer/work-orders/{oid}/complete',
-                         headers={'X-Demo-Admin-Key':'test-key-not-for-production'},
+                         headers=client.admin_headers,
                          json={'completion_note':'Verified correct department assignment in the demo backend.'})
     assert complete.status_code==200
     finish=client.post(f'/api/grievances/{gid}/feedback',json={'citizen_token':token,'fixed':True})

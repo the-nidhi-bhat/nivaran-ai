@@ -2,24 +2,24 @@
 import sqlite3
 from fastapi.testclient import TestClient
 from app.main import create_app
-
-ADMIN = {'X-Demo-Admin-Key': 'test-key-not-for-production'}
+from backend.tests.auth_support import attach_test_case_scope, create_test_staff
 
 
 def test_concurrent_work_order_completion_independent_connections(tmp_path, monkeypatch):
-    monkeypatch.setenv('NIVARAN_DEMO_ADMIN_KEY', 'test-key-not-for-production')
     db = str(tmp_path / 'concurrent.sqlite3')
     app = create_app(db)
     with TestClient(app) as client:
+        admin_headers = create_test_staff(client)
         g = client.post('/api/grievances', json={
             'description': 'Streetlight not working near the main road for three days.',
             'category_id': 'C003', 'broad_location': 'Bhokar'
         }).json()
         gid = g['grievance_id']
+        attach_test_case_scope(client, gid)
         token = g['citizen_token']
         r = client.post(f'/api/grievances/{gid}/confirm', json={'citizen_token': token})
         assert r.status_code == 200
-        q = client.get('/api/officer/queue', headers=ADMIN).json()
+        q = client.get('/api/officer/queue', headers=admin_headers).json()
         oid = q['work_orders'][0]['work_order_id']
 
     results = []
@@ -29,7 +29,7 @@ def test_concurrent_work_order_completion_independent_connections(tmp_path, monk
         try:
             app2 = create_app(db)
             with TestClient(app2) as c2:
-                resp = c2.post(f'/api/officer/work-orders/{oid}/complete', headers=ADMIN,
+                resp = c2.post(f'/api/officer/work-orders/{oid}/complete', headers=admin_headers,
                                json={'completion_note': 'Verified completion with independent connection.'})
                 results.append(resp.status_code)
         except Exception as e:

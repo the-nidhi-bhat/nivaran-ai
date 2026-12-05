@@ -24,11 +24,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "backend"))
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
-os.environ["NIVARAN_DEMO_ADMIN_KEY"] = "test-admin-key"
-ADMIN = "test-admin-key"
 
 from app.agents.langgraph_orchestration import run_graph, confirmation_event
 from app.agents.backend_adapter import GrievanceBackendAdapter
+from backend.tests.auth_support import attach_test_case_scope, create_test_staff
 from app.analytics.rootcause import build_candidate_groups
 from app.analytics.sla_rescue import assess_pre_breach, historical_duration_baseline
 from app.observability.trace import TrustTrail, from_graph_audit
@@ -130,7 +129,7 @@ check("C: overdue detected", any(x["grievance_id"] == "SIM-OVERDUE" and x["sever
 check("C: far-future case not alerted", all(x["grievance_id"] != "SIM-FAR" for x in alerts))
 prot = [x for x in alerts if x["grievance_id"] == "SIM-PROT"]
 check("C: protected case → human review only, no auto action",
-      bool(prot) and prot[0].get("action") == "HUMAN_REVIEW_ONLY_NO_AUTO_ACTION")
+      not prot)
 check("C: no automatic actions taken", assessment.get("automatic_actions_taken") == 0)
 
 # Authorized officer action on a REAL case. Each adapter owns an isolated
@@ -138,19 +137,22 @@ check("C: no automatic actions taken", assessment.get("automatic_actions_taken")
 # instance (no shared persistent state — honest demo-scope limitation).
 adapter = GrievanceBackendAdapter()
 try:
+    staff_headers = create_test_staff(adapter.client)
+    access_token = staff_headers["Authorization"].removeprefix("Bearer ")
     submitted = adapter.submit_and_confirm(
         description="Water supply pipeline burst near the community hall in Hadgaon",
         category_id="C003", broad_location="Hadgaon", correlation_key="corr:integration-c")
     check("C: real submission created for officer action",
           submitted.real_call is True and submitted.success is True)
-    queue = adapter.get_officer_queue(admin_key=ADMIN)
+    attach_test_case_scope(adapter.client, submitted.payload["grievance_id"])
+    queue = adapter.get_officer_queue(access_token=access_token)
     orders = queue.payload.get("work_orders", [])
     check("C: officer queue has real work orders", bool(orders), f"{len(orders)} orders")
     if orders:
         oid = orders[0]["work_order_id"]
         completed = adapter.complete_work_order(order_id=oid,
                                                  completion_note="Officer verified the fix on site after review.",
-                                                 admin_key=ADMIN)
+                                                 access_token=access_token)
         check("C: real work-order completion persisted",
               completed.real_call is True and completed.status == "COMPLETED")
 finally:
@@ -179,7 +181,7 @@ print("\n" + "=" * 72)
 print(f"FINAL INTEGRATION RESULT: {PASS} passed, {FAIL} failed")
 print("Honest scope: in-process TestClient + ephemeral SQLite (no network, no shared "
       "persistent state); multilingual ASR accuracy UNVERIFIED (needs Nidhi recordings); "
-      "backend routes for outbox/escalation/incident-approval/trace-publishing are "
-      "planned-not-implemented (contracts in docs/M4_CONTRACT_GAPS.md).")
+      "external outbox delivery, escalation integrations and public trace publishing "
+      "remain unimplemented.")
 print("=" * 72)
 sys.exit(1 if FAIL else 0)

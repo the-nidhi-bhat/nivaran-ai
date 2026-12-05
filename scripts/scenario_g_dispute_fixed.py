@@ -1,6 +1,6 @@
 """Scenario G (FIXED): citizen dispute persistence and the agent-path bypass.
 
-Uses a temporary SQLite database and a random demo admin key. Prints
+Uses a temporary SQLite database and an explicitly scoped test session. Prints
 evidence lines; no external service and no repository mutation beyond
 what the code naturally does.
 
@@ -19,21 +19,23 @@ from __future__ import annotations
 
 import os
 import sqlite3
-import uuid
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     db_path = str(Path(tmp) / "scenario_g.db")
     os.environ["NIVARAN_DB_PATH"] = db_path
-    os.environ["NIVARAN_DEMO_ADMIN_KEY"] = uuid.uuid4().hex
 
     from fastapi.testclient import TestClient
     from app.main import create_app
+    from backend.tests.auth_support import attach_test_case_scope, create_test_staff
 
     app = create_app()
-    admin = {"X-Demo-Admin-Key": os.environ["NIVARAN_DEMO_ADMIN_KEY"]}
     with TestClient(app, raise_server_exceptions=False) as client:
+        admin_headers = create_test_staff(client)
         # --- Setup: create grievance and confirm ---
         draft = client.post(
             "/api/grievances",
@@ -44,19 +46,20 @@ with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             },
         ).json()
         gid, token = draft["grievance_id"], draft["citizen_token"]
+        attach_test_case_scope(client, gid)
         confirmed = client.post(f"/api/grievances/{gid}/confirm", json={"citizen_token": token})
         assert confirmed.json().get("status") == "ASSIGNED", f"expected ASSIGNED, got {confirmed.json().get('status')}"
         print("G confirm 200 ASSIGNED")
 
         # --- Work order creation ---
-        queue = client.get("/api/officer/queue", headers=admin).json()
+        queue = client.get("/api/officer/queue", headers=admin_headers).json()
         order = next(w for w in queue["work_orders"] if w["grievance_id"] == gid)
         print(f"G work order created: {order['work_order_id']}")
 
         # --- Work order completion ---
         completed = client.post(
             f"/api/officer/work-orders/{order['work_order_id']}/complete",
-            headers=admin,
+            headers=admin_headers,
             json={"completion_note": "Synthetic repair completed."},
         )
         assert completed.status_code == 200
@@ -85,7 +88,6 @@ with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         # --- Agent closure during dispute must be DENIED (HUMAN_REVIEW, not CLOSED) ---
         bypass = client.post(
             "/api/agent/run",
-            headers=admin,
             json={
                 "action": "submit_feedback",
                 "payload": {"grievance_id": gid, "citizen_token": token, "fixed": True},
@@ -102,7 +104,7 @@ with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         # --- clear_dispute should succeed (200) ---
         clearance = client.post(
             "/api/agent/run",
-            headers=admin,
+            headers=admin_headers,
             json={"action": "clear_dispute", "payload": {"grievance_id": gid}},
         )
         assert clearance.status_code == 200, f"clear_dispute should return 200, got {clearance.status_code}"

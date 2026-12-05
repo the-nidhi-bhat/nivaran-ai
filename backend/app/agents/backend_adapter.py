@@ -248,14 +248,14 @@ class GrievanceBackendAdapter:
     # M4 — authorized officer / citizen actions on EXISTING endpoints only
     # ------------------------------------------------------------------
 
-    def get_officer_queue(self, *, admin_key: str) -> BackendResult:
-        """GET /api/officer/queue — read real queue + work orders (admin key)."""
+    def get_officer_queue(self, *, access_token: str) -> BackendResult:
+        """GET /api/officer/queue using an authenticated staff session."""
         if self.offline or self.client is None:
             return BackendResult(success=False, operation="get_officer_queue",
                                  real_call=False, error="BACKEND_UNAVAILABLE_OFFLINE")
         try:
             resp = self.client.get("/api/officer/queue",
-                                   headers={"X-Demo-Admin-Key": admin_key})
+                                   headers={"Authorization": f"Bearer {access_token}"})
             if resp.status_code != 200:
                 return BackendResult(success=False, operation="get_officer_queue",
                                      real_call=True, status="DENIED",
@@ -286,7 +286,7 @@ class GrievanceBackendAdapter:
                                  error=type(exc).__name__)
 
     def complete_work_order(self, *, order_id: str, completion_note: str,
-                            admin_key: str) -> BackendResult:
+                            access_token: str) -> BackendResult:
         """POST /api/officer/work-orders/{id}/complete — real persisted completion.
 
         Success is claimed only after the officer queue read-back shows the work
@@ -299,7 +299,7 @@ class GrievanceBackendAdapter:
             resp = self.client.post(
                 f"/api/officer/work-orders/{order_id}/complete",
                 json={"completion_note": completion_note},
-                headers={"X-Demo-Admin-Key": admin_key},
+                headers={"Authorization": f"Bearer {access_token}"},
             )
             if resp.status_code not in (200, 201):
                 return BackendResult(success=False, operation="complete_work_order",
@@ -313,7 +313,7 @@ class GrievanceBackendAdapter:
 
             # Read-back verification via the real queue endpoint.
             q = self.client.get("/api/officer/queue",
-                                headers={"X-Demo-Admin-Key": admin_key})
+                                headers={"Authorization": f"Bearer {access_token}"})
             if q.status_code != 200:
                 return BackendResult(success=False, operation="complete_work_order",
                                      real_call=True, status="READBACK_FAILED",
@@ -403,14 +403,14 @@ class GrievanceBackendAdapter:
                                  real_call=True, status="BACKEND_ERROR",
                                  error=type(exc).__name__)
 
-    def get_audit(self, *, admin_key: str) -> BackendResult:
-        """GET /api/officer/audit — real persisted audit events (admin key)."""
+    def get_audit(self, *, access_token: str) -> BackendResult:
+        """GET /api/officer/audit with an authenticated staff session."""
         if self.offline or self.client is None:
             return BackendResult(success=False, operation="get_audit",
                                  real_call=False, error="BACKEND_UNAVAILABLE_OFFLINE")
         try:
             resp = self.client.get("/api/officer/audit",
-                                   headers={"X-Demo-Admin-Key": admin_key})
+                                   headers={"Authorization": f"Bearer {access_token}"})
             if resp.status_code != 200:
                 return BackendResult(success=False, operation="get_audit",
                                      real_call=True, status="DENIED",
@@ -424,7 +424,7 @@ class GrievanceBackendAdapter:
                                  real_call=True, status="BACKEND_ERROR",
                                  error=type(exc).__name__)
 
-    def get_insights(self, *, admin_key: str, simulate_days_ahead: int = 0) -> BackendResult:
+    def get_insights(self, *, access_token: str, simulate_days_ahead: int = 0) -> BackendResult:
         """GET /api/officer/insights — real read-only incident/SLA insights."""
         if self.offline or self.client is None:
             return BackendResult(success=False, operation="get_insights",
@@ -432,7 +432,7 @@ class GrievanceBackendAdapter:
         try:
             resp = self.client.get(
                 f"/api/officer/insights?simulate_days_ahead={simulate_days_ahead}",
-                headers={"X-Demo-Admin-Key": admin_key},
+                headers={"Authorization": f"Bearer {access_token}"},
             )
             if resp.status_code != 200:
                 return BackendResult(success=False, operation="get_insights",
@@ -449,7 +449,7 @@ class GrievanceBackendAdapter:
                                  real_call=True, status="BACKEND_ERROR",
                                  error=type(exc).__name__)
 
-    def persist_reviewed_group(self, *, admin_key: str, grievance_ids: list[str]) -> BackendResult:
+    def persist_reviewed_group(self, *, access_token: str, grievance_ids: list[str]) -> BackendResult:
         """Record an officer-selected subset of a current backend incident candidate."""
         operation = "persist_reviewed_group"
         if self.client is None:
@@ -457,7 +457,7 @@ class GrievanceBackendAdapter:
         members = sorted(set(grievance_ids))
         if len(members) < 2:
             return BackendResult(False, operation, False, status="TWO_MEMBERS_REQUIRED")
-        headers = {"X-Demo-Admin-Key": admin_key}
+        headers = {"Authorization": f"Bearer {access_token}"}
         # A retry uses the same group and the backend's unique membership pairs.
         group_id = "INC-" + hashlib.sha256(json.dumps(members).encode()).hexdigest()
         try:

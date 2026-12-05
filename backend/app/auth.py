@@ -26,6 +26,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .db import atomic_transaction, connect
 from .geography import database as geography_database
+from .authorization import (
+    Actor,
+    get_actor,
+    resolve_geographic_scope,
+    save_user_scope,
+    scope_contains,
+)
 
 
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
@@ -43,19 +50,40 @@ _DUMMY_PASSWORD_HASH: str | None = None
 _ROLE_METADATA = {
     "citizen": {
         "dashboard": "citizen",
-        "permissions": ["dashboard.citizen"],
+        "permissions": [
+            "dashboard.citizen",
+            "grievance.create",
+            "grievance.read.own",
+            "grievance.confirm.own",
+            "grievance.feedback.own",
+        ],
     },
     "officer": {
         "dashboard": "officer",
-        "permissions": ["dashboard.officer"],
+        "permissions": [
+            "dashboard.officer",
+            "case.read.department_jurisdiction",
+            "work_order.complete.department_jurisdiction",
+            "incident.manage.department_jurisdiction",
+        ],
     },
     "regional_admin": {
         "dashboard": "regional_admin",
-        "permissions": ["dashboard.regional_admin", "staff.provision"],
+        "permissions": [
+            "dashboard.regional_admin",
+            "case.read.assigned_jurisdiction",
+            "case.manage.assigned_jurisdiction",
+            "staff.provision.delegated",
+            "audit.read.assigned_jurisdiction",
+        ],
     },
     "auditor": {
         "dashboard": "auditor",
-        "permissions": ["dashboard.auditor"],
+        "permissions": [
+            "dashboard.auditor",
+            "case.read.assigned_jurisdiction",
+            "audit.read.assigned_jurisdiction",
+        ],
     },
 }
 
@@ -195,6 +223,25 @@ class LoginBody(BaseModel):
 class StaffProvisionBody(_AccountBody):
     role: Literal["officer", "regional_admin", "auditor"]
     department_assignment: str | None = Field(default=None, min_length=1, max_length=64)
+    authorized_region_code: str | None = Field(default=None, max_length=32)
+    authorized_district_code: str | None = Field(default=None, max_length=32)
+    authorized_subdistrict_code: str | None = Field(default=None, max_length=32)
+    authorized_locality_code: str | None = Field(default=None, max_length=32)
+    delegated_roles: list[Literal["officer", "regional_admin", "auditor"]] = Field(
+        default_factory=list, max_length=3
+    )
+    max_direct_staff: int = Field(default=0, ge=0, le=100)
+
+
+class BootstrapAdminBody(RegisterBody):
+    authorized_region_code: str | None = Field(default=None, max_length=32)
+    authorized_district_code: str | None = Field(default=None, max_length=32)
+    authorized_subdistrict_code: str | None = Field(default=None, max_length=32)
+    authorized_locality_code: str | None = Field(default=None, max_length=32)
+    delegated_roles: list[Literal["officer", "regional_admin", "auditor"]] = Field(
+        default_factory=lambda: ["officer", "auditor"], max_length=3
+    )
+    max_direct_staff: int = Field(default=20, ge=0, le=100)
 
 
 class ProfileUpdate(BaseModel):
@@ -365,8 +412,8 @@ def _role_metadata(role: str) -> dict:
     return {
         **_ROLE_METADATA[role],
         "permissions": list(_ROLE_METADATA[role]["permissions"]),
-        "permission_scope": "dashboard_routing_and_staff_provisioning_only",
-        "operational_authorization_enforced": False,
+        "permission_scope": "server_enforced_role_and_resource_authorization",
+        "operational_authorization_enforced": True,
     }
 
 
@@ -642,7 +689,7 @@ def update_profile(
 
 @router.post("/bootstrap-admin", status_code=201)
 def bootstrap_admin(
-    payload: RegisterBody,
+    payload: BootstrapAdminBody,
     request: Request,
     response: Response,
     bootstrap_token: Annotated[str | None, Header(alias="X-Auth-Bootstrap-Token")] = None,
@@ -656,6 +703,16 @@ def bootstrap_admin(
 
     profile_values = _normalized_profile(payload)
     _validate_geography(profile_values)
+    assignment = resolve_geographic_scope(
+        region_code=payload.authorized_region_code,
+        district_code=payload.authorized_district_code,
+        subdistrict_code=payload.authorized_subdistrict_code,
+        locality_code=payload.authorized_locality_code,
+    )
+    if assignment is None:
+        raise HTTPException(422, "An explicit administrator jurisdiction is required")
+    if "regional_admin" in payload.delegated_roles and payload.max_direct_staff == 0:
+        raise HTTPException(422, "Delegated administrators require a positive staff limit")
     with closing(connect(request.app.state.db_path)) as con:
         with atomic_transaction(con):
             existing = con.execute(
@@ -664,6 +721,13 @@ def bootstrap_admin(
             if existing:
                 raise HTTPException(409, "Initial administrator has already been provisioned")
             user = _create_user(con, payload, "regional_admin")
+            save_user_scope(
+                con,
+                user["user_id"],
+                assignment,
+                set(payload.delegated_roles),
+                payload.max_direct_staff,
+            )
             token, expires_at = _create_session(con, user["user_id"])
             con.execute(
                 """INSERT INTO auth_audit_events(
@@ -680,25 +744,70 @@ def provision_staff(
     payload: StaffProvisionBody,
     request: Request,
     response: Response,
-    actor: CurrentUser,
+    actor: Actor = Depends(get_actor),
 ) -> dict:
     """Provision staff accounts only when authorized by a regional administrator."""
-    if actor["role"] != "regional_admin":
+    if actor.role != "regional_admin":
         raise HTTPException(403, "Regional administrator authorization required")
+
+    assignment = resolve_geographic_scope(
+        region_code=payload.authorized_region_code,
+        district_code=payload.authorized_district_code,
+        subdistrict_code=payload.authorized_subdistrict_code,
+        locality_code=payload.authorized_locality_code,
+    )
+    if assignment is None or actor.scope is None:
+        raise HTTPException(403, "Explicit staff and administrator jurisdictions are required")
+    if payload.role not in actor.provisioning_roles:
+        raise HTTPException(403, "Requested staff role exceeds delegated provisioning limits")
+    if not scope_contains(
+        actor.scope, assignment, strict=payload.role == "regional_admin"
+    ):
+        raise HTTPException(403, "Staff jurisdiction exceeds the administrator's assignment")
+    if payload.role == "regional_admin":
+        if not set(payload.delegated_roles).issubset(actor.provisioning_roles):
+            raise HTTPException(403, "Delegated roles exceed the administrator's limits")
+        if payload.max_direct_staff > actor.max_direct_staff:
+            raise HTTPException(403, "Delegated staff limit exceeds the administrator's limit")
+    elif payload.delegated_roles or payload.max_direct_staff:
+        raise HTTPException(422, "Only regional administrators may receive delegated limits")
+    if payload.role == "officer" and actor.department_assignment:
+        if payload.department_assignment != actor.department_assignment:
+            raise HTTPException(403, "Officer department exceeds the administrator's assignment")
 
     with closing(connect(request.app.state.db_path)) as con:
         with atomic_transaction(con):
+            provisioned_count = con.execute(
+                """SELECT COUNT(*) FROM staff_provisioning
+                   WHERE provisioned_by_user_id=?""",
+                (actor.user_id,),
+            ).fetchone()[0]
+            if provisioned_count >= actor.max_direct_staff:
+                raise HTTPException(403, "Delegated staff provisioning limit reached")
             user = _create_user(
                 con,
                 payload,
                 payload.role,
                 payload.department_assignment,
             )
+            save_user_scope(
+                con,
+                user["user_id"],
+                assignment,
+                set(payload.delegated_roles),
+                payload.max_direct_staff,
+            )
+            con.execute(
+                """INSERT INTO staff_provisioning(
+                    user_id, provisioned_by_user_id, role, created_at
+                ) VALUES (?, ?, ?, ?)""",
+                (user["user_id"], actor.user_id, payload.role, _utc_iso()),
+            )
             con.execute(
                 """INSERT INTO auth_audit_events(
                     event_id, actor_user_id, target_user_id, action, created_at
                 ) VALUES (?, ?, ?, 'STAFF_PROVISIONED', ?)""",
-                (str(uuid.uuid4()), actor["user_id"], user["user_id"], _utc_iso()),
+                (str(uuid.uuid4()), actor.user_id, user["user_id"], _utc_iso()),
             )
     _set_no_store(response)
     return {"user": user, "message": "Staff account created; the staff member must log in."}

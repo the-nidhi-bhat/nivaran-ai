@@ -1,0 +1,465 @@
+"""Deny-by-default authorization for operational NIVARAN resources."""
+
+from __future__ import annotations
+
+from contextlib import closing
+from dataclasses import dataclass
+import json
+import sqlite3
+from typing import Annotated
+
+from fastapi import Depends, Header, HTTPException, Request
+
+from .db import atomic_transaction, connect
+from .geography import database as geography_database
+
+
+AUTHORIZATION_SCHEMA_VERSION = 1
+STAFF_ROLES = frozenset({"officer", "regional_admin", "auditor"})
+
+
+def ensure_authorization_schema(db_path: str) -> None:
+    """Apply additive authorization tables without rewriting existing records."""
+    with closing(connect(db_path)) as con:
+        with atomic_transaction(con):
+            con.execute(
+                """CREATE TABLE IF NOT EXISTS authorization_schema_migrations (
+                    version INTEGER PRIMARY KEY,
+                    applied_at TEXT NOT NULL
+                )"""
+            )
+            applied = con.execute(
+                "SELECT COALESCE(MAX(version), 0) FROM authorization_schema_migrations"
+            ).fetchone()[0]
+            if applied > AUTHORIZATION_SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"Unsupported authorization schema version {applied}"
+                )
+            if applied == 0:
+                statements = (
+                    """CREATE TABLE IF NOT EXISTS user_authorization_scopes (
+                        user_id INTEGER PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+                        region_code TEXT,
+                        district_code TEXT,
+                        subdistrict_code TEXT,
+                        locality_code TEXT,
+                        provisioning_roles TEXT NOT NULL DEFAULT '[]',
+                        max_direct_staff INTEGER NOT NULL DEFAULT 0
+                            CHECK (max_direct_staff BETWEEN 0 AND 100),
+                        CHECK (region_code IS NOT NULL OR district_code IS NOT NULL
+                            OR subdistrict_code IS NOT NULL OR locality_code IS NOT NULL)
+                    )""",
+                    """CREATE TABLE IF NOT EXISTS grievance_authorization (
+                        grievance_id TEXT PRIMARY KEY
+                            REFERENCES grievances(grievance_id) ON DELETE CASCADE,
+                        owner_user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
+                        region_code TEXT,
+                        district_code TEXT,
+                        subdistrict_code TEXT,
+                        locality_code TEXT,
+                        updated_at TEXT NOT NULL
+                    )""",
+                    """CREATE INDEX IF NOT EXISTS idx_grievance_authorization_owner
+                        ON grievance_authorization(owner_user_id)""",
+                    """CREATE INDEX IF NOT EXISTS idx_grievance_authorization_geo
+                        ON grievance_authorization(region_code, district_code,
+                            subdistrict_code, locality_code)""",
+                    """CREATE TABLE IF NOT EXISTS staff_provisioning (
+                        user_id INTEGER PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+                        provisioned_by_user_id INTEGER NOT NULL
+                            REFERENCES users(user_id) ON DELETE RESTRICT,
+                        role TEXT NOT NULL CHECK (
+                            role IN ('officer', 'regional_admin', 'auditor')
+                        ),
+                        created_at TEXT NOT NULL
+                    )""",
+                    """CREATE INDEX IF NOT EXISTS idx_staff_provisioning_parent
+                        ON staff_provisioning(provisioned_by_user_id)""",
+                    """CREATE TABLE IF NOT EXISTS incident_group_authorization (
+                        incident_id TEXT PRIMARY KEY
+                            REFERENCES incident_groups(incident_id) ON DELETE CASCADE,
+                        created_by_user_id INTEGER NOT NULL
+                            REFERENCES users(user_id) ON DELETE RESTRICT
+                    )""",
+                )
+                for statement in statements:
+                    con.execute(statement)
+                con.execute(
+                    """INSERT INTO authorization_schema_migrations(version, applied_at)
+                       VALUES (?, datetime('now'))""",
+                    (AUTHORIZATION_SCHEMA_VERSION,),
+                )
+
+
+def resolve_geographic_scope(
+    *,
+    region_code: str | None = None,
+    district_code: str | None = None,
+    subdistrict_code: str | None = None,
+    locality_code: str | None = None,
+) -> dict[str, str] | None:
+    """Resolve and validate explicit V2 identifiers, returning their full ancestry."""
+    if not any((region_code, district_code, subdistrict_code, locality_code)):
+        return None
+    if (subdistrict_code or locality_code) and not district_code:
+        raise HTTPException(422, "district_code is required with lower-level geography")
+
+    dependency = geography_database()
+    try:
+        con = next(dependency)
+    except StopIteration as exc:
+        raise HTTPException(503, "Geographic reference database unavailable") from exc
+    try:
+        region = None
+        if region_code:
+            region = con.execute(
+                """SELECT geo_id, official_code, iso_code FROM regions
+                   WHERE active=1 AND (official_code=? OR iso_code=? OR geo_id=?)""",
+                (region_code, region_code, region_code),
+            ).fetchone()
+            if region is None:
+                raise HTTPException(422, "Unknown region_code")
+
+        district = None
+        if district_code:
+            district = con.execute(
+                """SELECT geo_id, district_code, region_ref FROM districts
+                   WHERE district_code=? AND active=1""",
+                (district_code,),
+            ).fetchone()
+            if district is None:
+                raise HTTPException(422, "Unknown district_code")
+
+        subdistrict = None
+        if subdistrict_code:
+            subdistrict = con.execute(
+                """SELECT geo_id, subdistrict_code, district_ref FROM subdistricts
+                   WHERE subdistrict_code=? AND active=1""",
+                (subdistrict_code,),
+            ).fetchone()
+            if subdistrict is None:
+                raise HTTPException(422, "Unknown subdistrict_code")
+            if district and subdistrict["district_ref"] != district["geo_id"]:
+                raise HTTPException(
+                    422, "subdistrict_code does not belong to district_code"
+                )
+
+        locality = None
+        if locality_code:
+            locality = con.execute(
+                """SELECT geo_id, locality_code, district_ref, subdistrict_ref
+                   FROM localities WHERE locality_code=? AND active=1""",
+                (locality_code,),
+            ).fetchone()
+            if locality is None:
+                raise HTTPException(422, "Unknown locality_code")
+            if district and locality["district_ref"] != district["geo_id"]:
+                raise HTTPException(
+                    422, "locality_code does not belong to district_code"
+                )
+            if subdistrict and locality["subdistrict_ref"] != subdistrict["geo_id"]:
+                raise HTTPException(
+                    422, "locality_code does not belong to subdistrict_code"
+                )
+
+        district_geo_id = (
+            district["geo_id"] if district else
+            subdistrict["district_ref"] if subdistrict else
+            locality["district_ref"] if locality else None
+        )
+        subdistrict_geo_id = (
+            subdistrict["geo_id"] if subdistrict else
+            locality["subdistrict_ref"] if locality else None
+        )
+        region_geo_id = (
+            region["geo_id"] if region else
+            district["region_ref"] if district else
+            None
+        )
+        if district_geo_id is not None and region_geo_id is None:
+            parent = con.execute(
+                """SELECT r.geo_id, r.official_code, r.iso_code
+                   FROM regions r JOIN districts d ON d.region_ref=r.geo_id
+                   WHERE d.geo_id=? AND r.active=1""",
+                (district_geo_id,),
+            ).fetchone()
+            region = parent
+            region_geo_id = parent["geo_id"] if parent else None
+        if region and district_geo_id is not None and district:
+            if district["region_ref"] != region["geo_id"]:
+                raise HTTPException(422, "district_code does not belong to region_code")
+
+        normalized: dict[str, str] = {}
+        if region:
+            normalized["region_code"] = str(
+                region["official_code"] or region["iso_code"] or region["geo_id"]
+            )
+        if district_geo_id is not None:
+            parent_district = district or con.execute(
+                "SELECT geo_id, district_code FROM districts WHERE geo_id=? AND active=1",
+                (district_geo_id,),
+            ).fetchone()
+            if parent_district:
+                normalized["district_code"] = str(parent_district["district_code"])
+        if subdistrict_geo_id is not None:
+            parent_subdistrict = subdistrict or con.execute(
+                "SELECT geo_id, subdistrict_code FROM subdistricts WHERE geo_id=? AND active=1",
+                (subdistrict_geo_id,),
+            ).fetchone()
+            if parent_subdistrict:
+                normalized["subdistrict_code"] = str(
+                    parent_subdistrict["subdistrict_code"]
+                )
+        if locality:
+            normalized["locality_code"] = str(locality["locality_code"])
+        return normalized
+    finally:
+        dependency.close()
+
+
+@dataclass(frozen=True)
+class Actor:
+    user_id: int
+    username: str
+    role: str
+    department_assignment: str | None
+    scope: dict[str, str] | None
+    provisioning_roles: frozenset[str]
+    max_direct_staff: int
+
+
+def get_actor(
+    request: Request,
+    authorization: Annotated[str | None, Header()] = None,
+) -> Actor:
+    from .auth import get_current_user
+
+    user = get_current_user(request, authorization)
+    with closing(connect(request.app.state.db_path)) as con:
+        scope_row = con.execute(
+            """SELECT region_code, district_code, subdistrict_code, locality_code,
+                      provisioning_roles, max_direct_staff
+               FROM user_authorization_scopes WHERE user_id=?""",
+            (user["user_id"],),
+        ).fetchone()
+    scope = None
+    roles: frozenset[str] = frozenset()
+    max_staff = 0
+    if scope_row:
+        scope = {
+            key: str(scope_row[key])
+            for key in ("region_code", "district_code", "subdistrict_code", "locality_code")
+            if scope_row[key] is not None
+        }
+        roles = frozenset(json.loads(scope_row["provisioning_roles"]))
+        max_staff = int(scope_row["max_direct_staff"])
+    return Actor(
+        user_id=user["user_id"],
+        username=user["username"],
+        role=user["role"],
+        department_assignment=user.get("department_assignment"),
+        scope=scope,
+        provisioning_roles=roles,
+        max_direct_staff=max_staff,
+    )
+
+
+def get_optional_actor(
+    request: Request,
+    authorization: Annotated[str | None, Header()] = None,
+) -> Actor | None:
+    if not authorization:
+        return None
+    return get_actor(request, authorization)
+
+
+def require_roles(actor: Actor, *roles: str) -> None:
+    if actor.role not in roles:
+        raise HTTPException(403, "Role is not authorized for this operation")
+
+
+def save_user_scope(
+    con: sqlite3.Connection,
+    user_id: int,
+    scope: dict[str, str],
+    provisioning_roles: set[str] | frozenset[str],
+    max_direct_staff: int,
+) -> None:
+    con.execute(
+        """INSERT INTO user_authorization_scopes(
+            user_id, region_code, district_code, subdistrict_code, locality_code,
+            provisioning_roles, max_direct_staff
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (
+            user_id,
+            scope.get("region_code"),
+            scope.get("district_code"),
+            scope.get("subdistrict_code"),
+            scope.get("locality_code"),
+            json.dumps(sorted(provisioning_roles)),
+            max_direct_staff,
+        ),
+    )
+
+
+def scope_contains(parent: dict[str, str], child: dict[str, str], *, strict: bool = False) -> bool:
+    levels = ("region_code", "district_code", "subdistrict_code", "locality_code")
+    parent_level = next(
+        (index for index in range(len(levels) - 1, -1, -1) if parent.get(levels[index])),
+        None,
+    )
+    child_level = next(
+        (index for index in range(len(levels) - 1, -1, -1) if child.get(levels[index])),
+        None,
+    )
+    if parent_level is None or child_level is None:
+        return False
+    if strict and child_level <= parent_level:
+        return False
+    if child_level < parent_level:
+        return False
+    return child.get(levels[parent_level]) == parent.get(levels[parent_level])
+
+
+def save_grievance_authorization(
+    con: sqlite3.Connection,
+    grievance_id: str,
+    owner_user_id: int | None,
+    scope: dict[str, str] | None,
+    updated_at: str,
+) -> None:
+    values = scope or {}
+    con.execute(
+        """INSERT INTO grievance_authorization(
+            grievance_id, owner_user_id, region_code, district_code,
+            subdistrict_code, locality_code, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (
+            grievance_id,
+            owner_user_id,
+            values.get("region_code"),
+            values.get("district_code"),
+            values.get("subdistrict_code"),
+            values.get("locality_code"),
+            updated_at,
+        ),
+    )
+
+
+def case_scope_from_row(row: sqlite3.Row | dict) -> dict[str, str] | None:
+    scope = {
+        key: str(row[key])
+        for key in ("region_code", "district_code", "subdistrict_code", "locality_code")
+        if row[key] is not None
+    }
+    return scope or None
+
+
+def can_access_case(actor: Actor, row: sqlite3.Row | dict, action: str) -> bool:
+    owner_user_id = row["owner_user_id"]
+    if actor.role == "citizen":
+        return action in {"read", "citizen_mutation"} and owner_user_id == actor.user_id
+
+    if actor.role not in {"officer", "regional_admin", "auditor"}:
+        return False
+    if row["status"] == "DRAFT" and action in {
+        "read", "audit.read", "insights.read", "case_memory.read",
+    }:
+        return False
+    scope = case_scope_from_row(row)
+    if not actor.scope or not scope or not scope_contains(actor.scope, scope):
+        return False
+    if bool(row["sensitive"]) or bool(row["identity_hiding"]):
+        if actor.role != "auditor":
+            return False
+    if actor.role == "officer":
+        if not actor.department_assignment or row["department_id"] != actor.department_assignment:
+            return False
+    if actor.role == "auditor":
+        return action in {"read", "audit.read", "insights.read"}
+    allowed = {
+        "officer": {
+            "read", "audit.read", "insights.read", "case_memory.read",
+            "work_order.complete", "review", "incident.manage",
+        },
+        "regional_admin": {
+            "read", "audit.read", "insights.read", "case_memory.read",
+            "work_order.complete", "review", "incident.manage",
+            "notification.create", "sla.scan", "dispute.clear",
+        },
+    }
+    return action in allowed.get(actor.role, set())
+
+
+def require_case_access(actor: Actor, row: sqlite3.Row | dict, action: str) -> None:
+    if not can_access_case(actor, row, action):
+        raise HTTPException(403, "Case is outside the actor's authorized scope")
+
+
+def require_citizen_case(
+    actor: Actor | None,
+    row: sqlite3.Row | dict,
+    has_tracking_token: bool,
+) -> bool:
+    """Return whether the caller must present a legacy tracking token."""
+    owner_user_id = row["owner_user_id"]
+    if actor is not None and actor.role != "citizen":
+        raise HTTPException(403, "Citizen credentials required")
+    if owner_user_id is not None:
+        if actor is None or actor.user_id != owner_user_id:
+            raise HTTPException(403, "Case belongs to another citizen account")
+        return False
+    if not has_tracking_token:
+        raise HTTPException(403, "Tracking credentials required")
+    return True
+
+
+def visible_case_rows(
+    con: sqlite3.Connection,
+    actor: Actor,
+    action: str = "read",
+) -> list[dict]:
+    rows = con.execute(
+        """SELECT g.*, c.sensitive, c.identity_hiding, c.auto_resolution_allowed,
+                  c.responsible_department_id, a.owner_user_id, a.region_code,
+                  a.district_code, a.subdistrict_code, a.locality_code
+           FROM grievances g JOIN categories c ON c.category_id=g.category_id
+           LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id"""
+    ).fetchall()
+    return [dict(row) for row in rows if can_access_case(actor, row, action)]
+
+
+def require_group_access(
+    con: sqlite3.Connection,
+    actor: Actor,
+    incident_id: str,
+    *,
+    mutate: bool,
+) -> list[dict]:
+    members = con.execute(
+        """SELECT g.*, c.sensitive, c.identity_hiding,
+                  a.owner_user_id, a.region_code, a.district_code,
+                  a.subdistrict_code, a.locality_code
+           FROM incident_members m
+           JOIN grievances g ON g.grievance_id=m.grievance_id
+           JOIN categories c ON c.category_id=g.category_id
+           LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id
+           WHERE m.incident_id=?""",
+        (incident_id,),
+    ).fetchall()
+    if members:
+        action = "incident.manage" if mutate else "read"
+        if not all(can_access_case(actor, row, action) for row in members):
+            raise HTTPException(404, "Incident group not found")
+        return [dict(row) for row in members]
+
+    creator = con.execute(
+        """SELECT created_by_user_id FROM incident_group_authorization
+           WHERE incident_id=?""",
+        (incident_id,),
+    ).fetchone()
+    if creator is None or creator["created_by_user_id"] != actor.user_id:
+        raise HTTPException(404, "Incident group not found")
+    if mutate:
+        require_roles(actor, "officer", "regional_admin")
+    return []

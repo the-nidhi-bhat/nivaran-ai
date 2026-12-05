@@ -4,21 +4,20 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-
-ADMIN = {'X-Demo-Admin-Key': 'test-key-not-for-production'}
+from backend.tests.auth_support import attach_test_case_scope, create_test_staff
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv('NIVARAN_DEMO_ADMIN_KEY', 'test-key-not-for-production')
     monkeypatch.setenv('HF_HUB_OFFLINE', '1')
     app = create_app(str(tmp_path / 'test.sqlite3'))
     with TestClient(app) as c:
+        c.admin_headers = create_test_staff(c)
         yield c
 
 
 def _latest_work_order(client, gid):
-    orders = [o for o in client.get('/api/officer/queue', headers=ADMIN).json()['work_orders'] if o['grievance_id'] == gid]
+    orders = [o for o in client.get('/api/officer/queue', headers=client.admin_headers).json()['work_orders'] if o['grievance_id'] == gid]
     assert orders, 'expected a work order'
     return orders[0]
 
@@ -30,13 +29,14 @@ def _create_confirmed(client):
         'broad_location': 'Bhokar',
     }).json()
     gid = g['grievance_id']
+    attach_test_case_scope(client, gid)
     token = g['citizen_token']
     confirmed = client.post(f'/api/grievances/{gid}/confirm', json={'citizen_token': token})
     assert confirmed.status_code == 200, confirmed.text
     if confirmed.json()['status'] != 'ASSIGNED':
         approved = client.post(
             f'/api/officer/grievances/{gid}/review',
-            headers=ADMIN,
+            headers=client.admin_headers,
             json={'decision': 'approve', 'reviewer': 'Test Officer', 'reason': 'Routine review approval'},
         )
         assert approved.status_code == 200, approved.text
@@ -46,7 +46,7 @@ def _create_confirmed(client):
 def _complete(client, order_id, note='Repair completed and verified on site by officer.'):
     r = client.post(
         f'/api/officer/work-orders/{order_id}/complete',
-        headers=ADMIN,
+        headers=client.admin_headers,
         json={'completion_note': note},
     )
     assert r.status_code == 200, r.text
@@ -70,19 +70,19 @@ def test_officer_corrective_work_order_after_cleared_dispute(client):
     # The open-dispute guard must block completion of the already-completed order.
     blocked = client.post(
         f'/api/officer/work-orders/{original["work_order_id"]}/complete',
-        headers=ADMIN,
+        headers=client.admin_headers,
         json={'completion_note': 'Attempt while dispute is open.'},
     )
     assert blocked.status_code == 409, blocked.text
 
-    cleared = client.post('/api/agent/run', headers=ADMIN, json={
+    cleared = client.post('/api/agent/run', headers=client.admin_headers, json={
         'action': 'clear_dispute',
         'payload': {'grievance_id': gid},
     })
     assert cleared.status_code == 200, cleared.text
     assert cleared.json()['status_preserved'] is True
 
-    approved = client.post(f'/api/officer/grievances/{gid}/review', headers=ADMIN, json={
+    approved = client.post(f'/api/officer/grievances/{gid}/review', headers=client.admin_headers, json={
         'decision': 'approve',
         'reviewer': 'Test Officer',
         'reason': 'Dispute cleared; assign corrective work.',
@@ -94,7 +94,7 @@ def test_officer_corrective_work_order_after_cleared_dispute(client):
     assert data['work_order_id'] != original['work_order_id']
 
     # Prior evidence remains intact; the corrective order is separate.
-    orders = [o for o in client.get('/api/officer/queue', headers=ADMIN).json()['work_orders'] if o['grievance_id'] == gid]
+    orders = [o for o in client.get('/api/officer/queue', headers=client.admin_headers).json()['work_orders'] if o['grievance_id'] == gid]
     old = next(o for o in orders if o['work_order_id'] == original['work_order_id'])
     assert old['state'] == 'COMPLETED'
     assert old['completion_note'] == 'Repair completed and verified on site by officer.'
@@ -129,13 +129,13 @@ def test_agent_approve_review_creates_corrective_work_order(client):
         'note': 'The problem came back after the repair.',
     })
     assert dispute.status_code == 200, dispute.text
-    cleared = client.post('/api/agent/run', headers=ADMIN, json={
+    cleared = client.post('/api/agent/run', headers=client.admin_headers, json={
         'action': 'clear_dispute',
         'payload': {'grievance_id': gid},
     })
     assert cleared.status_code == 200, cleared.text
 
-    approved = client.post('/api/agent/run', headers=ADMIN, json={
+    approved = client.post('/api/agent/run', headers=client.admin_headers, json={
         'action': 'approve_review',
         'payload': {'grievance_id': gid, 'reviewer': 'Agent Test Officer', 'reason': 'Corrective reassignment'},
     })
@@ -151,7 +151,7 @@ def test_agent_approve_review_creates_corrective_work_order(client):
 
 def test_sla_scan_persists_pre_breach_escalation_idempotently(client):
     gid, _token, _order = _create_confirmed(client)
-    first = client.post('/api/officer/sla/scan?simulate_days_ahead=3', headers=ADMIN)
+    first = client.post('/api/officer/sla/scan?simulate_days_ahead=3', headers=client.admin_headers)
     assert first.status_code == 200, first.text
     body = first.json()
     assert body['persisted_count'] == 1
@@ -163,7 +163,7 @@ def test_sla_scan_persists_pre_breach_escalation_idempotently(client):
     assert alert['persisted'] is True
     assert alert['notification_id']
 
-    second = client.post('/api/officer/sla/scan?simulate_days_ahead=3', headers=ADMIN)
+    second = client.post('/api/officer/sla/scan?simulate_days_ahead=3', headers=client.admin_headers)
     assert second.status_code == 200, second.text
     again = second.json()
     assert again['persisted_count'] == 0
@@ -171,19 +171,19 @@ def test_sla_scan_persists_pre_breach_escalation_idempotently(client):
     assert again['alerts'][0]['persisted'] is False
     assert again['alerts'][0]['notification_id'] == alert['notification_id']
 
-    notifications = client.get('/api/notifications?channel=sla_rescue', headers=ADMIN).json()['notifications']
+    notifications = client.get('/api/notifications?channel=sla_rescue', headers=client.admin_headers).json()['notifications']
     matching = [n for n in notifications if n['grievance_id'] == gid]
     assert len(matching) == 1
     assert matching[0]['event_key'].startswith(f'sla:{gid}:')
     assert matching[0]['state'] == 'PENDING'
 
-    audit = client.get('/api/officer/audit', headers=ADMIN).json()
+    audit = client.get('/api/officer/audit', headers=client.admin_headers).json()
     assert len([a for a in audit if a['grievance_id'] == gid and a['action'] == 'SLA_ESCALATION']) == 1
 
 
 def test_sla_scan_requires_admin(client):
     r = client.post('/api/officer/sla/scan')
-    assert r.status_code == 403
+    assert r.status_code == 401
 
 
 def test_health_reports_truthful_runtime_state(client):
@@ -218,7 +218,7 @@ def test_sla_alert_uses_real_due_date_and_baseline_evidence(client):
     tracking = client.get(f'/api/grievances/{gid}', headers={'X-Citizen-Token': _token}).json()
     due = datetime.fromisoformat(tracking['due_at'])
     assert due > datetime.now(timezone.utc)
-    scan = client.post('/api/officer/sla/scan?simulate_days_ahead=3', headers=ADMIN).json()
+    scan = client.post('/api/officer/sla/scan?simulate_days_ahead=3', headers=client.admin_headers).json()
     alert = next(a for a in scan['alerts'] if a['grievance_id'] == gid)
     assert alert['hours_remaining'] < 24
     assert alert['historical_baseline']['model_trained'] is False
@@ -228,7 +228,7 @@ def test_sla_alert_uses_real_due_date_and_baseline_evidence(client):
 def test_officer_can_approve_incident_and_split_member(client):
     gid1, token1, _ = _create_confirmed(client)
     gid2, token2, _ = _create_confirmed(client)
-    approved = client.post('/api/incident-groups/approve', headers=ADMIN, json={
+    approved = client.post('/api/incident-groups/approve', headers=client.admin_headers, json={
         'category_id': 'C003',
         'broad_location': 'Bhokar',
         'grievance_ids': [gid1, gid2],
@@ -242,11 +242,11 @@ def test_officer_can_approve_incident_and_split_member(client):
     assert data['individual_identities_preserved'] is True
     assert {m['grievance_id'] for m in data['members']} == {gid1, gid2}
 
-    group = client.get('/api/incident-groups/INC-TEST-APPROVAL', headers=ADMIN)
+    group = client.get('/api/incident-groups/INC-TEST-APPROVAL', headers=client.admin_headers)
     assert group.status_code == 200, group.text
     assert {m['grievance_id'] for m in group.json()['members']} == {gid1, gid2}
 
-    split = client.delete(f'/api/incident-members/INC-TEST-APPROVAL/{gid1}', headers=ADMIN)
+    split = client.delete(f'/api/incident-members/INC-TEST-APPROVAL/{gid1}', headers=client.admin_headers)
     assert split.status_code == 200, split.text
     assert split.json()['removed'] is True
     assert split.json()['members_remaining'] == 1
@@ -256,7 +256,7 @@ def test_officer_can_approve_incident_and_split_member(client):
     assert client.get(f'/api/grievances/{gid1}', headers={'X-Citizen-Token': token1}).status_code == 200
     assert client.get(f'/api/grievances/{gid2}', headers={'X-Citizen-Token': token2}).status_code == 200
 
-    again = client.delete(f'/api/incident-members/INC-TEST-APPROVAL/{gid1}', headers=ADMIN)
+    again = client.delete(f'/api/incident-members/INC-TEST-APPROVAL/{gid1}', headers=client.admin_headers)
     assert again.status_code == 404
 
     audit = client.get(f'/api/grievances/{gid1}', headers={'X-Citizen-Token': token1}).json()['audit']
@@ -267,7 +267,7 @@ def test_officer_can_approve_incident_and_split_member(client):
 def test_incident_approval_rejects_protected_and_cross_location_members(client):
     routine1, _t1, _ = _create_confirmed(client)
     routine2, _t2, _ = _create_confirmed(client)
-    cross = client.post('/api/incident-groups/approve', headers=ADMIN, json={
+    cross = client.post('/api/incident-groups/approve', headers=client.admin_headers, json={
         'category_id': 'C003',
         'broad_location': 'Bhokar',
         'grievance_ids': [routine1],
@@ -280,8 +280,9 @@ def test_incident_approval_rejects_protected_and_cross_location_members(client):
         'category_id': 'C017',
         'broad_location': 'Bhokar',
     }).json()
+    attach_test_case_scope(client, protected['grievance_id'])
     client.post(f"/api/grievances/{protected['grievance_id']}/confirm", json={'citizen_token': protected['citizen_token']})
-    rejected = client.post('/api/incident-groups/approve', headers=ADMIN, json={
+    rejected = client.post('/api/incident-groups/approve', headers=client.admin_headers, json={
         'category_id': 'C003',
         'broad_location': 'Bhokar',
         'grievance_ids': [routine1, protected['grievance_id']],
@@ -295,8 +296,9 @@ def test_incident_approval_rejects_protected_and_cross_location_members(client):
         'category_id': 'C003',
         'broad_location': 'Hadgaon',
     }).json()
+    attach_test_case_scope(client, other['grievance_id'])
     client.post(f"/api/grievances/{other['grievance_id']}/confirm", json={'citizen_token': other['citizen_token']})
-    mismatch = client.post('/api/incident-groups/approve', headers=ADMIN, json={
+    mismatch = client.post('/api/incident-groups/approve', headers=client.admin_headers, json={
         'category_id': 'C003',
         'broad_location': 'Bhokar',
         'grievance_ids': [routine1, other['grievance_id']],

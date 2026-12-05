@@ -71,8 +71,7 @@ def test_init_db_is_idempotent_retry_safe(tmp_path):
         assert len(versions) == 1
 
 
-def test_app_startup_validates_schema_version(tmp_path, monkeypatch):
-    monkeypatch.setenv('NIVARAN_DEMO_ADMIN_KEY', 'test-key')
+def test_app_startup_validates_schema_version(tmp_path):
     path = _make_db(tmp_path)
     app = create_app(path)
     with TestClient(app) as client:

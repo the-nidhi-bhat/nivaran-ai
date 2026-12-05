@@ -119,3 +119,31 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 
 ### Remaining boundary
 - Existing officer and operational routes are not yet centrally role- or jurisdiction-authorized. This is deliberate; Task 2C must implement centralized regional authorization before role metadata is treated as operational permissions.
+
+## 2026-12-05 (Task 2C centralized regional authorization, feature/backend-v4)
+
+### Baseline and preserved work
+- Baseline at task start: `13855b9` on `feature/backend-v4`.
+- Reused the existing authentication and V2 geography services. Kept all 61 existing HTTP method/path operations; no endpoint was added or removed.
+- Left unrelated historical scratch files, `AGENTS.md`, and `backend/app/main.py.restored` out of the implementation scope.
+
+### Implementation
+- Added centralized deny-by-default authorization for protected operational routes and staff agent/business actions. The legacy `X-Demo-Admin-Key` does not authorize requests.
+- Citizen account sessions are restricted to owned cases. Legacy high-entropy tracking tokens remain valid for unowned legacy cases only and cannot override an account owner.
+- Staff access requires explicit, validated geographic assignment. Incident location determines case scope; residence, free text, and unresolved geography do not grant access. Officers also require a matching department; regional administrators are limited to delegated roles, descendant jurisdictions, and staff quotas.
+- Auditors have sanitized, in-scope read-only access. Lists, insights, notifications, incident groups, evidence-related operations, retrieval, mutations, and agent/business actions apply the relevant scope and deterministic workflow/ProofLock checks.
+- Protected cases remain fail-closed for officer and regional-admin access and mutation. Auditors may read sanitized in-scope data. No authorized protected-case reviewer role currently exists; protected review/dispute clearance is a documented policy blocker, not silently enabled.
+- Added the already-required `python-multipart` dependency to `backend/requirements.txt`; updated API/security contracts and relevant test/harness callers to use scoped bearer sessions rather than shared demo credentials.
+
+### Verified evidence
+- Full offline backend regression: `$env:PYTHONPATH='backend'; $env:HF_HUB_OFFLINE='1'; $env:NIVARAN_LLM_PROVIDER='none'; $env:OMP_NUM_THREADS='2'; $env:MKL_NUM_THREADS='2'; python -m pytest backend\tests --failed-first -q --tb=short` — **212 passed, 1 warning, 606.98s**.
+- Focused authentication/authorization tests: `python -m pytest backend\tests\test_auth.py backend\tests\test_authorization.py -q --tb=short` — **9 passed**.
+- Root integration harness, offline and synthetic SQLite: `python test_integration.py` — **33 passed, 0 failed**. This includes the corrected protected-case SLA expectation (human review only; no automatic action).
+- `python test_m4_adapter.py` — **33 passed, 0 failed**. Dispute, sensitive-case and sprint-acceptance scenario scripts passed; optional voice sample was absent.
+- `python -m compileall -q test_integration.py test_m4_adapter.py scripts\scenario_b_sensitive.py scripts\scenario_b_sensitive_fixed.py scripts\scenario_g_dispute.py scripts\scenario_g_dispute_fixed.py scripts\sprint_acceptance.py` — passed.
+- OpenAPI inventory: **61 method/path operations**. `git diff --check` — passed. No protected operational data was added without authorization.
+
+### Remaining boundary / next task
+- This task enforces current role and jurisdiction checks but does not claim complete nationwide or production-ready authorization. Frontend dashboard integration and production identity/security review remain future work.
+- Protected-case mutation/review remains blocked until an approved reviewer permission and policy are defined.
+- Stop at Task 2C. Do not broaden protected-case permissions or start Task 3 without separate approval and an explicitly defined policy.

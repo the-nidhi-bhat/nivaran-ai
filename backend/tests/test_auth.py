@@ -18,9 +18,16 @@ def _create_geography_snapshot(path):
     with sqlite3.connect(path) as con:
         con.executescript(
             """
+            CREATE TABLE regions (
+                geo_id INTEGER PRIMARY KEY,
+                official_code TEXT,
+                iso_code TEXT,
+                active INTEGER NOT NULL
+            );
             CREATE TABLE districts (
                 geo_id INTEGER PRIMARY KEY,
                 district_code TEXT NOT NULL,
+                region_ref INTEGER NOT NULL,
                 active INTEGER NOT NULL
             );
             CREATE TABLE subdistricts (
@@ -36,7 +43,9 @@ def _create_geography_snapshot(path):
                 subdistrict_ref INTEGER,
                 active INTEGER NOT NULL
             );
-            INSERT INTO districts VALUES (10, 'D001', 1), (20, 'D002', 1);
+            INSERT INTO regions VALUES (1, 'R001', 'R001', 1), (2, 'R002', 'R002', 1);
+            INSERT INTO districts VALUES
+                (10, 'D001', 1, 1), (20, 'D002', 2, 1);
             INSERT INTO subdistricts VALUES (100, 'S001', 10, 1), (200, 'S002', 20, 1);
             INSERT INTO localities VALUES
                 (1000, 'L001', 10, 100, 1), (2000, 'L002', 20, 200, 1);
@@ -86,7 +95,7 @@ def test_registration_login_profile_hash_and_duplicate_rejection(auth_client):
     body = registration.json()
     assert body["user"]["role"] == "citizen"
     assert body["user"]["role_metadata"]["dashboard"] == "citizen"
-    assert body["user"]["role_metadata"]["operational_authorization_enforced"] is False
+    assert body["user"]["role_metadata"]["operational_authorization_enforced"] is True
     assert body["user"]["profile"]["preferred_language"] == "mr"
     assert body["user"]["profile"]["district_code"] == "D001"
 
@@ -216,6 +225,9 @@ def test_bootstrap_and_staff_provisioning_require_explicit_authorization(auth_cl
         "email": "admin@example.test",
         "password": PASSWORD,
         "district_code": "D001",
+        "authorized_district_code": "D001",
+        "delegated_roles": ["officer", "auditor"],
+        "max_direct_staff": 3,
     }
     unavailable = client.post("/api/auth/bootstrap-admin", json=payload)
     assert unavailable.status_code == 503
@@ -237,7 +249,10 @@ def test_bootstrap_and_staff_provisioning_require_explicit_authorization(auth_cl
     assert provisioned.json()["user"]["role"] == "regional_admin"
     assert provisioned.json()["user"]["role_metadata"]["permissions"] == [
         "dashboard.regional_admin",
-        "staff.provision",
+        "case.read.assigned_jurisdiction",
+        "case.manage.assigned_jurisdiction",
+        "staff.provision.delegated",
+        "audit.read.assigned_jurisdiction",
     ]
 
     duplicate_bootstrap = client.post(
@@ -265,6 +280,21 @@ def test_bootstrap_and_staff_provisioning_require_explicit_authorization(auth_cl
         department_id = con.execute(
             "SELECT department_id FROM departments ORDER BY department_id LIMIT 1"
         ).fetchone()["department_id"]
+    unresolved_assignment = client.post(
+        "/api/auth/staff",
+        headers=admin_headers,
+        json={
+            "username": "unresolvedstaff",
+            "email": "unresolved@example.test",
+            "password": PASSWORD,
+            "role": "officer",
+            "department_assignment": department_id,
+            "district_code": "D001",
+            "authorized_district_code": "D999",
+        },
+    )
+    assert unresolved_assignment.status_code == 422
+
     staff = client.post(
         "/api/auth/staff",
         headers=admin_headers,
@@ -275,6 +305,7 @@ def test_bootstrap_and_staff_provisioning_require_explicit_authorization(auth_cl
             "role": "officer",
             "department_assignment": department_id,
             "district_code": "D001",
+            "authorized_district_code": "D001",
         },
     )
     assert staff.status_code == 201, staff.text
@@ -298,11 +329,68 @@ def test_bootstrap_and_staff_provisioning_require_explicit_authorization(auth_cl
             "email": "auditor@example.test",
             "password": PASSWORD,
             "role": "auditor",
+            "authorized_district_code": "D001",
         },
     )
     assert auditor.status_code == 201
     assert auditor.json()["user"]["role_metadata"]["dashboard"] == "auditor"
     assert "access_token" not in auditor.json()
+
+    cross_jurisdiction = client.post(
+        "/api/auth/staff",
+        headers=admin_headers,
+        json={
+            "username": "outsideofficer",
+            "email": "outside@example.test",
+            "password": PASSWORD,
+            "role": "officer",
+            "department_assignment": department_id,
+            "district_code": "D002",
+            "authorized_district_code": "D002",
+        },
+    )
+    assert cross_jurisdiction.status_code == 403
+
+    overdelegated_admin = client.post(
+        "/api/auth/staff",
+        headers=admin_headers,
+        json={
+            "username": "overdelegated",
+            "email": "overdelegated@example.test",
+            "password": PASSWORD,
+            "role": "regional_admin",
+            "district_code": "D001",
+            "authorized_district_code": "D001",
+            "delegated_roles": ["officer", "regional_admin"],
+            "max_direct_staff": 3,
+        },
+    )
+    assert overdelegated_admin.status_code == 403
+
+    final_allowed_staff = client.post(
+        "/api/auth/staff",
+        headers=admin_headers,
+        json={
+            "username": "auditor02",
+            "email": "auditor2@example.test",
+            "password": PASSWORD,
+            "role": "auditor",
+            "authorized_district_code": "D001",
+        },
+    )
+    assert final_allowed_staff.status_code == 201, final_allowed_staff.text
+    quota_exceeded = client.post(
+        "/api/auth/staff",
+        headers=admin_headers,
+        json={
+            "username": "auditor03",
+            "email": "auditor3@example.test",
+            "password": PASSWORD,
+            "role": "auditor",
+            "authorized_district_code": "D001",
+        },
+    )
+    assert quota_exceeded.status_code == 403
 
 
 def test_auth_migration_is_repeatable_and_preserves_existing_grievances(tmp_path):
