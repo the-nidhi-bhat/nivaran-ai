@@ -443,26 +443,35 @@ class LLMAdapter:
         return result
 
     def _trace(self, result: "LLMResult", language: str = "") -> None:
-        try:
-            from app.observability import trace
-            s = result.structured or {}
-            trace("llm_inference", {
-                "component": "llm_adapter",
-                "provider": result.provider,
-                "model_id": result.model_id,
-                "mode": result.mode,
-                "real_call": result.real_call,
-                "latency_ms": result.latency_ms,
-                "error_type": type(result.error).__name__ if result.error else None,
-                "category_id": s.get("category_id"),
-                "detected_language": s.get("detected_language") or language,
-                "grounding_applied": s.get("grounding_applied"),
-                "summary_grounding": s.get("summary_grounding"),
-                "multiple_issues": s.get("multiple_issues"),
-                "fallback_used": result.mode != "llm_inference",
-            })
-        except Exception:
-            pass
+        from app.observability.local import trace
+
+        s = result.structured or {}
+        category_id = s.get("category_id")
+        if category_id not in _load_allowed_categories():
+            category_id = None
+        detected_language = s.get("detected_language") or language
+        if detected_language not in {"en", "hi", "mr", "mixed"}:
+            detected_language = None
+        model_id = result.model_id
+        if not isinstance(model_id, str) or not re.fullmatch(
+            r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?", model_id
+        ):
+            model_id = None
+        trace("llm_inference", {
+            "component": "llm_adapter",
+            "provider": result.provider if result.provider in {"none", "local", "external"} else None,
+            "model_id": model_id,
+            "mode": result.mode if re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", result.mode) else None,
+            "real_call": result.real_call,
+            "latency_ms": result.latency_ms,
+            "error_type": type(result.error).__name__ if result.error else None,
+            "category_id": category_id,
+            "detected_language": detected_language,
+            "grounding_applied": s.get("grounding_applied"),
+            "summary_grounding": s.get("summary_grounding"),
+            "multiple_issues": s.get("multiple_issues"),
+            "fallback_used": result.mode != "llm_inference",
+        })
 
     def analyze_grievance(self, description: str, language: str = "en", broad_location: str = "") -> LLMResult:
         """Analyze a grievance description and return structured advisory extraction."""

@@ -7,6 +7,16 @@
 **PYTHONPATH**: `backend`
 **HF_HUB_OFFLINE**: `1`
 
+> This is a historical regression snapshot. The dated V4.0 Task 4F checkpoint below supersedes its voice/observability status and test totals. For current request shapes and authorization, use `docs/API_CONTRACT.md`.
+
+## V4.0 Task 4F focused checkpoint (2026-12-05)
+
+**Command**: `$env:PYTHONPATH='backend'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; $env:NIVARAN_LLM_PROVIDER='none'; $env:NIVARAN_USE_E5='0'; py -3.11 -m pytest backend\tests\test_integration_m1_m8.py::test_intake_draft_returns_structured_recommendation_no_submit backend\tests\test_integration_m1_m8.py::test_verified_citizen_confirmation_resumes_linked_graph_without_duplicate_case backend\tests\test_integration_m1_m8.py::test_case_memory_has_semantic_metadata_and_safe_shape backend\tests\test_integration_m1_m8.py::test_agent_tool_outcome_trace_does_not_log_request_payload backend\tests\test_integration_m1_m8.py::test_agent_case_scope_denial_is_traced_without_case_data backend\tests\test_integration_m1_m8.py::test_voice_transcribe_requires_consent backend\tests\test_integration_m1_m8.py::test_voice_transcribe_rejects_bad_format backend\tests\test_integration_m1_m8.py::test_voice_transcribe_missing_local_model_uses_manual_fallback backend\tests\test_integration_m1_m8.py::test_voice_transcriber_uses_cache_only_model_path backend\tests\test_integration_m1_m8.py::test_voice_transcriber_uses_required_files_from_incomplete_cached_snapshot backend\tests\test_integration_m1_m8.py::test_voice_trace_contains_metadata_only backend\tests\test_dispute_recovery_and_sla.py::test_sla_scan_persists_pre_breach_escalation_idempotently backend\tests\test_dispute_recovery_and_sla.py::test_sla_insights_are_read_only_and_include_operational_risk_context backend\tests\test_llm_adapter.py -q --tb=short`
+
+**Result**: 29 passed in 81.14s. Exact source method/path decorator inventory: 91 baseline, 91 current, no changes. OpenAPI: 91 operations across 86 paths. Complete offline backend regression remains pending.
+
+**Voice limitation**: No genuine labeled English/Hindi/Marathi audio or reference transcripts are available. WER/CER and real-speech accuracy/latency are unmeasured. Only 1.1 GB of 15.71 GB system memory was free, so real ASR inference was not run; tests cover local-cache resolution and manual fallback without downloads.
+
 ---
 
 ## Backend Pytest Suite
@@ -50,8 +60,7 @@
 - All standalone scripts use synthetic Nanded district demonstration data
 - No cloud AI provider receives raw PII; minimize and mask before prompts, embeddings or traces
 - Hindi/Marathi ASR: accuracy **UNVERIFIED** (no genuine hi/mr fixtures/recordings)
-- English ASR: verified via `test_m8_voice.py` 14/14 pass
-- Synthetic speech may test pipeline but not real-speaker accuracy
+- The 14 M8 tests exercise interface/fallback behavior only; EN/HI/MR accuracy is UNVERIFIED without genuine labeled recordings and reference transcripts.
 
 ---
 
@@ -111,21 +120,14 @@ npm run -s build
 ; Health verification
 curl -s http://127.0.0.1:8000/health | python -m json.tool
 
-; SLA scan (admin)
-curl -s -X POST "http://127.0.0.1:8000/api/officer/sla/scan?simulate_days_ahead=3" -H "x-demo-admin-key: dev-admin-key-local"
+; SLA scan (regional administrator bearer session)
+curl -s -X POST "http://127.0.0.1:8000/api/officer/sla/scan?simulate_days_ahead=3" -H "Authorization: Bearer <REGIONAL_ADMIN_ACCESS_TOKEN>"
 
-; Incident group approve (admin)
-curl -s -X POST "http://127.0.0.1:8000/api/incident-groups/approve" -H "x-demo-admin-key: dev-admin-key-local" \
-  -H "Content-Type: application/json" \
-  -d '{"category_id":"C003","broad_location":"Nanded","grievance_ids":["gid1","gid2"],"rationale":"Test grouping"}'
-
-; Incident member split (admin)
-curl -s -X DELETE "http://127.0.0.1:8000/api/incident-members/INC-XXXXXXXX/gid1" -H "x-demo-admin-key: dev-admin-key-local"
+; Use the current authorized incident-group operations and DTOs in API_CONTRACT.md.
 
 ; Voice transcription test (citizen)
 curl -s -X POST "http://127.0.0.1:8000/api/voice/transcribe" \
-  -H "Content-Type: application/json" \
-  -d '{"consent":true,"language":"en","audio_base64":"","format":"wav"}'
+  -F "consent=true" -F "language=en" -F "audio=@C:\replace\with\sample.wav;type=audio/wav"
 ```
 
 ---

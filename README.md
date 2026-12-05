@@ -18,14 +18,14 @@ The three organizer-supplied CSVs are **not all-India grievance data**. They con
 | Mock routing / work orders | **WORKING** | Creates persisted mock work orders, local audit events; **no real messages** |
 | ProofLock baseline | **WORKING** | Blocks early close; requires officer completion assertion + citizen confirmation; disputes reopen |
 | Officer case queue | **PARTIAL** | Backend bearer sessions enforce role, department, ownership and geographic scope; frontend login/provisioning integration remains pending |
-| RootCause Radar | **BASELINE** | Reviewable candidate groups based on category + broad locality; not semantic clustering yet |
-| SLA Rescue | **BASELINE** | Explicit due-date alerts; optional *labeled* simulated clock; no trained model |
-| Case Memory | **BASELINE** | Privacy-filtered lexical retrieval from historic cases; **not embedding-based RAG yet** |
+| RootCause Radar | **BASELINE** | Human-review candidates combine multilingual semantic similarity, validated geography, category and time; tiny synthetic controls are not validated duplicate accuracy |
+| SLA Rescue | **BASELINE** | Explainable, jurisdiction-scoped deterministic risk heuristic and idempotent scan; not trained or calibrated |
+| Case Memory | **BASELINE** | Shared E5/BM25 hybrid retrieval with protected-record exclusion; BM25 fallback is explicit and development thresholds are not production-calibrated |
 | NIVARAN Setu | **BASIC** | Cached PWA shell for production builds and IndexedDB **text draft** save/resume; manual confirmation after reconnection; no encrypted offline audio |
 | NIVARAN Saathi | **UI-ONLY** | Assistance and consent affordances; verified helper roles pending |
 | Three-language access | **PARTIAL** | English/Hindi/Marathi core strings and language picker; end-to-end translation QA needed |
-| Multilingual voice and speech | **BROWSER PREVIEW ONLY** | Ephemeral local mic recording; no STT/upload/TTS, requires future consent and error handling |
-| LangGraph / Langfuse | **NOT CONNECTED** | Architecture and integration contracts; trace/audit roadmap |
+| Multilingual voice and speech | **PARTIAL** | Consent-based `/api/voice/transcribe` uses cached local faster-whisper with editable output and manual fallback; no genuine labeled recordings for WER/CER |
+| LangGraph / external observability | **PARTIAL** | Durable backend LangGraph workflow and optional sanitized local traces; Langfuse/LangSmith and public trace publishing are not connected |
 | Image proof analysis / nationwide deployment | **NOT CONNECTED** | Research and future design, never presented as verified capability |
 
 **Three mandatory demo scenarios:** (1) routine case with allowed workflow and ProofLock, (2) protected sensitive case forced to human review, (3) duplicate/likely-SLA-breach scenario with individual ticket IDs. Observability live link must be added before final submission. Consult the event portal for exact selection-stage requirements.

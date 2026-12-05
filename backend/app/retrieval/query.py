@@ -4,8 +4,10 @@ from __future__ import annotations
 from collections import Counter
 import math
 import re
+import time
 from typing import Iterable
 
+from app.observability.local import trace
 from app.retrieval import embed
 from app.retrieval.index import redact
 
@@ -269,7 +271,7 @@ def _lexical_fallback(
         )
 
 
-def search(
+def _search(
     query: str,
     k: int = 5,
     *,
@@ -328,3 +330,50 @@ def search(
         results=results,
         stats=stats,
     )
+
+
+def search(
+    query: str,
+    k: int = 5,
+    *,
+    threshold: float | None = None,
+    data_dir=None,
+    force_rebuild: bool = False,
+    category_id: str | None = None,
+    allowed_locations: Iterable[str] | None = None,
+) -> dict:
+    """Run shared retrieval and record only sanitized result metadata."""
+    started = time.perf_counter()
+    try:
+        result = _search(
+            query,
+            k,
+            threshold=threshold,
+            data_dir=data_dir,
+            force_rebuild=force_rebuild,
+            category_id=category_id,
+            allowed_locations=allowed_locations,
+        )
+    except (TypeError, ValueError) as exc:
+        trace("retrieval_error", {
+            "component": "retrieval",
+            "scenario": "hybrid_search",
+            "error_type": type(exc).__name__,
+            "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+        })
+        raise
+
+    results = result.get("results") or []
+    trace("retrieval_search", {
+        "component": "retrieval",
+        "scenario": "hybrid_search",
+        "mode": result.get("mode"),
+        "retrieval_status": result.get("retrieval_status"),
+        "retrieval_mode": result.get("mode"),
+        "ranking_method": result.get("ranking_method"),
+        "retrieved_case_ids": [item.get("grievance_id") for item in results],
+        "result_count": len(results),
+        "fallback_used": not bool(result.get("is_semantic_rag")),
+        "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+    })
+    return result

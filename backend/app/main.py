@@ -14,7 +14,7 @@ import uuid
 
 from argon2 import PasswordHasher
 
-from fastapi import FastAPI, HTTPException, Header, Query, UploadFile, File, Form, Depends, Response
+from fastapi import FastAPI, HTTPException, Header, Query, UploadFile, File, Form, Depends, Request, Response
 from fastapi import Body
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -56,6 +56,7 @@ from .operations import (
     ensure_review_work_order_record,
     router as operations_router,
 )
+from .observability.local import trace
 from .policy import (
     CategoryPolicy,
     ClosureEvidence,
@@ -415,7 +416,7 @@ def create_app(db_path=None,data_dir=None):
                         ).fetchone()
                         persisted.append({**alert, 'notification_id': existing['notification_id'] if existing else None,
                                           'created_at': existing['created_at'] if existing else None, 'persisted': False})
-        return {
+        summary = {
             'scanned': len(cases),
             'preexisting_alerts': len(alerts),
             'persisted_count': len(alerts) - duplicates,
@@ -427,6 +428,15 @@ def create_app(db_path=None,data_dir=None):
             'model_trained': False,
             'alerts': persisted,
         }
+        trace('sla_scan', {
+            'component': 'sla_rescue',
+            'scenario': 'persisted_scan',
+            'scan_count': len(cases),
+            'alert_count': len(alerts),
+            'tool_status': 'completed',
+            'mode': 'deterministic_uncalibrated_heuristic',
+        })
+        return summary
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -474,6 +484,40 @@ def create_app(db_path=None,data_dir=None):
     app.include_router(auth_router)
     app.include_router(operations_router)
     app.include_router(governance_router)
+
+    observed_routes = {
+        '/api/intake/draft': ('intake', 'draft'),
+        '/api/intake/clarify': ('intake', 'clarification'),
+        '/api/voice/transcribe': ('voice_asr', 'transcription'),
+        '/api/agent/run': ('agent_tool', 'execution'),
+        '/api/agent/graph/run': ('agent_graph', 'workflow'),
+        '/api/officer/insights': ('incident_sla', 'read_only_insights'),
+        '/api/officer/sla/scan': ('sla_rescue', 'persisted_scan'),
+    }
+
+    @app.middleware('http')
+    async def trace_m7_operations(request: Request, call_next):
+        route = observed_routes.get(request.url.path)
+        if (
+            route is None
+            and request.url.path.startswith('/api/grievances/')
+            and request.url.path.endswith('/confirm')
+        ):
+            route = ('policy', 'citizen_confirmation')
+        if route is None:
+            return await call_next(request)
+        started = time.perf_counter()
+        response = await call_next(request)
+        component, scenario = route
+        trace('http_operation', {
+            'component': component,
+            'scenario': scenario,
+            'tool_name': getattr(request.state, 'observability_tool', None),
+            'tool_status': f'HTTP_{response.status_code}',
+            'http_status': response.status_code,
+            'latency_ms': round((time.perf_counter() - started) * 1000, 2),
+        })
+        return response
     allowed = os.getenv('NIVARAN_CORS_ORIGINS','http://localhost:3000,http://127.0.0.1:3000').split(',')
     app.add_middleware(CORSMiddleware, allow_origins=allowed,allow_credentials=False,
                        allow_methods=['GET','POST','PATCH','DELETE','OPTIONS'],allow_headers=['Content-Type','Authorization','X-Citizen-Token','X-Auth-Bootstrap-Token'])
@@ -534,8 +578,30 @@ def create_app(db_path=None,data_dir=None):
     def authorize_case_action(con, actor: Actor, gid: str, action: str):
         row = case_for_authorization(con, gid)
         if row is None:
+            trace('authorization', {
+                'component': 'authorization',
+                'tool_name': action,
+                'actor': actor.role,
+                'authorization_outcome': 'not_found',
+            })
             raise HTTPException(404, 'Grievance not found')
-        require_case_access(actor, row, action)
+        try:
+            require_case_access(actor, row, action)
+        except HTTPException as exc:
+            trace('authorization', {
+                'component': 'authorization',
+                'tool_name': action,
+                'actor': actor.role,
+                'authorization_outcome': 'denied',
+                'tool_status': f'HTTP_{exc.status_code}',
+            })
+            raise
+        trace('authorization', {
+            'component': 'authorization',
+            'tool_name': action,
+            'actor': actor.role,
+            'authorization_outcome': 'allowed',
+        })
         return row
 
     def persist_citizen_notification(con, gid: str, event_key: str) -> None:
@@ -782,6 +848,24 @@ def create_app(db_path=None,data_dir=None):
         if not candidate:
             missing_fields.append('category_id')
         llm_advisory = draft.get('llm_advisory') or {}
+        retrieval_evidence = _safe_retrieval_evidence(draft)
+        safe_language = language.strip().lower() if language and language.strip().lower() in {'en', 'hi', 'mr'} else None
+        trace('intake_recommendation', {
+            'component': 'intake',
+            'scenario': 'editable_recommendation',
+            'category_id': candidate,
+            'retrieved_case_ids': [
+                item.get('historical_grievance_id')
+                for item in retrieval_evidence['results']
+            ],
+            'retrieval_status': retrieval_evidence.get('retrieval_status'),
+            'retrieval_mode': retrieval_evidence.get('mode'),
+            'ranking_method': retrieval_evidence.get('ranking_method'),
+            'result_count': len(retrieval_evidence['results']),
+            'detected_language': safe_language,
+            'real_call': bool(llm_advisory.get('real_call', False)),
+            'fallback_used': not bool(llm_advisory.get('real_call', False)),
+        })
         return {
             'status': 'DRAFT_RECOMMENDATION',
             'submitted': False,
@@ -806,7 +890,7 @@ def create_app(db_path=None,data_dir=None):
             'missing_fields': missing_fields,
             'open_questions': draft.get('open_questions', []),
             'editable_draft': editable,
-            'retrieval_evidence': _safe_retrieval_evidence(draft),
+            'retrieval_evidence': retrieval_evidence,
             'graph_execution': graph_execution,
             'llm_advisory': {
                 'mode': llm_advisory.get('mode', 'disabled'),
@@ -930,6 +1014,15 @@ def create_app(db_path=None,data_dir=None):
                 # Reject files larger than a reasonable upper bound for 120s compressed audio.
                 conservative_bytes = 5 * 1024 * 1024
                 if len(data) > conservative_bytes:
+                    trace('voice_transcription', {
+                        'component': 'voice_asr',
+                        'scenario': 'transcription',
+                        'tool_status': 'duration_unverifiable',
+                        'fallback_used': True,
+                        'real_call': False,
+                        'language_hint': lang,
+                        'consent': True,
+                    })
                     return {
                         'status': 'ERROR',
                         'real_call': False,
@@ -947,7 +1040,24 @@ def create_app(db_path=None,data_dir=None):
             from .voice.transcribe import VoiceTranscriber
             transcriber = VoiceTranscriber(model_size=os.environ.get('NIVARAN_WHISPER_MODEL', 'small'))
             asr_language = None if lang == 'auto' else lang
+            inference_started = time.perf_counter()
             result = transcriber.transcribe(tmp_path, language=asr_language)
+            detected_language = (
+                result.detected_language
+                if result.detected_language in {'en', 'hi', 'mr'} else None
+            )
+            trace('voice_transcription', {
+                'component': 'voice_asr',
+                'scenario': 'transcription',
+                'tool_status': result.status,
+                'mode': result.source,
+                'real_call': bool(result.real_call),
+                'fallback_used': not bool(result.real_call),
+                'detected_language': detected_language,
+                'language_hint': lang,
+                'consent': True,
+                'latency_ms': round((time.perf_counter() - inference_started) * 1000, 2),
+            })
 
             transcript = result.transcript or ''
             # Never fabricate transcript
@@ -980,8 +1090,8 @@ def create_app(db_path=None,data_dir=None):
             if tmp_path and os.path.exists(tmp_path):
                 try:
                     os.remove(tmp_path)
-                except OSError:
-                    pass
+                except OSError as exc:
+                    logger.error("voice_temp_cleanup_failed error_type=%s", type(exc).__name__)
 
     @app.post('/api/agent/converse')
     async def agent_converse(
@@ -1379,6 +1489,17 @@ def create_app(db_path=None,data_dir=None):
                 ),
                 'work_order_created': bool(not decision.human_review and not unresolved_jurisdiction),
             }
+        trace('policy_evaluation', {
+            'component': 'policy',
+            'scenario': 'citizen_confirmation',
+            'category_id': row['category_id'],
+            'sensitive': bool(row['sensitive']),
+            'identity_hiding': bool(row['identity_hiding']),
+            'auto_resolution_allowed': bool(row['auto_resolution_allowed']),
+            'policy_decision': status,
+            'policy_reason': policy_rule,
+            'status_after': status,
+        })
         if row['workflow_thread_id']:
             from .agents.langgraph_orchestration import (
                 WorkflowAccessDenied,
@@ -2136,12 +2257,28 @@ def create_app(db_path=None,data_dir=None):
         cases = _enrich_sla_cases(cases)
         clock=now()+timedelta(days=simulate_days_ahead)
         incident_result = incident_analysis(cases)
+        sla_alerts = sla_watch(cases, as_of=clock)
+        trace('incident_analysis', {
+            'component': 'incident',
+            'scenario': 'review_only_candidates',
+            'candidate_count': len(incident_result['candidates']),
+            'retrieval_status': incident_result.get('analysis_mode'),
+            'mode': incident_result.get('analysis_mode'),
+            'fallback_used': incident_result.get('semantic_available') is False,
+        })
+        trace('sla_insights', {
+            'component': 'sla_rescue',
+            'scenario': 'read_only_insights',
+            'scan_count': len(cases),
+            'alert_count': len(sla_alerts),
+            'mode': 'deterministic_uncalibrated_heuristic',
+        })
         return {
             'incident_candidates': incident_result['candidates'],
             'incident_analysis': {
                 key: value for key, value in incident_result.items() if key != 'candidates'
             },
-            'sla_alerts': sla_watch(cases, as_of=clock),
+            'sla_alerts': sla_alerts,
             'analysis_mode': 'DETERMINISTIC_BASELINE_NOT_PREDICTIVE_AI',
             'simulated_clock': simulate_days_ahead > 0,
             'simulated_days_ahead': simulate_days_ahead,
@@ -2169,6 +2306,7 @@ def create_app(db_path=None,data_dir=None):
 
     @app.post('/api/agent/run')
     def agent_run(
+        request: Request,
         actor: Actor | None = Depends(get_optional_actor),
         action: str = Body(...),
         payload: dict = Body({}),
@@ -2189,6 +2327,15 @@ def create_app(db_path=None,data_dir=None):
 
         Returns consistent success/error responses.
         """
+        known_actions = {
+            'confirm_complaint',
+            'submit_feedback',
+            'complete_work_order',
+            'get_case_status',
+            'clear_dispute',
+            'approve_review',
+        }
+        request.state.observability_tool = action if action in known_actions else 'unknown'
         if actor is None and not (payload.get('citizen_token') or citizen_token):
             raise HTTPException(401, 'Authentication or authorized legacy tracking credentials required')
 

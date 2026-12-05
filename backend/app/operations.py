@@ -23,6 +23,7 @@ from .authorization import (
     visible_case_rows,
 )
 from .db import atomic_transaction, connect
+from .observability.local import trace
 from .policy import CategoryPolicy, requires_human_review
 
 
@@ -73,8 +74,30 @@ def _case(con: sqlite3.Connection, grievance_id: str):
 def _case_action(con: sqlite3.Connection, actor: Actor, grievance_id: str, action: str):
     row = _case(con, grievance_id)
     if row is None:
+        trace("authorization", {
+            "component": "authorization",
+            "tool_name": action,
+            "actor": actor.role,
+            "authorization_outcome": "not_found",
+        })
         raise HTTPException(404, "Grievance not found")
-    require_case_access(actor, row, action)
+    try:
+        require_case_access(actor, row, action)
+    except HTTPException as exc:
+        trace("authorization", {
+            "component": "authorization",
+            "tool_name": action,
+            "actor": actor.role,
+            "authorization_outcome": "denied",
+            "tool_status": f"HTTP_{exc.status_code}",
+        })
+        raise
+    trace("authorization", {
+        "component": "authorization",
+        "tool_name": action,
+        "actor": actor.role,
+        "authorization_outcome": "allowed",
+    })
     return row
 
 

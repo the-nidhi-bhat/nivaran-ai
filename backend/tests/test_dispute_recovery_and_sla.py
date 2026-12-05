@@ -151,7 +151,11 @@ def test_agent_approve_review_creates_corrective_work_order(client):
     assert completed['grievance_status'] == 'AWAITING_CITIZEN'
 
 
-def test_sla_scan_persists_pre_breach_escalation_idempotently(client):
+def test_sla_scan_persists_pre_breach_escalation_idempotently(client, tmp_path, monkeypatch):
+    import json
+
+    trace_dir = tmp_path / 'traces'
+    monkeypatch.setenv('NIVARAN_TRACE_DIR', str(trace_dir))
     gid, _token, _order = _create_confirmed(client)
     first = client.post('/api/officer/sla/scan?simulate_days_ahead=3', headers=client.admin_headers)
     assert first.status_code == 200, first.text
@@ -184,11 +188,22 @@ def test_sla_scan_persists_pre_breach_escalation_idempotently(client):
 
     audit = client.get('/api/officer/audit', headers=client.admin_headers).json()
     assert len([a for a in audit if a['grievance_id'] == gid and a['action'] == 'SLA_ESCALATION']) == 1
+    records = [
+        json.loads(line)
+        for line in (trace_dir / 'nivaran_trace.jsonl').read_text(encoding='utf-8').splitlines()
+    ]
+    scans = [record for record in records if record['event'] == 'sla_scan']
+    assert len(scans) == 2
+    assert all(record['alert_count'] == 1 for record in scans)
+    assert all('grievance_id' not in record for record in scans)
 
 
-def test_sla_insights_are_read_only_and_include_operational_risk_context(client, monkeypatch):
+def test_sla_insights_are_read_only_and_include_operational_risk_context(client, monkeypatch, tmp_path):
+    import json
     import app.insights as insights
 
+    trace_dir = tmp_path / 'traces'
+    monkeypatch.setenv('NIVARAN_TRACE_DIR', str(trace_dir))
     monkeypatch.setattr(
         insights,
         '_semantic_pair_scores',
@@ -267,6 +282,16 @@ def test_sla_insights_are_read_only_and_include_operational_risk_context(client,
         assert con.execute(
             'SELECT status FROM grievances WHERE grievance_id=?', (first_gid,)
         ).fetchone()['status'] == 'ASSIGNED'
+    records = [
+        json.loads(line)
+        for line in (trace_dir / 'nivaran_trace.jsonl').read_text(encoding='utf-8').splitlines()
+    ]
+    incident = next(record for record in records if record['event'] == 'incident_analysis')
+    insights_trace = next(record for record in records if record['event'] == 'sla_insights')
+    assert incident['fallback_used'] is True
+    assert insights_trace['scan_count'] == 2
+    assert 'grievance_id' not in incident
+    assert 'grievance_id' not in insights_trace
 
 
 def test_sla_scan_requires_admin(client):

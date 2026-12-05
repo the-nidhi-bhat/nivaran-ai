@@ -1,9 +1,14 @@
 ﻿import io
+import json
 import sqlite3
+import sys
+from pathlib import Path
+from types import SimpleNamespace
 import wave
 import pytest
 from fastapi.testclient import TestClient
 from app.main import create_app
+from app.voice.transcribe import VoiceTranscriber
 from backend.tests.auth_support import attach_test_case_scope, create_test_staff
 
 
@@ -29,8 +34,11 @@ def make_wav_bytes(duration_s=0.5, sr=16000):
 
 def test_intake_draft_returns_structured_recommendation_no_submit(client, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    trace_dir = tmp_path / 'traces'
+    monkeypatch.setenv('NIVARAN_TRACE_DIR', str(trace_dir))
+    complaint = 'Water pipe leaking near main road for three days'
     r = client.post('/api/intake/draft', json={
-        'description': 'Water pipe leaking near main road for three days',
+        'description': complaint,
         'broad_location': 'Hadgaon',
         'language': 'en',
         'request_id': 'req-aaaaaaaa',
@@ -55,6 +63,14 @@ def test_intake_draft_returns_structured_recommendation_no_submit(client, tmp_pa
     assert graph['submitted'] is False
     assert 'citizen_confirmation' in graph['paused_at']
     assert 'request_secret' not in str(graph)
+    trace_content = (trace_dir / 'nivaran_trace.jsonl').read_text(encoding='utf-8')
+    trace_events = [json.loads(line)['event'] for line in trace_content.splitlines()]
+    assert 'intake_recommendation' in trace_events
+    assert 'retrieval_search' in trace_events
+    assert 'graph_transition' in trace_events
+    assert 'agent_graph_run' in trace_events
+    assert complaint not in trace_content
+    assert 'request_secret' not in trace_content
     # no grievance created
     assert 'grievance_id' not in data
     with sqlite3.connect(client.app.state.db_path) as db:
@@ -62,7 +78,9 @@ def test_intake_draft_returns_structured_recommendation_no_submit(client, tmp_pa
             assert db.execute(f'SELECT COUNT(*) FROM {table}').fetchone() == (0,), table
 
 
-def test_verified_citizen_confirmation_resumes_linked_graph_without_duplicate_case(client):
+def test_verified_citizen_confirmation_resumes_linked_graph_without_duplicate_case(client, tmp_path, monkeypatch):
+    trace_dir = tmp_path / 'traces'
+    monkeypatch.setenv('NIVARAN_TRACE_DIR', str(trace_dir))
     description = 'Water pipe leaking near main road in Hadgaon for three days'
     intake = client.post('/api/intake/draft', json={
         'description': description,
@@ -95,6 +113,11 @@ def test_verified_citizen_confirmation_resumes_linked_graph_without_duplicate_ca
     assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()['workflow_execution']['status'] == 'COMPLETED'
     assert 'citizen_confirmation' in confirmed.json()['workflow_execution']['audit_nodes']
+    trace_content = (trace_dir / 'nivaran_trace.jsonl').read_text(encoding='utf-8')
+    trace_events = [json.loads(line)['event'] for line in trace_content.splitlines()]
+    assert 'policy_evaluation' in trace_events
+    assert 'graph_transition' in trace_events
+    assert 'http_operation' in trace_events
 
     with sqlite3.connect(client.app.state.db_path) as db:
         assert db.execute('SELECT COUNT(*) FROM grievances').fetchone()[0] == 1
@@ -115,7 +138,9 @@ def test_intake_clarify_applies_clarification(client):
     assert 'editable_draft' in data
 
 
-def test_case_memory_has_semantic_metadata_and_safe_shape(client):
+def test_case_memory_has_semantic_metadata_and_safe_shape(client, tmp_path, monkeypatch):
+    trace_dir = tmp_path / 'traces'
+    monkeypatch.setenv('NIVARAN_TRACE_DIR', str(trace_dir))
     # create and confirm a routine grievance
     g = client.post('/api/grievances', json={
         'description': 'Streetlight not working near the main road for three days.',
@@ -158,6 +183,23 @@ def test_case_memory_has_semantic_metadata_and_safe_shape(client):
     assert all(
         'complaint_text' not in item and 'resolution_text' not in item
         for item in agent_data['supporting_cases']
+    )
+    trace_records = [
+        json.loads(line)
+        for line in (trace_dir / 'nivaran_trace.jsonl').read_text(encoding='utf-8').splitlines()
+    ]
+    assert any(
+        record['event'] == 'authorization'
+        and record.get('authorization_outcome') == 'allowed'
+        and record.get('tool_name') == 'case_memory.read'
+        for record in trace_records
+    )
+    assert any(
+        record['event'] == 'http_operation'
+        and record.get('component') == 'agent_tool'
+        and record.get('tool_name') == 'get_case_status'
+        and record.get('tool_status') == 'HTTP_200'
+        for record in trace_records
     )
 
 
@@ -271,7 +313,8 @@ def test_voice_transcribe_rejects_bad_format(client):
     assert r.status_code == 422
 
 
-def test_voice_transcribe_honest_fallback_or_ok(client):
+def test_voice_transcribe_missing_local_model_uses_manual_fallback(client, tmp_path, monkeypatch):
+    monkeypatch.setenv('NIVARAN_WHISPER_MODEL', str(tmp_path / 'missing-model'))
     wav = make_wav_bytes(duration_s=0.2)
     r = client.post('/api/voice/transcribe', files={'audio': ('test.wav', wav, 'audio/wav')}, data={'consent': 'true', 'language': 'en'})
     assert r.status_code == 200, r.text
@@ -282,6 +325,162 @@ def test_voice_transcribe_honest_fallback_or_ok(client):
     assert 'editable_transcript' in data
     assert 'status' in data
     assert 'real_call' in data
-    # no fabricated transcript on failure
-    if not data['real_call']:
-        assert data['transcript'] == ''
+    assert data['real_call'] is False
+    assert data['transcript'] == ''
+    assert data['status'] == 'MODEL_UNAVAILABLE'
+
+
+def test_voice_transcriber_uses_cache_only_model_path(tmp_path, monkeypatch):
+    import huggingface_hub
+
+    snapshot = tmp_path / 'snapshot'
+    snapshot.mkdir()
+    captured = {}
+
+    class FakeWhisperModel:
+        def __init__(self, model_path, **kwargs):
+            captured.update(model_path=model_path, **kwargs)
+
+    def cached_snapshot(**kwargs):
+        captured.update(kwargs)
+        return str(snapshot)
+
+    monkeypatch.setitem(
+        sys.modules,
+        'faster_whisper',
+        SimpleNamespace(WhisperModel=FakeWhisperModel),
+    )
+    monkeypatch.setattr(huggingface_hub, 'snapshot_download', cached_snapshot)
+
+    model = VoiceTranscriber(model_size='small')._get_model()
+
+    assert isinstance(model, FakeWhisperModel)
+    assert captured['repo_id'] == 'Systran/faster-whisper-small'
+    assert captured['local_files_only'] is True
+    assert captured['model_path'] == str(snapshot)
+    assert captured['device'] == 'cpu'
+    assert captured['compute_type'] == 'int8'
+    assert captured['cpu_threads'] == 2
+    assert captured['num_workers'] == 1
+    assert captured['local_files_only'] is True
+
+
+def test_voice_transcriber_uses_required_files_from_incomplete_cached_snapshot(tmp_path, monkeypatch):
+    import huggingface_hub
+    from huggingface_hub.errors import IncompleteSnapshotError
+
+    snapshot = tmp_path / 'snapshot'
+    snapshot.mkdir()
+    required = ('config.json', 'model.bin', 'tokenizer.json', 'vocabulary.txt')
+    for name in required:
+        (snapshot / name).write_text('cached', encoding='utf-8')
+    captured = {}
+
+    class FakeWhisperModel:
+        def __init__(self, model_path, **kwargs):
+            captured['model_path'] = model_path
+            captured['kwargs'] = kwargs
+
+    def incomplete_snapshot(**kwargs):
+        raise IncompleteSnapshotError('snapshot metadata incomplete', str(snapshot))
+
+    def cached_file(repo_id, filename, *, repo_type):
+        assert repo_id == 'Systran/faster-whisper-small'
+        assert repo_type == 'model'
+        return str(snapshot / filename) if filename in required else None
+
+    monkeypatch.setitem(
+        sys.modules,
+        'faster_whisper',
+        SimpleNamespace(WhisperModel=FakeWhisperModel),
+    )
+    monkeypatch.setattr(huggingface_hub, 'snapshot_download', incomplete_snapshot)
+    monkeypatch.setattr(huggingface_hub, 'try_to_load_from_cache', cached_file)
+
+    model = VoiceTranscriber(model_size='small')._get_model()
+
+    assert isinstance(model, FakeWhisperModel)
+    assert Path(captured['model_path']) == snapshot
+
+
+def test_voice_trace_contains_metadata_only(client, tmp_path, monkeypatch):
+    trace_dir = tmp_path / 'traces'
+    monkeypatch.setenv('NIVARAN_TRACE_DIR', str(trace_dir))
+    monkeypatch.setenv('NIVARAN_WHISPER_MODEL', str(tmp_path / 'missing-model'))
+    response = client.post(
+        '/api/voice/transcribe',
+        files={'audio': ('test.wav', make_wav_bytes(duration_s=0.2), 'audio/wav')},
+        data={'consent': 'true', 'language': 'mr'},
+    )
+    assert response.status_code == 200, response.text
+
+    records = [
+        json.loads(line)
+        for line in (trace_dir / 'nivaran_trace.jsonl').read_text(encoding='utf-8').splitlines()
+    ]
+    voice_record = next(record for record in records if record['event'] == 'voice_transcription')
+    operation_record = next(record for record in records if record['event'] == 'http_operation')
+    assert voice_record['real_call'] is False
+    assert voice_record['fallback_used'] is True
+    assert voice_record['language_hint'] == 'mr'
+    assert voice_record['consent'] is True
+    assert operation_record['tool_status'] == 'HTTP_200'
+    assert all('transcript' not in record for record in records)
+
+
+def test_agent_tool_outcome_trace_does_not_log_request_payload(client, tmp_path, monkeypatch):
+    trace_dir = tmp_path / 'traces'
+    monkeypatch.setenv('NIVARAN_TRACE_DIR', str(trace_dir))
+    private_marker = 'citizen-private-description 9876543210'
+    response = client.post('/api/agent/run', json={
+        'action': 'get_case_status',
+        'payload': {'description': private_marker},
+    })
+    assert response.status_code == 401
+
+    content = (trace_dir / 'nivaran_trace.jsonl').read_text(encoding='utf-8')
+    records = [json.loads(line) for line in content.splitlines()]
+    tool_record = next(
+        record for record in records
+        if record['event'] == 'http_operation' and record.get('component') == 'agent_tool'
+    )
+    assert tool_record['tool_name'] == 'get_case_status'
+    assert tool_record['tool_status'] == 'HTTP_401'
+    assert private_marker not in content
+    assert '9876543210' not in content
+
+
+def test_agent_case_scope_denial_is_traced_without_case_data(client, tmp_path, monkeypatch):
+    trace_dir = tmp_path / 'traces'
+    monkeypatch.setenv('NIVARAN_TRACE_DIR', str(trace_dir))
+    complaint = 'Unresolved location complaint with private marker 9876543210'
+    draft = client.post('/api/grievances', json={
+        'description': complaint,
+        'category_id': 'C003',
+        'broad_location': 'Unverified location',
+    })
+    assert draft.status_code == 201, draft.text
+    gid = draft.json()['grievance_id']
+    confirmation = client.post(
+        f'/api/grievances/{gid}/confirm',
+        json={'citizen_token': draft.json()['citizen_token']},
+    )
+    assert confirmation.status_code == 200
+
+    denied = client.post('/api/agent/run', headers=client.admin_headers, json={
+        'action': 'get_case_status',
+        'payload': {'grievance_id': gid},
+    })
+    assert denied.status_code == 403
+
+    content = (trace_dir / 'nivaran_trace.jsonl').read_text(encoding='utf-8')
+    records = [json.loads(line) for line in content.splitlines()]
+    denial = next(
+        record for record in records
+        if record['event'] == 'authorization'
+        and record.get('authorization_outcome') == 'denied'
+    )
+    assert denial['tool_name'] == 'case_memory.read'
+    assert 'grievance_id' not in denial
+    assert complaint not in content
+    assert '9876543210' not in content

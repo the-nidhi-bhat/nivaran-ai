@@ -64,13 +64,70 @@ class VoiceTranscriber:
             return None
         try:
             from faster_whisper import WhisperModel
-        except Exception as exc:
+        except (ImportError, OSError, RuntimeError) as exc:
             self._load_error = f"faster_whisper unavailable: {type(exc).__name__}"
             return None
         try:
-            # 'small' supports Hindi/Marathi reasonably; CPU, int8, fully local.
-            self._model = WhisperModel(self.model_size, device="cpu", compute_type="int8")
-        except Exception as exc:  # model download/runtime failure
+            model_path = Path(self.model_size)
+            if model_path.is_dir():
+                local_model = str(model_path.resolve())
+            else:
+                from huggingface_hub import snapshot_download, try_to_load_from_cache
+                from huggingface_hub.errors import (
+                    IncompleteSnapshotError,
+                    LocalEntryNotFoundError,
+                    RepositoryNotFoundError,
+                    RevisionNotFoundError,
+                )
+
+                if model_path.is_absolute() or "\\" in self.model_size or "/" in self.model_size:
+                    raise FileNotFoundError("Configured local ASR model path does not exist")
+                repo_id = f"Systran/faster-whisper-{self.model_size}"
+                try:
+                    local_model = snapshot_download(
+                        repo_id=repo_id,
+                        local_files_only=True,
+                        repo_type="model",
+                    )
+                except IncompleteSnapshotError:
+                    required_files = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
+                    cached_files = [
+                        try_to_load_from_cache(repo_id, name, repo_type="model")
+                        for name in required_files
+                    ]
+                    valid_cached_files = [
+                        cached_file for cached_file in cached_files
+                        if isinstance(cached_file, str) and Path(cached_file).is_file()
+                    ]
+                    if len(valid_cached_files) != len(required_files):
+                        self._load_error = "cached ASR model is incomplete"
+                        return None
+                    snapshot_paths = {
+                        Path(cached_file).parent.resolve()
+                        for cached_file in valid_cached_files
+                    }
+                    if len(snapshot_paths) != 1:
+                        self._load_error = "cached ASR model files span multiple snapshots"
+                        return None
+                    local_model = str(snapshot_paths.pop())
+                except (
+                    LocalEntryNotFoundError,
+                    RepositoryNotFoundError,
+                    RevisionNotFoundError,
+                    OSError,
+                ) as exc:
+                    self._load_error = f"cached ASR model unavailable: {type(exc).__name__}"
+                    return None
+            # Passing a resolved local path prevents faster-whisper from downloading a model.
+            self._model = WhisperModel(
+                local_model,
+                device="cpu",
+                compute_type="int8",
+                cpu_threads=2,
+                num_workers=1,
+                local_files_only=True,
+            )
+        except (MemoryError, OSError, RuntimeError, ValueError) as exc:
             self._load_error = f"model load failed: {type(exc).__name__}"
             return None
         return self._model
@@ -133,7 +190,7 @@ class VoiceTranscriber:
                 status="OK",
                 avg_logprob=avg,
             )
-        except Exception as exc:  # pragma: no cover - defensive
+        except (MemoryError, OSError, RuntimeError, TypeError, ValueError) as exc:  # pragma: no cover - defensive
             return TranscriptionResult(
                 transcript="", detected_language=language, real_call=False,
                 source="MANUAL_FALLBACK", status="ERROR",

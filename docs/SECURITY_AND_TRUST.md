@@ -94,6 +94,12 @@
 - `GET /api/officer/insights` is read-only. Alert persistence occurs only through the authorized regional-admin scan or the local scheduled scanner, and repeats are idempotent by case/severity/deadline. Protected cases are excluded before aggregation and notification creation.
 - Operational aggregates are computed over the caller-visible case set; no cross-jurisdiction counts are returned. The scheduled scan is local-only and logs failure class without complaint text, credentials, or raw exception payloads. Mock notifications are never sent externally.
 
+## Voice and observability safeguards (Task 4F)
+
+- `/api/voice/transcribe` requires explicit consent, enforces upload size/duration limits, writes audio only to a temporary file, and attempts cleanup on every exit. The local `faster-whisper` loader resolves cached snapshots only (`local_files_only=true`) and passes a resolved local path to inference; absent or incomplete model files produce a manual-entry fallback, never an invented transcript.
+- ASR output is returned only as editable text requiring citizen review. It does not create, confirm, categorize-authoritatively, or route a grievance. No external speech provider is configured. No genuine labeled English/Hindi/Marathi recordings are present, so WER/CER and language-specific accuracy remain unmeasured.
+- Optional `NIVARAN_TRACE_DIR` writes local allowlisted metadata only. Instrumented events include retrieval/model/workflow/policy/auth/tool/incident/SLA/voice outcomes and safe timing/status fields. Raw complaint text, ASR transcripts/audio, account or tracking credentials, protected identities, and private chain-of-thought are not trace fields. External observability and public trace publishing remain unconfigured release gates; no public trace URL is claimed.
+
 ## ProofLock evidence model
 
 - Work order *created* ≠ work completed.

@@ -19,8 +19,11 @@ Design boundaries (enforced in code, not by prompt instructions):
 """
 from __future__ import annotations
 
+import logging
 import os
+import time
 from pathlib import Path
+from app.observability.local import trace
 from app.observability.trace import from_graph_audit
 import uuid
 from typing import Any, Dict, List, Optional, TypedDict
@@ -38,6 +41,7 @@ from app.policy import (
     requires_human_review,
 )
 
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Typed state
@@ -718,6 +722,7 @@ def run_graph(
         ):
             raise WorkflowConflict("Verified confirmation result is incomplete")
 
+    started = time.perf_counter()
     thread = thread_id or uuid.uuid4().hex
     config = {"configurable": {"thread_id": thread}}
     checkpoint_path = str(
@@ -797,21 +802,48 @@ def run_graph(
             paused_at = list(snapshot.next) if snapshot else []
             restored = False
 
-    trail = from_graph_audit(values.get("audit_trace", []))
+    trail = from_graph_audit(values.get("audit_trace", []), thread_id=thread)
+    audit_events = trail.events
+    for event in audit_events:
+        trace("graph_transition", {
+            "component": "agent_graph",
+            "scenario": event.get("node"),
+            "workflow_status": event.get("action"),
+            "retrieval_status": event.get("retrieval_status"),
+            "policy_reason": event.get("policy_rule") or event.get("reason_code"),
+            "tool_result_status": event.get("tool_result_status") or event.get("outcome"),
+            "error_type": event.get("error_code"),
+            "real_call": event.get("real_call"),
+        })
     trace_dir = os.environ.get("NIVARAN_TRACE_DIR")
     trace_saved = False
     if trace_dir:
         try:
             trail.export_json(str(Path(trace_dir) / (trail.trace_id + ".json")))
             trace_saved = True
-        except OSError:
-            pass
+        except OSError as exc:
+            logger.warning("graph_trace_export_failed error_type=%s", type(exc).__name__)
+
+    llm_advisory = values.get("llm_advisory", {})
+    awaiting_confirmation = "citizen_confirmation" in paused_at
+    trace("agent_graph_run", {
+        "component": "agent_graph",
+        "scenario": "restored_thread" if restored else "new_thread",
+        "workflow_status": (
+            "awaiting_confirmation" if awaiting_confirmation else
+            "resumed" if confirmed else "completed"
+        ),
+        "mode": "langgraph",
+        "real_call": bool(llm_advisory.get("real_call")),
+        "fallback_used": not bool(llm_advisory.get("real_call")),
+        "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+    })
 
     return {
         "thread_id": thread,
         "trace_id": trail.trace_id,
         "trace_saved": trace_saved,
-        "llm_advisory": values.get("llm_advisory", {}),
+        "llm_advisory": llm_advisory,
         "paused_at": paused_at,
         "resumed": bool(
             values.get("citizen_confirmed")
@@ -819,7 +851,7 @@ def run_graph(
             and (values.get("action_result") or {}).get("success")
         ),
         "restored": restored,
-        "awaiting_confirmation": "citizen_confirmation" in paused_at,
+        "awaiting_confirmation": awaiting_confirmation,
         "needs_clarification": bool(values.get("needs_clarification")),
         "editable_draft": values.get("draft", {}),
         "open_questions": values.get("open_questions", []),

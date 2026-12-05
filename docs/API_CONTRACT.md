@@ -175,6 +175,14 @@ Errors: 404 for unknown entity codes or locations, 422 for invalid pagination or
 
 `/api/intake/structure`, `/api/incident-groups/review`, `/api/notifications/outbox`, `/api/observability/traces`, `/api/evidence/upload` have no active route. Design them as reviewed additions; they must not silently replace current endpoints. `/api/voice/transcribe` and `/api/agent/run` are existing routes, not planned additions. The client adapters under `frontend/lib/` should remain compatible with this contract.
 
+## Local voice transcription and observability (Task 4F)
+
+`POST /api/voice/transcribe` accepts multipart form data with `audio`, explicit `consent=true`, and `language` (`en`, `hi`, `mr`, or `auto`). Uploads are limited to 10 MB and 120 seconds; if duration cannot be verified, files over 5 MB are rejected. The uploaded file is temporary and is removed when request processing ends. The response includes an editable transcript and `needs_review=true`; it never creates or confirms a grievance.
+
+Voice inference uses `faster-whisper` on CPU with cached model files only. A model size such as `small` is resolved using Hugging Face `local_files_only`; an incomplete cache is usable only when the required config, model, tokenizer, and vocabulary files are present in one snapshot. Missing/invalid local files return an explicit `MODEL_UNAVAILABLE` manual-entry fallback. No model download or external transcription provider is used. Transcript accuracy is not claimed without labeled, genuine language-specific recordings.
+
+Setting `NIVARAN_TRACE_DIR` enables sanitized local JSONL traces and graph audit JSON exports. Traces are allowlist-based structured metadata; raw complaint text, transcripts/audio, credentials, protected identities, and private chain-of-thought are excluded. The variable is unset by default. There is no public trace endpoint, external observability provider, or published trace URL.
+
 ## Account authentication (Task 2B)
 
 These account endpoints authenticate identities and return only the authenticated account's own profile. Operational access is enforced by the centralized regional authorization rules below. Existing tracking credentials continue to use `citizen_token` and `X-Citizen-Token`; account sessions use only the `Authorization: Bearer <access_token>` header.
