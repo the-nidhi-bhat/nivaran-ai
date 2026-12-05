@@ -62,6 +62,45 @@ def test_intake_draft_returns_structured_recommendation_no_submit(client, tmp_pa
             assert db.execute(f'SELECT COUNT(*) FROM {table}').fetchone() == (0,), table
 
 
+def test_verified_citizen_confirmation_resumes_linked_graph_without_duplicate_case(client):
+    description = 'Water pipe leaking near main road in Hadgaon for three days'
+    intake = client.post('/api/intake/draft', json={
+        'description': description,
+        'broad_location': 'Hadgaon',
+        'language': 'en',
+    })
+    assert intake.status_code == 200, intake.text
+    thread_id = intake.json()['graph_execution']['thread_id']
+
+    mismatched = client.post('/api/grievances', json={
+        'description': 'A different complaint with enough text to pass validation',
+        'category_id': 'C003',
+        'broad_location': 'Hadgaon',
+        'workflow_thread_id': thread_id,
+    })
+    assert mismatched.status_code == 409
+
+    draft = client.post('/api/grievances', json={
+        'description': description,
+        'category_id': 'C003',
+        'broad_location': 'Hadgaon',
+        'workflow_thread_id': thread_id,
+    })
+    assert draft.status_code == 201, draft.text
+    grievance = draft.json()
+    confirmed = client.post(
+        f"/api/grievances/{grievance['grievance_id']}/confirm",
+        json={'citizen_token': grievance['citizen_token']},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()['workflow_execution']['status'] == 'COMPLETED'
+    assert 'citizen_confirmation' in confirmed.json()['workflow_execution']['audit_nodes']
+
+    with sqlite3.connect(client.app.state.db_path) as db:
+        assert db.execute('SELECT COUNT(*) FROM grievances').fetchone()[0] == 1
+        assert db.execute('SELECT COUNT(*) FROM work_orders').fetchone()[0] == 0
+
+
 def test_intake_clarify_applies_clarification(client):
     r = client.post('/api/intake/clarify', json={
         'description': 'Water problem in our area',
@@ -181,6 +220,36 @@ def test_agent_graph_run_returns_safe_structure(client):
     assert 'thread_id' in data
     # without confirmation event, should not claim resumed filing
     assert data.get('resumed') in (False, None)
+
+    restored = client.post('/api/agent/graph/run', headers=client.admin_headers, json={
+        'description': 'Water pipe leaking near main road in Hadgaon for three days',
+        'broad_location': 'Hadgaon',
+        'language': 'en',
+        'thread_id': data['thread_id'],
+    })
+    assert restored.status_code == 200, restored.text
+    assert restored.json()['restored'] is True
+    assert restored.json()['audit_trace'] == data['audit_trace']
+
+    changed = client.post('/api/agent/graph/run', headers=client.admin_headers, json={
+        'description': 'A different complaint with enough text to pass validation',
+        'broad_location': 'Hadgaon',
+        'language': 'en',
+        'thread_id': data['thread_id'],
+    })
+    assert changed.status_code == 409
+
+    from app.agents.langgraph_orchestration import WorkflowAccessDenied, run_graph
+
+    with pytest.raises(WorkflowAccessDenied):
+        run_graph(
+            'Water pipe leaking near main road in Hadgaon for three days',
+            broad_location='Hadgaon',
+            actor_user_id=-1,
+            db_path=str(client.app.state.db_path),
+            thread_id=data['thread_id'],
+        )
+
     request = {
         'description': 'Water pipe leaking in Hadgaon',
         'confirmation_event': {'confirmed': True, 'authenticated': True, 'actor': 'citizen'},
@@ -188,6 +257,7 @@ def test_agent_graph_run_returns_safe_structure(client):
     assert client.post('/api/agent/graph/run', headers=client.admin_headers, json=request).status_code == 403
     with sqlite3.connect(client.app.state.db_path) as db:
         assert db.execute('SELECT COUNT(*) FROM grievances').fetchone() == (0,)
+        assert db.execute('SELECT COUNT(*) FROM checkpoints').fetchone()[0] > 0
 
 
 def test_voice_transcribe_requires_consent(client):

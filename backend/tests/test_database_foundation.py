@@ -17,6 +17,7 @@ from app.db import (
     migrate_to_version_2,
     atomic_transaction,
     SCHEMA_VERSION_CURRENT,
+    ensure_workflow_schema,
 )
 from app.main import create_app
 
@@ -163,7 +164,7 @@ def test_migration_preserves_column_definitions(tmp_path):
             'grievance_id', 'token_sha256', 'draft_request_id', 'draft_request_secret_hash',
             'description_private', 'description_redacted', 'category_id', 'category_source',
             'category_confidence', 'broad_location', 'status',
-            'department_id', 'created_at', 'confirmed_at', 'due_at', 'closed_at',
+            'department_id', 'workflow_thread_id', 'created_at', 'confirmed_at', 'due_at', 'closed_at',
             'citizen_feedback',
         ]
         assert col_names == expected
@@ -171,6 +172,44 @@ def test_migration_preserves_column_definitions(tmp_path):
         # department_id should be nullable (no NOT NULL constraint)
         dept_col = [c for c in cols if c['name'] == 'department_id'][0]
         assert dept_col['notnull'] == 0
+
+
+def test_workflow_schema_migration_is_repeatable_and_preserves_existing_rows(tmp_path):
+    fresh_path = _make_db(tmp_path)
+    ensure_workflow_schema(fresh_path)
+    ensure_workflow_schema(fresh_path)
+    with connect(fresh_path, isolation_level=None) as con:
+        columns = {r['name'] for r in con.execute('PRAGMA table_info(grievances)')}
+        assert 'workflow_thread_id' in columns
+        migration_versions = [
+            r['version'] for r in con.execute(
+                'SELECT version FROM workflow_schema_migrations ORDER BY version'
+            )
+        ]
+        assert migration_versions == [1]
+        indexes = {
+            r['name'] for r in con.execute(
+                "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='grievances'"
+            )
+        }
+        assert 'idx_grievances_workflow_thread' in indexes
+
+    existing_path = str(tmp_path / 'legacy.db')
+    with connect(existing_path, isolation_level=None) as con:
+        con.execute(
+            'CREATE TABLE grievances (grievance_id TEXT PRIMARY KEY, existing_value TEXT)'
+        )
+        con.execute(
+            'INSERT INTO grievances(grievance_id, existing_value) VALUES (?, ?)',
+            ('LEGACY-1', 'preserve-me'),
+        )
+    ensure_workflow_schema(existing_path)
+    ensure_workflow_schema(existing_path)
+    with connect(existing_path, isolation_level=None) as con:
+        row = con.execute(
+            'SELECT grievance_id, existing_value, workflow_thread_id FROM grievances'
+        ).fetchone()
+        assert tuple(row) == ('LEGACY-1', 'preserve-me', None)
 
 
 def test_migration_preserves_indexes(tmp_path):

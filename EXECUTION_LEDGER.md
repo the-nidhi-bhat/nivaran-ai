@@ -269,6 +269,22 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - Route inventory comparison against Task 4A `HEAD`: **91 source method/path decorators unchanged** (matching fingerprints); current OpenAPI exposes **91 operations across 86 paths**.
 - Complete offline backend regression remains reserved for the combined 4A–4F checkpoint.
 
+## 2026-12-05 (Task 4C durable workflow and citizen confirmation checkpoint, feature/backend-v4)
+
+### Changes
+- Replaced the per-call HTTP graph's in-memory saver with SQLite checkpoints in the configured application database. Added a repeatable additive schema migration and a nullable workflow-thread link on grievance drafts; existing grievance data and all HTTP operations remain intact.
+- Bound saved staff workflow threads to the authenticated actor and reject cross-actor restoration or changes to saved complaint text/location. Public intake threads can only be linked while awaiting confirmation and when the text and submitted broad location match.
+- Citizen confirmation remains the sole authoritative mutation boundary: it verifies owner session or legacy tracking token, commits deterministic policy/routing/work-order state, then resumes the linked graph with server-derived confirmation and safe persisted-operation metadata.
+- Removed graph-side grievance creation/confirmation. The action node now observes only the already-persisted citizen-confirm operation; unconfirmed and staff graph runs remain side-effect free. The public agent graph route still rejects `confirmed: true`.
+- Added HTTP coverage for thread-link mismatch rejection, verified continuation after citizen confirmation, checkpoint restoration, cross-actor denial, altered-input conflict, and no duplicate grievance/work-order writes. Updated the API and security contracts.
+
+### Verification
+- `$env:PYTHONPATH='backend'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; $env:NIVARAN_LLM_PROVIDER='none'; py -3.11 -m pytest backend\tests\test_integration_m1_m8.py -k "verified_citizen_confirmation or agent_graph_run_returns_safe_structure" -q --tb=short` — **2 passed, 9 deselected in 84.49s**.
+- `$env:PYTHONPATH='backend'; py -3.11 -m pytest backend\tests\test_database_foundation.py -k "workflow_schema_migration or migration_preserves_column_definitions" -q --tb=short` — **2 passed, 22 deselected in 38.37s**.
+- OpenAPI inventory — **91 operations across 86 paths**; no HTTP method/path decorators were added or removed.
+- `py -3.11 -m py_compile` on changed Python modules and tests — **passed**; `git diff --check` — **passed**.
+- The complete offline backend regression remains pending for the combined 4A–4F checkpoint.
+
 ### Limitations
 - The small hand-authored development fixture set is suitable only for comparing these implementations and checking abstention paths. The current thresholds are provisional; only synthetic Nanded demonstration data is represented.
 - The E5 model is a 1.2 GB-class process-memory addition on this CPU-only environment. No extra model was downloaded.

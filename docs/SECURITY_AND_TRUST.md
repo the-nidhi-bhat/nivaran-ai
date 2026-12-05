@@ -73,6 +73,14 @@
 - Local inference remains unverified on the current machine: both Python 3.11 environments use CPU-only PyTorch despite an installed RTX 3050. A prior Qwen run recorded substantial latency, weak Hindi/Marathi summaries, and a separate native access violation. Local mode must remain opt-in until a stable runtime is verified.
 - The deterministic Category Master and workflow policy remain authoritative. Model-generated categories are allowlisted and policy flags are never accepted from model output.
 
+## Durable agent workflow and confirmation boundary (Task 4C)
+
+- LangGraph checkpoints are stored in the application SQLite database using an additive, repeatable migration. Restored staff threads are bound to their server-derived actor ID; changed complaint text or broad location is rejected.
+- Public intake creates only a paused advisory checkpoint. Linking it to a grievance requires the saved thread to be awaiting confirmation and its text/location to match the server draft. The thread ID is correlation metadata, never authorization or consent.
+- Only the existing citizen confirm route, after owner-session or high-entropy tracking-token verification, persists deterministic policy/routing and then resumes a linked graph with server-derived confirmation and persisted-operation metadata. Agent HTTP payloads cannot forge that operation.
+- The graph action node only reports an already-persisted result; it cannot create grievances, work orders, routing, or closure. No operational mutation is performed by intake or an unconfirmed graph run. Sensitive cases and unresolved jurisdiction remain in human review; no automatic closure is introduced.
+- Confirmation responses expose only continuation status, error class, opaque IDs, and sanitized audit-node names. The grievance database remains authoritative if advisory continuation is unavailable.
+
 ## ProofLock evidence model
 
 - Work order *created* ≠ work completed.

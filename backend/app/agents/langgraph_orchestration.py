@@ -1,4 +1,4 @@
-"""M3 — Real LangGraph orchestration for the NIVARAN complaint lifecycle.
+"""M3 — LangGraph orchestration for the NIVARAN complaint lifecycle.
 
 A typed ``StateGraph`` routes a citizen complaint through eight real nodes:
 
@@ -12,8 +12,8 @@ Design boundaries (enforced in code, not by prompt instructions):
   inferred from complaint text. ``interrupt_before`` pauses the graph there.
 * The deterministic ``app.policy`` rules are the sole authorization authority.
 * M1 semantic retrieval is privacy-filtered and can never override policy.
-* The action node calls Samruddhi's REAL backend through a typed adapter and
-  only claims success when a persisted result is actually read back.
+* The citizen-confirm route persists operational effects; the action node only
+  observes that verified result and cannot independently mutate the backend.
 * Sensitive/identity-protected cases remain submittable, are routed to human
   review, and can never be auto-closed.
 """
@@ -26,7 +26,9 @@ import uuid
 from typing import Any, Dict, List, Optional, TypedDict
 
 from langgraph.graph import START, END, StateGraph
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
 
 from app.intake.service import IntakeInput, IntakeService
 from app.policy import (
@@ -35,7 +37,6 @@ from app.policy import (
     evaluate_auto_close,
     requires_human_review,
 )
-from app.agents.backend_adapter import BackendResult, GrievanceBackendAdapter
 
 
 # ---------------------------------------------------------------------------
@@ -49,6 +50,7 @@ class ComplaintState(TypedDict, total=False):
     raw_description: str
     language: str
     broad_location: str
+    actor_user_id: Optional[int]
 
     # Structured recommendation (M2)
     draft: Dict[str, Any]
@@ -66,6 +68,7 @@ class ComplaintState(TypedDict, total=False):
     # Confirmation boundary
     citizen_confirmed: bool
     confirmation_event: Dict[str, Any]
+    confirmed_operation: Dict[str, Any]
 
     # Policy
     policy_snapshot: Dict[str, Any]
@@ -116,6 +119,7 @@ def _initial_state(
         "citizen_clarification_response": clarification_response,
         "citizen_confirmed": confirmed,
         "confirmation_event": confirmation_event or {},
+        "confirmed_operation": {},
         "policy_snapshot": {},
         "is_protected": False,
         "human_review_required": False,
@@ -312,6 +316,37 @@ def policy_gate_node(state: ComplaintState) -> Dict[str, Any]:
         _load_protected_categories,
     )
 
+    persisted = state.get("confirmed_operation") or {}
+    if persisted:
+        snapshot = persisted["policy_snapshot"]
+        protected = bool(
+            snapshot["sensitive"]
+            or snapshot["identity_hiding"]
+            or not snapshot["auto_resolution_allowed"]
+        )
+        human_review = persisted["status"] == "HUMAN_REVIEW" or protected
+        route = "human_review" if human_review else "eligible"
+        return {
+            "candidate_category_id": persisted["category_id"],
+            "effective_category_id": persisted["category_id"],
+            "policy_confidence": 1.0,
+            "policy_snapshot": snapshot,
+            "is_protected": protected,
+            "human_review_required": human_review,
+            "policy_rule": persisted["policy_rule"],
+            "route": route,
+            "audit_trace": _audit(
+                state, "policy_gate", "persisted_policy_observed",
+                policy_rule=persisted["policy_rule"],
+                human_review=human_review,
+                is_protected=protected,
+                sensitive=bool(snapshot["sensitive"]),
+                identity_hiding=bool(snapshot["identity_hiding"]),
+                auto_resolution_allowed=bool(snapshot["auto_resolution_allowed"]),
+                grievance_id=persisted["grievance_id"],
+            ),
+        }
+
     candidate = state.get("candidate_category_id")
     protected_ids = _load_protected_categories()
 
@@ -475,80 +510,39 @@ def decision_node(state: ComplaintState) -> Dict[str, Any]:
 
 
 def action_node(state: ComplaintState) -> Dict[str, Any]:
-    """Node 7: Typed authorized backend adapter — real calls only."""
-    if state.get("route") not in {"eligible", "human_review"}:
-        return {
-            "action_result": {"status": "SKIPPED", "real_call": False,
-                              "reason": "route_not_actionable"},
-            "audit_trace": _audit(state, "action", "skipped", reason="route_not_actionable"),
+    """Observe a verified operation without performing business mutations.
+
+    The citizen confirm endpoint is the only workflow boundary authorized to
+    persist routing or work orders. The graph reports that result only after
+    the endpoint supplies its server-derived operation metadata.
+    """
+    persisted = state.get("confirmed_operation") or {}
+    if not state.get("citizen_confirmed") or not persisted:
+        result = {
+            "status": "NOT_DISPATCHED",
+            "real_call": False,
+            "reason": "citizen_confirm_endpoint_required",
         }
-
-    effective = state.get("effective_category_id") or state.get("candidate_category_id")
-    flags = state.get("policy_snapshot", {})
-    review_reason = None
-    if state.get("route") == "human_review":
-        if flags.get("sensitive") or flags.get("identity_hiding"):
-            review_reason = "SENSITIVE_HUMAN_ONLY"
-        else:
-            # Non-sensitive case whose category disallows auto-resolution: it
-            # must still be submitted for persistence, with the policy reason
-            # recorded in the audit trail. The backend policy remains authority.
-            review_reason = "AUTO_RESOLUTION_DISABLED"
-    # Correlation label ONLY — the backend has no idempotency field (contract
-    # gap for Samruddhi). It is not a guarantee; it simply links our trace to a call.
-    correlation_key = "corr:" + uuid.uuid4().hex
-
-    adapter = GrievanceBackendAdapter()
-    try:
-        result: BackendResult = adapter.submit_and_confirm(
-            description=state["raw_description"],
-            category_id=effective,
-            broad_location=state.get("broad_location", "Nanded"),
-            correlation_key=correlation_key,
-        )
-    finally:
-        adapter.close()
-
-    if state.get("route") == "human_review" and not result.real_call:
-        # Backend unavailable: report the honest review hold, never a filing.
-        return {
-            "action_result": {
-                "status": "REVIEW_REQUIRED",
-                "success": False,
-                "real_call": False,
-                "review_reason": review_reason,
-                "error": result.error,
-            },
-            "audit_trace": _audit(
-                state, "action", "held_for_review",
-                human_review_required=True,
-                review_reason=review_reason,
-                real_call=False,
-                error_code=result.error.split(":")[0] if result.error else None,
-            ),
+        action = "not_dispatched"
+    else:
+        result = {
+            "status": persisted["status"],
+            "real_call": True,
+            "success": True,
+            "operation": "existing_citizen_confirm_result",
+            "grievance_id": persisted["grievance_id"],
+            "policy_rule": persisted["policy_rule"],
+            "work_order_created": persisted["work_order_created"],
         }
-
+        action = "persisted_result_observed"
     return {
-        "correlation_key": correlation_key,
-        "action_result": {
-            "status": result.status,
-            "real_call": result.real_call,
-            "success": result.success,
-            "policy_rule": result.policy_rule,
-            "review_reason": review_reason,
-            **result.payload,
-        },
+        "action_result": result,
         "audit_trace": _audit(
-            state, "action", "backend_dispatch",
-            real_call=result.real_call,
-            backend_status=result.status,
-            grievance_id=result.payload.get("grievance_id"),
-            policy_rule=result.policy_rule,
-            correlation_key=correlation_key,
-            success=result.success,
-            human_review_required=bool(state.get("human_review_required")),
-            review_reason=review_reason,
-            error_code=result.error.split(":")[0] if result.error else None,
+            state, "action", action,
+            grievance_id=persisted.get("grievance_id"),
+            backend_status=result["status"],
+            real_call=result["real_call"],
+            success=result.get("success", False),
         ),
     }
 
@@ -595,7 +589,7 @@ def audit_node(state: ComplaintState) -> Dict[str, Any]:
 # Graph construction
 # ---------------------------------------------------------------------------
 
-def build_complaint_graph(checkpointer: Optional[MemorySaver] = None):
+def build_complaint_graph(checkpointer: Optional[BaseCheckpointSaver] = None):
     """Build and compile the staged StateGraph with real conditional routing."""
     builder = StateGraph(ComplaintState)
 
@@ -641,10 +635,9 @@ def build_complaint_graph(checkpointer: Optional[MemorySaver] = None):
     builder.add_edge("action", "audit")
     builder.add_edge("audit", END)
 
-    memory = checkpointer or MemorySaver()
     # interrupt_before guarantees confirmation is a real pause/resume boundary.
     return builder.compile(
-        checkpointer=memory,
+        checkpointer=checkpointer or MemorySaver(),
         interrupt_before=["citizen_confirmation"],
     )
 
@@ -664,6 +657,29 @@ def confirmation_event(*, confirmed: bool, authenticated: bool, actor: str) -> D
     }
 
 
+def validate_workflow_thread(
+    thread_id: str,
+    *,
+    description: str,
+    broad_location: str,
+    db_path: str,
+) -> bool:
+    """Validate a citizen intake checkpoint before linking it to a server draft."""
+    config = {"configurable": {"thread_id": thread_id}}
+    with SqliteSaver.from_conn_string(db_path) as checkpointer:
+        graph = build_complaint_graph(checkpointer)
+        snapshot = graph.get_state(config)
+    if not snapshot or not snapshot.values:
+        return False
+    return (
+        snapshot.values.get("actor_user_id") is None
+        and snapshot.values.get("raw_description") == description.strip()
+        and snapshot.values.get("broad_location") == broad_location.strip()
+        and "citizen_confirmation" in snapshot.next
+        and not snapshot.values.get("citizen_confirmed")
+    )
+
+
 def run_graph(
     description: str,
     *,
@@ -672,29 +688,50 @@ def run_graph(
     clarification_response: str = "",
     confirmation_event: Optional[Dict[str, Any]] = None,
     thread_id: Optional[str] = None,
+    actor_user_id: Optional[int] = None,
+    db_path: Optional[str] = None,
+    confirmed_operation: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Execute the graph, pausing at the confirmation boundary.
+    """Run or restore an advisory graph using durable SQLite checkpoints.
 
-    CONFIRMATION IS NEVER SYNTHESIZED. The graph halts at ``citizen_confirmation``
-    unless the caller passes an explicit, externally-sourced ``confirmation_event``
-    (see :func:`confirmation_event`). With no event there is no action node and no
-    backend submission. This is the workflow gate; the authoritative authorization
-    remains the backend's token-verified confirm endpoint.
+    A graph payload alone is never accepted as citizen consent. Continuation
+    requires the confirmed operation assembled by the token/account-verified
+    grievance endpoint; graph nodes only observe that already-persisted result.
     """
-    graph = build_complaint_graph()
+    confirmed = bool(confirmation_event and confirmation_event.get("confirmed") is True)
+    if confirmed != bool(confirmed_operation) or (confirmed and not thread_id):
+        raise WorkflowAccessDenied(
+            "Citizen confirmation must use the token-verified grievance confirm endpoint"
+        )
+    if confirmed_operation:
+        required = {
+            "grievance_id", "category_id", "status", "policy_rule",
+            "work_order_created", "policy_snapshot",
+        }
+        policy_fields = {
+            "sensitive", "identity_hiding", "auto_resolution_allowed",
+        }
+        if (
+            not required.issubset(confirmed_operation)
+            or confirmed_operation["status"] not in {"ASSIGNED", "HUMAN_REVIEW"}
+            or not policy_fields.issubset(confirmed_operation["policy_snapshot"])
+        ):
+            raise WorkflowConflict("Verified confirmation result is incomplete")
+
     thread = thread_id or uuid.uuid4().hex
     config = {"configurable": {"thread_id": thread}}
+    checkpoint_path = str(
+        db_path
+        or os.environ.get("NIVARAN_DB_PATH")
+        or (Path(__file__).resolve().parents[3] / "nivarandemo.sqlite3")
+    )
 
     initial = _initial_state(
         description, language, broad_location,
         clarification_response=clarification_response,
         confirmed=False,
     )
-    # Paused right before citizen_confirmation (or earlier END for clarification).
-    first_values = graph.invoke(initial, config=config) or {}
-
-    snapshot = graph.get_state(config)
-    paused_at = list(snapshot.next) if snapshot else []
+    initial["actor_user_id"] = actor_user_id
 
     def safe_final(values: Dict[str, Any]) -> Dict[str, Any]:
         """Project a run's values into a compact, audit-safe result."""
@@ -716,61 +753,51 @@ def run_graph(
             "retrieval_ids": values.get("retrieval_ids", []),
         }
 
-    # No explicit confirmation event → halt. Never fabricate consent.
-    if not confirmation_event:
-        return {
-            "thread_id": thread,
-            "paused_at": paused_at,
-            "resumed": False,
-            "awaiting_confirmation": "citizen_confirmation" in paused_at,
-            "needs_clarification": bool(first_values.get("needs_clarification")),
-            "editable_draft": first_values.get("draft", {}),
-            "open_questions": first_values.get("open_questions", []),
-            "llm_advisory": first_values.get("llm_advisory", {}),
-            "final_state": safe_final(first_values),
-            "audit_trace": first_values.get("audit_trace", []),
-        }
+    with SqliteSaver.from_conn_string(checkpoint_path) as checkpointer:
+        graph = build_complaint_graph(checkpointer)
+        snapshot = graph.get_state(config) if thread_id else None
+        if thread_id:
+            if not snapshot or not snapshot.values:
+                raise WorkflowNotFound("Workflow thread does not exist")
+            trusted_resume = confirmed and bool(confirmed_operation)
+            if (
+                snapshot.values.get("actor_user_id") != actor_user_id
+                and not (trusted_resume and snapshot.values.get("actor_user_id") is None)
+            ):
+                raise WorkflowAccessDenied("Workflow thread belongs to another actor")
+            if any(
+                snapshot.values.get(field) != initial[field]
+                for field in ("raw_description", "broad_location")
+            ):
+                raise WorkflowConflict("Workflow input differs from its saved state")
+            values = dict(snapshot.values)
+            if trusted_resume:
+                saved_operation = values.get("confirmed_operation") or {}
+                if saved_operation and saved_operation != confirmed_operation:
+                    raise WorkflowConflict("Workflow already contains a different confirmed result")
+                if "citizen_confirmation" in snapshot.next:
+                    graph.update_state(
+                        config,
+                        {
+                            "citizen_confirmed": True,
+                            "confirmation_event": confirmation_event,
+                            "confirmed_operation": confirmed_operation,
+                            "actor_user_id": actor_user_id,
+                        },
+                    )
+                elif not saved_operation:
+                    raise WorkflowConflict("Workflow is not awaiting citizen confirmation")
+                values = graph.invoke(None, config=config) or values
+                snapshot = graph.get_state(config)
+            paused_at = list(snapshot.next) if snapshot else []
+            restored = True
+        else:
+            values = graph.invoke(initial, config=config) or {}
+            snapshot = graph.get_state(config)
+            paused_at = list(snapshot.next) if snapshot else []
+            restored = False
 
-    # If the graph already terminated (e.g. clarification halt on an ambiguous
-    # or prompt-injection input), there is nothing paused to resume. Report the
-    # terminal state honestly instead of fabricating a resume.
-    if not paused_at:
-        return {
-            "thread_id": thread,
-            "paused_at": [],
-            "resumed": False,
-            "terminal_before_confirmation": True,
-            "llm_advisory": first_values.get("llm_advisory", {}),
-            "final_state": safe_final(first_values),
-            "audit_trace": first_values.get("audit_trace", []),
-        }
-
-    # Resume with the CALLER-SUPPLIED event. citizen_confirmation_node re-validates
-    # it (confirmed + authenticated + actor); an unauthenticated event is rejected.
-    graph.update_state(
-        config,
-        {"citizen_confirmed": True, "confirmation_event": confirmation_event},
-    )
-    final_values = graph.invoke(None, config=config) or first_values
-
-    # FIX-3: "resumed" describes what actually happened, not merely that an
-    # event object was supplied. A rejected/unauthenticated event halts at the
-    # confirmation boundary with no action node; it must not look like a resume
-    # or imply a filing occurred.
-    final_snapshot = graph.get_state(config)
-    final_paused_at = list(final_snapshot.next) if final_snapshot else []
-    final_audit = final_values.get("audit_trace", [])
-    confirmation_outcomes = [
-        entry.get("outcome") for entry in final_audit
-        if entry.get("node") == "citizen_confirmation"
-    ]
-    confirmation_outcome = confirmation_outcomes[-1] if confirmation_outcomes else None
-    confirmation_authenticated = bool(final_values.get("citizen_confirmed"))
-    action_state = final_values.get("action_result") or {}
-    action_reached = bool(action_state) and action_state.get("status") != "NOT_REACHED"
-    resumed = bool(confirmation_authenticated and action_reached)
-
-    trail = from_graph_audit(final_values.get("audit_trace", []))
+    trail = from_graph_audit(values.get("audit_trace", []))
     trace_dir = os.environ.get("NIVARAN_TRACE_DIR")
     trace_saved = False
     if trace_dir:
@@ -778,23 +805,36 @@ def run_graph(
             trail.export_json(str(Path(trace_dir) / (trail.trace_id + ".json")))
             trace_saved = True
         except OSError:
-            # A trace write failure must not trigger a second grievance filing.
             pass
 
     return {
         "thread_id": thread,
         "trace_id": trail.trace_id,
         "trace_saved": trace_saved,
-        "llm_advisory": final_values.get("llm_advisory", first_values.get("llm_advisory", {})),
-        # Initial pause position (workflow history); `awaiting_confirmation`
-        # below reflects the FINAL state, so a rejected event is not reported
-        # as still awaiting a confirmation it already consumed.
+        "llm_advisory": values.get("llm_advisory", {}),
         "paused_at": paused_at,
-        "final_paused_at": final_paused_at,
-        "resumed": resumed,
-        "awaiting_confirmation": "citizen_confirmation" in final_paused_at,
-        "confirmation_rejected": (not confirmation_authenticated),
-        "confirmation_reason": confirmation_outcome,
-        "final_state": safe_final(final_values),
-        "audit_trace": final_audit,
+        "resumed": bool(
+            values.get("citizen_confirmed")
+            and values.get("confirmed_operation")
+            and (values.get("action_result") or {}).get("success")
+        ),
+        "restored": restored,
+        "awaiting_confirmation": "citizen_confirmation" in paused_at,
+        "needs_clarification": bool(values.get("needs_clarification")),
+        "editable_draft": values.get("draft", {}),
+        "open_questions": values.get("open_questions", []),
+        "final_state": safe_final(values),
+        "audit_trace": values.get("audit_trace", []),
     }
+
+
+class WorkflowNotFound(Exception):
+    """Raised when a caller tries to resume an unknown graph thread."""
+
+
+class WorkflowAccessDenied(Exception):
+    """Raised when an actor tries to resume another actor's graph thread."""
+
+
+class WorkflowConflict(Exception):
+    """Raised when a resume request changes the saved workflow input."""

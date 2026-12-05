@@ -11,6 +11,8 @@ Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_
 | GET | `/api/departments` | Public local | 20 **synthetic** department records + source metadata |
 | GET | `/api/citizen/dashboard` | Authenticated citizen | Account-scoped counts, recent grievances, and local notification count; no-store |
 | GET | `/api/citizen/grievances` | Authenticated citizen | Account-scoped grievance history, including multiple drafts; supports `status`, `page`, and `limit` |
+| POST | `/api/intake/draft` | Public | Returns an editable recommendation and a durable LangGraph checkpoint paused before confirmation; does not create a grievance |
+| POST | `/api/intake/clarify` | Public | Re-runs the advisory draft with citizen-provided clarification; does not create a grievance |
 | POST | `/api/grievances` | Citizen, optionally with own account session | Creates a persisted SERVER DRAFT only; returns `grievance_id` and private `citizen_token`; unresolved geography is kept unassigned |
 | PATCH | `/api/grievances/{gid}` | Owning citizen session or legacy tracking token | Edits an owned draft; a confirmed unresolved case may update incident location only and remains in human review |
 | POST | `/api/grievances/{gid}/confirm` | Owning citizen session or legacy tracking token | Explicitly confirms a draft; captures the current jurisdiction-scoped policy version and SLA snapshot; unresolved jurisdiction creates no work order or staff assignment |
@@ -68,6 +70,8 @@ Response (IDs and tracking secrets are randomly generated):
 {"grievance_id":"NIV-...","citizen_token":"SECRET_PRIVATE_TOKEN","status":"DRAFT","next_step":"Citizen confirmation required before routing.","jurisdiction_status":"UNRESOLVED"}
 ```
 `jurisdiction_status` is `RESOLVED` or `UNRESOLVED`. Unresolved/invalid identifiers, or an unavailable geography reference, are not guessed: confirmation remains in `HUMAN_REVIEW` with no work order. A citizen may supply validated incident-location identifiers while the draft is editable; after confirmation, only an unresolved case's location may be edited, and it still requires explicit staff review.
+
+The optional `workflow_thread_id` on `POST /api/grievances` links a draft to a paused `POST /api/intake/draft` LangGraph checkpoint. The thread must exist, still await citizen confirmation, and match the submitted description and broad location. The intake response's `graph_execution.thread_id` is an opaque correlation identifier, not authorization or proof of consent. Only the authenticated owner's or verified tracking-token holder's `POST /api/grievances/{gid}/confirm` resumes the linked graph after deterministic routing is persisted. Agent graph requests cannot submit a confirmation event or perform grievance/work-order mutations. Linked confirmation responses include sanitized `workflow_execution` status and audit-node names; operational persistence remains authoritative if advisory graph continuation reports an error.
 Confirm:
 ```json
 {"citizen_token":"SECRET_PRIVATE_TOKEN"}

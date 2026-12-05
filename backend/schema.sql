@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS grievances (
   broad_location TEXT NOT NULL,
   status TEXT NOT NULL,
   department_id TEXT REFERENCES departments(department_id),
+  workflow_thread_id TEXT,
   created_at TEXT NOT NULL,
   confirmed_at TEXT,
   due_at TEXT,

@@ -22,7 +22,13 @@ from typing import Literal
 import tempfile
 import wave
 
-from .db import connect, init_db, DEFAULT_DATA_DIR, atomic_transaction
+from .db import (
+    DEFAULT_DATA_DIR,
+    atomic_transaction,
+    connect,
+    ensure_workflow_schema,
+    init_db,
+)
 from .auth import ensure_auth_schema, router as auth_router
 from .authorization import (
     Actor,
@@ -156,6 +162,7 @@ class NewComplaint(BaseModel):
     description: str = Field(min_length=12, max_length=4000)
     category_id: str
     broad_location: str = Field(min_length=2, max_length=120)
+    workflow_thread_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     request_id: str | None = Field(default=None, min_length=8, max_length=128)
     request_secret: str | None = Field(default=None, min_length=16, max_length=256)
     district_code: str | None = Field(default=None, max_length=32)
@@ -326,6 +333,7 @@ def create_app(db_path=None,data_dir=None):
         app.state.db_path = path
         app.state.data_dir = source
         app.state.ingest = init_db(path,source)
+        ensure_workflow_schema(path)
         ensure_auth_schema(path)
         ensure_authorization_schema(path)
         ensure_operations_schema(path)
@@ -619,7 +627,12 @@ def create_app(db_path=None,data_dir=None):
             'results': results,
         }
 
-    def _graph_intake(description: str, language: str | None, clarification: str = '') -> tuple[dict, dict]:
+    def _graph_intake(
+        description: str,
+        language: str | None,
+        broad_location: str | None,
+        clarification: str = '',
+    ) -> tuple[dict, dict]:
         """Execute the complaint graph server-side for a citizen intake request.
 
         The graph pauses before the citizen-confirmation boundary and never
@@ -631,7 +644,9 @@ def create_app(db_path=None,data_dir=None):
         result = run_graph(
             description,
             language=(language or 'en'),
+            broad_location=(broad_location or 'Nanded'),
             clarification_response=clarification,
+            db_path=path,
         )
         draft = result.get('editable_draft') or {}
         if not draft:
@@ -710,7 +725,9 @@ def create_app(db_path=None,data_dir=None):
         if not description:
             raise HTTPException(422, 'description required')
         try:
-            draft, graph_execution = _graph_intake(description, body.language)
+            draft, graph_execution = _graph_intake(
+                description, body.language, body.broad_location
+            )
         except Exception as exc:
             service = IntakeService(data_dir=os.environ.get('NIVARAN_DATA_DIR', DEFAULT_DATA_DIR))
             draft = service.build_structured_draft(IntakeInput(raw_description=description, language_hints=body.language))
@@ -734,7 +751,9 @@ def create_app(db_path=None,data_dir=None):
         if not description or not clarification:
             raise HTTPException(422, 'description and clarification_response required')
         try:
-            draft, graph_execution = _graph_intake(description, body.language, clarification)
+            draft, graph_execution = _graph_intake(
+                description, body.language, body.broad_location, clarification
+            )
         except Exception as exc:
             combined = f"{description}\n\nClarification: {clarification}"
             service = IntakeService(data_dir=os.environ.get('NIVARAN_DATA_DIR', DEFAULT_DATA_DIR))
@@ -932,6 +951,19 @@ def create_app(db_path=None,data_dir=None):
         norm_loc = payload.broad_location.strip()
         if not norm_loc:
             raise HTTPException(422, 'broad_location required')
+        workflow_thread_id = (payload.workflow_thread_id or '').strip() or None
+        if workflow_thread_id:
+            from .agents.langgraph_orchestration import validate_workflow_thread
+            if not validate_workflow_thread(
+                workflow_thread_id,
+                description=norm_desc,
+                broad_location=norm_loc,
+                db_path=path,
+            ):
+                raise HTTPException(
+                    409,
+                    'Workflow thread is unavailable, mismatched, or not awaiting confirmation',
+                )
         secret_hash = sha256(request_secret.encode()).hexdigest() if request_secret else None
 
         def _draft_payload_match(con, row) -> bool:
@@ -949,6 +981,7 @@ def create_app(db_path=None,data_dir=None):
                 (row['description_private'] or '') == norm_desc
                 and (row['category_id'] or '') == payload.category_id
                 and (row['broad_location'] or '') == norm_loc
+                and (row['workflow_thread_id'] or '') == (workflow_thread_id or '')
                 and stored_scope == (incident_scope or {})
             )
 
@@ -993,24 +1026,29 @@ def create_app(db_path=None,data_dir=None):
 
                 if request_id:
                     existing = con.execute(
-                        'SELECT grievance_id, token_sha256, draft_request_secret_hash, description_private, category_id, broad_location, status FROM grievances WHERE draft_request_id=?',
+                        'SELECT grievance_id, token_sha256, draft_request_secret_hash, description_private, category_id, broad_location, status, workflow_thread_id FROM grievances WHERE draft_request_id=?',
                         (request_id,)
                     ).fetchone()
                     if existing:
                         return _replay_existing(con, existing)
+                if workflow_thread_id and con.execute(
+                    'SELECT 1 FROM grievances WHERE workflow_thread_id=?',
+                    (workflow_thread_id,),
+                ).fetchone():
+                    raise HTTPException(409, 'Workflow thread is already linked to a grievance')
 
                 gid = 'NIV-' + uuid.uuid4().hex[:10].upper()
                 token = secrets.token_urlsafe(24)
                 try:
-                    con.execute('''INSERT INTO grievances(grievance_id,token_sha256,draft_request_id,draft_request_secret_hash,description_private,description_redacted,category_id,category_source,category_confidence,broad_location,status,created_at)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
+                    con.execute('''INSERT INTO grievances(grievance_id,token_sha256,draft_request_id,draft_request_secret_hash,description_private,description_redacted,category_id,category_source,category_confidence,broad_location,status,workflow_thread_id,created_at)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''',
                         (gid, sha256(token.encode()).hexdigest(), request_id, secret_hash, norm_desc, redact(norm_desc), payload.category_id,
-                         'CITIZEN_SELECTED', 1.0, norm_loc, 'DRAFT', timestamp()))
+                         'CITIZEN_SELECTED', 1.0, norm_loc, 'DRAFT', workflow_thread_id, timestamp()))
                 except sqlite3.IntegrityError:
                     if not request_id:
                         raise
                     existing = con.execute(
-                        'SELECT grievance_id, token_sha256, draft_request_secret_hash, description_private, category_id, broad_location, status FROM grievances WHERE draft_request_id=?',
+                        'SELECT grievance_id, token_sha256, draft_request_secret_hash, description_private, category_id, broad_location, status, workflow_thread_id FROM grievances WHERE draft_request_id=?',
                         (request_id,)
                     ).fetchone()
                     if not existing:
@@ -1226,15 +1264,72 @@ def create_app(db_path=None,data_dir=None):
                         f"Mock assignment to {row['responsible_department_id']} created."
                     ))
                 persist_citizen_notification(con, gid, 'case-confirmed')
-            return {'grievance_id':gid,'status':status,'policy_rule':policy_rule,'due_at':due,
-                    'department_id':row['responsible_department_id'],
-                    'policy_version_id':policy['policy_version_id'],
-                    'sla_days':policy['sla_days'],
-                    'jurisdiction_status':'UNRESOLVED' if unresolved_jurisdiction else 'RESOLVED',
-                    'review_reason': 'UNRESOLVED_JURISDICTION' if unresolved_jurisdiction else (
-                        decision.rule if decision.human_review else None
+            result = {
+                'grievance_id':gid,'status':status,'policy_rule':policy_rule,'due_at':due,
+                'department_id':row['responsible_department_id'],
+                'policy_version_id':policy['policy_version_id'],
+                'sla_days':policy['sla_days'],
+                'jurisdiction_status':'UNRESOLVED' if unresolved_jurisdiction else 'RESOLVED',
+                'review_reason': 'UNRESOLVED_JURISDICTION' if unresolved_jurisdiction else (
+                    decision.rule if decision.human_review else None
+                ),
+                'work_order_created': bool(not decision.human_review and not unresolved_jurisdiction),
+            }
+        if row['workflow_thread_id']:
+            from .agents.langgraph_orchestration import (
+                WorkflowAccessDenied,
+                WorkflowConflict,
+                WorkflowNotFound,
+                confirmation_event as make_confirmation_event,
+                run_graph,
+            )
+            operation = {
+                'grievance_id':gid,
+                'category_id':row['category_id'],
+                'status':status,
+                'policy_rule':policy_rule,
+                'work_order_created':result['work_order_created'],
+                'policy_snapshot':{
+                    'sensitive':bool(row['sensitive']),
+                    'identity_hiding':bool(row['identity_hiding']),
+                    'auto_resolution_allowed':bool(row['auto_resolution_allowed']),
+                },
+            }
+            try:
+                graph_result = run_graph(
+                    row['description_private'],
+                    broad_location=row['broad_location'],
+                    confirmation_event=make_confirmation_event(
+                        confirmed=True,
+                        authenticated=True,
+                        actor=f'USER:{actor.user_id}' if actor else 'LEGACY_TRACKING',
                     ),
-                    'work_order_created': bool(not decision.human_review and not unresolved_jurisdiction)}
+                    thread_id=row['workflow_thread_id'],
+                    actor_user_id=actor.user_id if actor else None,
+                    db_path=path,
+                    confirmed_operation=operation,
+                )
+            except (
+                sqlite3.Error,
+                OSError,
+                RuntimeError,
+                ValueError,
+                WorkflowAccessDenied,
+                WorkflowConflict,
+                WorkflowNotFound,
+            ) as exc:
+                result['workflow_execution'] = {
+                    'status':'RETRY_REQUIRED',
+                    'error_code':type(exc).__name__,
+                }
+            else:
+                result['workflow_execution'] = {
+                    'status':'COMPLETED' if graph_result.get('resumed') else 'NOT_COMPLETED',
+                    'thread_id':graph_result.get('thread_id'),
+                    'trace_id':graph_result.get('trace_id'),
+                    'audit_nodes':[entry.get('node') for entry in graph_result.get('audit_trace', [])],
+                }
+        return result
 
     def citizen_case_rows(con, user_id: int, *, status_filter: str | None = None,
                           limit: int = 20, offset: int = 0) -> list[dict]:
@@ -2310,22 +2405,36 @@ def create_app(db_path=None,data_dir=None):
         broad_location: str = Body('Nanded', max_length=120),
         clarification_response: str = Body(''),
         confirmation_event: dict | None = Body(None),
-        thread_id: str | None = Body(None),
+        thread_id: str | None = Body(None, max_length=128),
     ):
         """Run the real LangGraph complaint workflow for authenticated staff."""
         require_roles(actor, 'officer', 'regional_admin')
-        from .agents.langgraph_orchestration import run_graph as run_complaint_graph
+        from .agents.langgraph_orchestration import (
+            WorkflowAccessDenied,
+            WorkflowConflict,
+            WorkflowNotFound,
+            run_graph as run_complaint_graph,
+        )
         event = confirmation_event if isinstance(confirmation_event, dict) else None
         if event and event.get('confirmed') is True:
             raise HTTPException(403, 'Citizen confirmation requires the token-verified grievance confirm endpoint')
-        result = run_complaint_graph(
-            description=description,
-            language=language or 'en',
-            broad_location=broad_location or 'Nanded',
-            clarification_response=clarification_response or '',
-            confirmation_event=event,
-            thread_id=thread_id,
-        )
+        try:
+            result = run_complaint_graph(
+                description=description,
+                language=language or 'en',
+                broad_location=broad_location or 'Nanded',
+                clarification_response=clarification_response or '',
+                confirmation_event=event,
+                thread_id=thread_id,
+                actor_user_id=actor.user_id,
+                db_path=path,
+            )
+        except WorkflowAccessDenied as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except WorkflowNotFound as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except WorkflowConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
         return {
             'status': 'OK',
             'real_call': bool((result.get('final_state') or {}).get('action_result', {}).get('real_call', False)),
@@ -2333,6 +2442,7 @@ def create_app(db_path=None,data_dir=None):
             'trace_id': result.get('trace_id'),
             'trace_saved': result.get('trace_saved', False),
             'resumed': result.get('resumed', False),
+            'restored': result.get('restored', False),
             'awaiting_confirmation': result.get('awaiting_confirmation', False),
             'needs_clarification': result.get('needs_clarification', False),
             'confirmation_rejected': result.get('confirmation_rejected', False),

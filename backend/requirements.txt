@@ -6,6 +6,7 @@ httpx>=0.27,<1
 
 # Later milestones (not required for first runnable slice):
 langgraph==0.2.0  # M3 orchestration (imported by app.agents.langgraph_orchestration)
+langgraph-checkpoint-sqlite==1.0.4  # Durable, local LangGraph checkpoints
 # langfuse
 # M1/M2 semantic retrieval + classification (tested version; Python 3.10+)
 sentence-transformers==6.3.0

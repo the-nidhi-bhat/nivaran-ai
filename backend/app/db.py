@@ -37,6 +37,43 @@ SCHEMA_VERSION_UNVERSIONED = 0
 SCHEMA_VERSION_CURRENT = 6
 
 
+def ensure_workflow_schema(db_path: str) -> None:
+    """Apply the additive graph-to-grievance workflow link migration."""
+    with connect(db_path, isolation_level=None) as con:
+        with atomic_transaction(con):
+            con.execute(
+                """CREATE TABLE IF NOT EXISTS workflow_schema_migrations (
+                    version INTEGER PRIMARY KEY,
+                    applied_at TEXT NOT NULL
+                )"""
+            )
+            applied = con.execute(
+                "SELECT COALESCE(MAX(version), 0) FROM workflow_schema_migrations"
+            ).fetchone()[0]
+            if applied > 1:
+                raise RuntimeError(f"Unsupported workflow schema version {applied}")
+            if applied == 0:
+                columns = {
+                    row["name"] for row in con.execute(
+                        "PRAGMA table_info(grievances)"
+                    ).fetchall()
+                }
+                if "workflow_thread_id" not in columns:
+                    con.execute(
+                        "ALTER TABLE grievances ADD COLUMN workflow_thread_id TEXT"
+                    )
+                con.execute(
+                    """CREATE UNIQUE INDEX IF NOT EXISTS
+                       idx_grievances_workflow_thread
+                       ON grievances(workflow_thread_id)
+                       WHERE workflow_thread_id IS NOT NULL"""
+                )
+                con.execute(
+                    "INSERT INTO workflow_schema_migrations(version, applied_at) VALUES (1, ?)",
+                    (timestamp(),),
+                )
+
+
 @contextmanager
 def atomic_transaction(con: sqlite3.Connection):
     """SQLite-native atomic transaction.
