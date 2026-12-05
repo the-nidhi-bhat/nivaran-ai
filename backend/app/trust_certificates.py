@@ -2,10 +2,10 @@
 from contextlib import closing
 from hashlib import sha256
 import json
-from fastapi import APIRouter, Depends, Request
-from .authorization import Actor, get_actor
+from fastapi import APIRouter, Depends, HTTPException, Request
+from .authorization import Actor, get_actor, require_case_access
 from .db import connect
-from .operations import _case_action
+from .operations import _case
 from .observability.trace import TrustTrail
 
 router = APIRouter(prefix="/api/trust", tags=["trust trail"])
@@ -44,13 +44,26 @@ def configure(path):
 @router.get("/cases/{gid}")
 def trail(gid: str, request: Request, actor: Actor = Depends(get_actor)):
     with closing(connect(request.app.state.db_path)) as con:
-        case = _case_action(con, actor, gid, "read")
+        case = _case(con, gid)
+        if not case:
+            raise HTTPException(404, "Case not found")
+        delegated = actor.role in {"officer","regional_admin"} and (case["sensitive"] or case["identity_hiding"])
+        require_case_access(actor, case, "review.read" if delegated else "read")
         previous, valid, events = "", True, []
         for row in con.execute("SELECT * FROM trust_certificates_v1 WHERE gid=? ORDER BY seq", (gid,)):
             valid = valid and row["previous"] == previous and sha256((previous + row["payload"]).encode()).hexdigest() == row["digest"]
             previous = row["digest"]
             event = json.loads(row["payload"])
-            event.pop("actor")  # case readers receive policy attribution without staff identity
+            attribution = event.pop("actor")
+            role = None
+            if attribution.startswith("USER:"):
+                role = con.execute("SELECT role FROM users WHERE user_id=?", (attribution[5:],)).fetchone()
+            event["actor_role"] = role[0] if role else (
+                attribution if attribution in {"CITIZEN","POLICY_ENGINE","AI_ADVISOR","AGENT"} else "STAFF_OR_SYSTEM")
+            if actor.role in {"officer","regional_admin"} and not (case["sensitive"] or case["identity_hiding"]):
+                event["actor"] = attribution
+            if event["action"] in {"HUMAN_APPROVED_CLOSURE","REVIEW_APPROVED","REVIEW_REJECTED","REVIEW_ESCALATED"}:
+                event["human_review"] = True
             if actor.role == "auditor" and (case["sensitive"] or case["identity_hiding"]):
                 event.pop("work_order_id", None)
             ai = con.execute("SELECT model,confidence,authorization,outcome FROM trust_ai_v1 WHERE event=?",

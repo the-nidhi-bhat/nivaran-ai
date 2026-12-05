@@ -5,7 +5,8 @@ import json
 
 from fastapi import HTTPException
 
-from .db import connect
+from .db import connect, atomic_transaction
+from contextlib import closing
 
 
 def configure(path):
@@ -19,6 +20,9 @@ def configure(path):
             due_at TEXT NOT NULL,
             reminded_at TEXT
         )""")
+        con.execute("""CREATE TABLE IF NOT EXISTS prooflock_verdict_v1(
+            work_order_id TEXT PRIMARY KEY REFERENCES work_orders(work_order_id),
+            verified_at TEXT NOT NULL)""")
         con.execute("""CREATE INDEX IF NOT EXISTS prooflock_pending_due_v1
                        ON prooflock_verification_v1(due_at) WHERE reminded_at IS NULL""")
     return days
@@ -52,9 +56,27 @@ def load_requirements(path):
         categories = {row[0] for row in con.execute("SELECT category_id FROM categories")}
     for category, kinds in rules.items():
         if (category not in categories or not isinstance(kinds, list)
-                or any(kind not in ("text", "document", "photo", "audio", "other") for kind in kinds)):
+                or any(kind not in ("text", "document", "photo", "audio", "other", "private_audio") for kind in kinds)):
             raise ValueError("Invalid category or evidence type in NIVARAN_RESOLUTION_EVIDENCE")
+    with closing(connect(path, isolation_level=None)) as con, atomic_transaction(con):
+        con.execute("""CREATE TABLE IF NOT EXISTS prooflock_category_rules_v1(
+            category_id TEXT PRIMARY KEY REFERENCES categories(category_id), required_types TEXT NOT NULL)""")
+        con.execute("""CREATE TABLE IF NOT EXISTS prooflock_case_rules_v1(
+            gid TEXT PRIMARY KEY REFERENCES grievances(grievance_id), required_types TEXT NOT NULL)""")
+        con.execute("DELETE FROM prooflock_category_rules_v1")
+        con.executemany("INSERT INTO prooflock_category_rules_v1 VALUES(?,?)",
+                        [(category, json.dumps(sorted(set(types)))) for category, types in rules.items()])
+        con.execute("""CREATE TRIGGER IF NOT EXISTS prooflock_policy_snapshot_v1
+            AFTER INSERT ON grievance_policy_snapshots BEGIN
+            INSERT INTO prooflock_case_rules_v1 VALUES(NEW.grievance_id,coalesce((
+                SELECT required_types FROM prooflock_category_rules_v1 WHERE category_id=NEW.category_id),'[]'));
+            END""")
     return rules
+
+
+def effective_types(con, gid, category, requirements):
+    row = con.execute("SELECT required_types FROM prooflock_case_rules_v1 WHERE gid=?", (gid,)).fetchone()
+    return json.loads(row[0]) if row else requirements.get(category, [])
 
 
 def validate_completion(con, order, note, requirements):
@@ -68,6 +90,14 @@ def validate_completion(con, order, note, requirements):
             WHERE old.grievance_id=e.grievance_id AND w.rowid <
                 (SELECT rowid FROM work_orders WHERE work_order_id=e.work_order_id)
             AND old.content_sha256=e.content_sha256)""", (order["work_order_id"],))
-    missing = set(requirements.get(category, [])) - {row[0] for row in available}
+    kinds = {row[0] for row in available}
+    fresh_audio = con.execute("""SELECT 1 FROM private_evidence_refs_v1 e JOIN users u ON u.user_id=e.owner
+        WHERE e.work_order_id=? AND u.role IN ('officer','regional_admin') AND NOT EXISTS (
+            SELECT 1 FROM private_evidence_refs_v1 prior JOIN work_orders w ON w.work_order_id=prior.work_order_id
+            WHERE prior.grievance_id=e.grievance_id AND prior.sha256=e.sha256 AND w.rowid <
+                  (SELECT rowid FROM work_orders WHERE work_order_id=e.work_order_id)) LIMIT 1""", (order["work_order_id"],)).fetchone()
+    if fresh_audio:
+        kinds.add("private_audio")
+    missing = set(effective_types(con, order["grievance_id"], category, requirements)) - kinds
     if missing:
         raise HTTPException(409, {"reason": "missing_current_order_evidence", "types": sorted(missing)})

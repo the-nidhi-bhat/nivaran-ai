@@ -97,3 +97,15 @@ def assist(cid: str, body: Change, request: Request, actor: Actor = Depends(get_
         con.execute("UPDATE saathi_grants_v1 SET gid=? WHERE id=?", (gid, cid))
         audit(con, cid, actor, body.action)
         return {"grievance_id": gid, "status": "DRAFT", "confirmation_required": True}
+
+
+@router.get("/consents/{cid}")
+def consent_history(cid: str, request: Request, actor: Actor = Depends(get_actor)):
+    with closing(connect(request.app.state.db_path)) as con:
+        row = con.execute("""SELECT id,owner,helper,gid,expires,language,clarify,revoked FROM saathi_grants_v1
+            WHERE id=? AND owner=?""", (cid, actor.user_id)).fetchone()
+        if not row:
+            raise HTTPException(404, "Consent not found")
+        actions = con.execute("SELECT actor,action,at FROM saathi_actions_v1 WHERE consent=? ORDER BY id", (cid,))
+        return {"consent": dict(row), "consent_version": 1, "text": TEXT[row["language"]],
+                "actions": [dict(action) for action in actions]}

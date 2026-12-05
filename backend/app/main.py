@@ -185,6 +185,12 @@ class FeedbackBody(BaseModel):
     note: str = Field(default='', max_length=1000)
 
 
+class ProtectedClosureBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    work_order_id: str = Field(min_length=1, max_length=64)
+    reason: str = Field(min_length=10, max_length=500)
+
+
 class CitizenEvidenceBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -331,6 +337,9 @@ def create_app(db_path=None,data_dir=None):
         ensure_governance_schema(path)
         trust_certificates.configure(path)
         account_lifecycle.configure(path)
+        app.state.handoff_review_threshold = int(os.getenv("NIVARAN_HANDOFF_REVIEW_THRESHOLD", "2"))
+        if not 2 <= app.state.handoff_review_threshold <= 20:
+            raise ValueError("NIVARAN_HANDOFF_REVIEW_THRESHOLD must be between 2 and 20")
         research_workflows.configure(path)
         saathi.configure(path)
         setu.configure(path)
@@ -368,6 +377,16 @@ def create_app(db_path=None,data_dir=None):
             except Exception:
                 pass
     app = FastAPI(title='NIVARAN: Auditable Grievance Officer (Starter)', lifespan=lifespan)
+    from fastapi.exceptions import RequestValidationError
+    from fastapi.exception_handlers import request_validation_exception_handler
+
+    @app.exception_handler(RequestValidationError)
+    async def safe_validation_error(request, exc):
+        if request.url.path.startswith(("/api/auth/", "/api/setu/", "/api/saathi/")):
+            return JSONResponse(status_code=422, content={"detail": "Invalid request fields"},
+                                headers={"Cache-Control": "no-store"})
+        return await request_validation_exception_handler(request, exc)
+
     app.include_router(geography_router)
     app.include_router(auth_router)
     app.include_router(operations_router)
@@ -422,7 +441,12 @@ def create_app(db_path=None,data_dir=None):
         return False
 
     def has_unresolved_citizen_report(con, gid: str) -> bool:
-        return has_open_dispute(con, gid) or has_pending_partial_resolution(con, gid)
+        latest_disputed = con.execute("""SELECT 1 FROM dispute_records WHERE grievance_id=?
+            AND action IN ('DISPUTE','PARTIAL_RESOLUTION') AND json_valid(evidence_json)
+            AND json_extract(evidence_json,'$.work_order_id')=(
+                SELECT work_order_id FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1)
+            LIMIT 1""",(gid,gid)).fetchone()
+        return bool(latest_disputed) or has_open_dispute(con, gid) or has_pending_partial_resolution(con, gid)
 
     def case_for_authorization(con, gid: str):
         return con.execute(
@@ -469,7 +493,11 @@ def create_app(db_path=None,data_dir=None):
                 'grievance_status': g['status'],
                 'idempotent': True,
             }
-        if g['status'] in ('DRAFT', 'CLOSED'):
+        latest = con.execute("SELECT work_order_id FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1",
+                             (gid,)).fetchone()
+        if latest[0] != order_id:
+            raise HTTPException(409, "A newer work order supersedes this one")
+        if g['status'] not in ('ASSIGNED', 'REOPENED', 'HUMAN_REVIEW', 'AWAITING_CITIZEN'):
             raise HTTPException(409, f"Cannot complete work order while grievance is {g['status']}")
         prooflock_deadlines.validate_completion(con, work, reason, app.state.resolution_requirements)
         completed_at = timestamp()
@@ -937,7 +965,7 @@ def create_app(db_path=None,data_dir=None):
     ):
         return draft_record(payload, actor)
 
-    def draft_record(payload, actor, existing=None):
+    def draft_record(payload, actor, existing=None, helper_id=None):
         from fastapi.responses import JSONResponse
         if actor is not None and actor.role != 'citizen':
             raise HTTPException(403, 'Only citizens may submit grievance drafts')
@@ -1040,7 +1068,9 @@ def create_app(db_path=None,data_dir=None):
                     incident_scope,
                     timestamp(),
                 )
-                log(con, gid, 'CITIZEN', 'DRAFT_CREATED', 'CITIZEN_SELECTED', 'Citizen chose category; AI classification not yet implemented.')
+                draft_actor = f'USER:{helper_id}' if helper_id else (f'USER:{actor.user_id}' if actor else 'CITIZEN')
+                log(con, gid, draft_actor, 'DRAFT_CREATED', 'SAATHI_CONSENT' if helper_id else 'CITIZEN_SELECTED',
+                    'Helper prepared a draft under citizen consent.' if helper_id else 'Citizen selected the category.')
         return _draft_response(gid, token, status_code=201)
 
     @app.patch('/api/grievances/{gid}')
@@ -1053,7 +1083,7 @@ def create_app(db_path=None,data_dir=None):
     ):
         return update_citizen_draft_record(gid, payload, response, x_citizen_token, actor)
 
-    def update_citizen_draft_record(gid, payload, response, x_citizen_token, actor, existing=None):
+    def update_citizen_draft_record(gid, payload, response, x_citizen_token, actor, existing=None, helper_id=None):
         validate_gid(gid)
         if not payload.model_fields_set:
             raise HTTPException(422, 'At least one editable field is required')
@@ -1153,10 +1183,10 @@ def create_app(db_path=None,data_dir=None):
                     log(
                         con,
                         gid,
-                        f'USER:{actor.user_id}' if actor else 'CITIZEN',
+                        f'USER:{helper_id}' if helper_id else (f'USER:{actor.user_id}' if actor else 'CITIZEN'),
                         'DRAFT_UPDATED' if row['status'] == 'DRAFT' else 'INCIDENT_LOCATION_UPDATED',
-                        'CITIZEN_EDIT',
-                        'Citizen updated an editable draft field.',
+                        'SAATHI_CONSENT' if helper_id else 'CITIZEN_EDIT',
+                        'Authorized helper clarified the draft.' if helper_id else 'Citizen updated an editable draft field.',
                     )
                     if unresolved_human_review and new_scope:
                         persist_citizen_notification(con, gid, 'jurisdiction-resolved-by-citizen')
@@ -1311,9 +1341,9 @@ def create_app(db_path=None,data_dir=None):
         owner = Actor(consent["owner"], "", "citizen", None, None, frozenset(), 0)
         try:
             if not gid:
-                response = draft_record(NewComplaint.model_validate(change.fields), owner, con)
+                response = draft_record(NewComplaint.model_validate(change.fields), owner, con, consent["helper"])
                 return json.loads(response.body)["grievance_id"]
-            update_citizen_draft_record(gid, DraftUpdateBody.model_validate(change.fields), Response(), None, owner, con)
+            update_citizen_draft_record(gid, DraftUpdateBody.model_validate(change.fields), Response(), None, owner, con, consent["helper"])
         except ValidationError:
             raise HTTPException(422, "Invalid draft fields")
         return gid
@@ -1428,6 +1458,7 @@ def create_app(db_path=None,data_dir=None):
                 verify_token(row,x_citizen_token or '', grievance_id=gid)
             info=dict(row)
             info.pop('token_sha256',None)
+            info.pop('draft_request_secret_hash', None)
             private_description = info.pop('description_private', None)
             info.pop('owner_user_id',None)
             if actor is not None and row['owner_user_id'] == actor.user_id:
@@ -1455,6 +1486,16 @@ def create_app(db_path=None,data_dir=None):
                 'IN_PROGRESS' if row['status'] != 'DRAFT' else 'DRAFT'
             )
             _set_private_response(response)
+            deadline = con.execute("""SELECT v.work_order_id,v.due_at FROM work_orders w
+                LEFT JOIN prooflock_verification_v1 v USING(work_order_id)
+                WHERE w.grievance_id=? ORDER BY w.created_at DESC,w.rowid DESC LIMIT 1""", (gid,)).fetchone()
+            info["resolution_contract"] = {
+                "category_id": row["category_id"],
+                "department_id": row["department_id"],
+                "required_evidence_types": prooflock_deadlines.effective_types(con, gid, row["category_id"], app.state.resolution_requirements),
+                "officer_assertion_required": True, "citizen_verification_required": True,
+                "latest_assertion": dict(deadline) if deadline and deadline["work_order_id"] else None,
+            }
             return info
 
     @app.post('/api/grievances/{gid}/evidence', status_code=201)
@@ -1623,7 +1664,7 @@ def create_app(db_path=None,data_dir=None):
                     raise HTTPException(409,'Confirm complaint first')
                 if row['status']=='CLOSED':
                     raise HTTPException(409,'Already closed. A separate appeal workflow is needed.')
-                work=con.execute('SELECT * FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC LIMIT 1',(gid,)).fetchone()
+                work=con.execute('SELECT * FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1',(gid,)).fetchone()
                 if body.work_order_id and (not work or work['work_order_id'] != body.work_order_id):
                     raise HTTPException(409, 'Feedback refers to a superseded work order')
                 if resolution == 'resolved' and (body.dispute_reason or body.evidence_ids):
@@ -1631,10 +1672,15 @@ def create_app(db_path=None,data_dir=None):
                 if resolution in {'not_resolved', 'partial'}:
                     refs = sorted(set(body.evidence_ids))
                     for ref in refs:
-                        if len(ref) > 128 or not con.execute(
+                        caption = con.execute(
                             'SELECT 1 FROM citizen_evidence WHERE grievance_id=? AND evidence_id=?',
                             (gid, ref),
-                        ).fetchone():
+                        ).fetchone() if len(ref) <= 128 else None
+                        binary = con.execute(
+                            """SELECT 1 FROM private_evidence_refs_v1 WHERE grievance_id=? AND owner=?
+                               AND evidence_id || ':' || version=?""", (gid, row["owner_user_id"], ref)
+                        ).fetchone() if len(ref) <= 128 else None
+                        if not caption and not binary:
                             raise HTTPException(422, 'Invalid supporting evidence reference')
                     metadata = json.dumps({
                         'work_order_id': work['work_order_id'] if work else None,
@@ -1650,6 +1696,8 @@ def create_app(db_path=None,data_dir=None):
                         return {'grievance_id': gid, 'status': row['status'], 'auto_closed': False,
                                 'resolution_status': 'PARTIALLY_RESOLVED' if resolution == 'partial' else 'DISPUTED',
                                 'dispute_id': previous['dispute_id'], 'idempotent': True}
+                    if work:
+                        con.execute("DELETE FROM prooflock_verdict_v1 WHERE work_order_id=?", (work["work_order_id"],))
                     dispute_id = 'DSP-' + uuid.uuid4().hex[:12].upper()
                     partial = resolution == 'partial'
                     next_status = 'PARTIALLY_RESOLVED' if partial else 'REOPENED'
@@ -1698,6 +1746,8 @@ def create_app(db_path=None,data_dir=None):
                                          officer_completion_verified=bool(work and work['officer_verified']),
                                          citizen_confirmed_fixed=True,
                                          has_unresolved_dispute=has_unresolved_citizen_report(con, gid))
+                if work and evidence.work_order_completed and evidence.officer_completion_verified and not evidence.has_unresolved_dispute:
+                    con.execute("INSERT OR IGNORE INTO prooflock_verdict_v1 VALUES(?,?)", (work["work_order_id"], timestamp()))
                 decision=evaluate_auto_close(policy_from(row),evidence,row['category_confidence'])
                 if decision.allowed:
                     con.execute('UPDATE grievances SET status=?,closed_at=? WHERE grievance_id=?',('CLOSED',timestamp(),gid))
@@ -1710,6 +1760,30 @@ def create_app(db_path=None,data_dir=None):
                 if decision.human_review:
                     persist_citizen_notification(con, gid, 'resolution-human-review-required')
                 return {'status':status,'auto_closed':False,'policy_rule':decision.rule,'reason':decision.reason}
+
+    @app.post('/api/officer/grievances/{gid}/approve-verified-resolution')
+    def approve_verified_resolution(gid: str, body: ProtectedClosureBody, actor: Actor = Depends(get_actor)):
+        validate_gid(gid)
+        if len(body.reason.strip()) < 10:
+            raise HTTPException(422, "A meaningful review reason is required")
+        with connect(path, isolation_level=None) as con, atomic_transaction(con):
+            row = authorize_case_action(con, actor, gid, "review")
+            if not (row["sensitive"] or row["identity_hiding"]):
+                raise HTTPException(409, "Protected-review closure requires a protected grievance")
+            work = con.execute("""SELECT w.work_order_id,w.state,w.officer_verified,v.verified_at
+                FROM work_orders w LEFT JOIN prooflock_verdict_v1 v USING(work_order_id)
+                WHERE w.grievance_id=? ORDER BY w.created_at DESC,w.rowid DESC LIMIT 1""",(gid,)).fetchone()
+            if (not work or work["work_order_id"] != body.work_order_id or work["state"] != "COMPLETED"
+                    or not work["officer_verified"] or not work["verified_at"] or has_unresolved_citizen_report(con, gid)):
+                raise HTTPException(409, "Current completed work and citizen verification required")
+            if row["status"] == "CLOSED":
+                return {"status": "CLOSED", "auto_closed": False, "idempotent": True}
+            if row["status"] != "HUMAN_REVIEW":
+                raise HTTPException(409, "Human review is required")
+            con.execute("UPDATE grievances SET status='CLOSED',closed_at=? WHERE grievance_id=?", (timestamp(),gid))
+            log(con,gid,f'USER:{actor.user_id}',"HUMAN_APPROVED_CLOSURE","VERIFIED_PROTECTED_RESOLUTION",body.reason.strip())
+            persist_citizen_notification(con, gid, "human-approved-resolution")
+            return {"status": "CLOSED", "auto_closed": False, "idempotent": False}
 
     @app.get('/api/officer/queue')
     def officer_queue(

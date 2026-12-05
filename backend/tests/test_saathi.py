@@ -24,6 +24,9 @@ def test_helper_authority_ends_at_confirmation(tmp_path):
         clarify = {"action": "clarify", "fields": {"description": "Updated synthetic report of water damage."}}
         assert client.post(url + "/draft", headers=helper, json=clarify).is_success
         assert client.post("/api/grievances/" + gid + "/confirm", headers=helper, json={}).status_code == 403
+        assert client.get(url, headers=helper).status_code == 404
+        history = client.get(url, headers=owner).json()
+        assert [a["action"] for a in history["actions"]] == ["consent_v1_granted", "create", "clarify"]
         assert client.delete(url, headers=owner).is_success
         assert client.post(url + "/draft", headers=helper, json=clarify).status_code == 403
         assert client.post("/api/grievances/" + gid + "/confirm", headers=owner, json={}).is_success

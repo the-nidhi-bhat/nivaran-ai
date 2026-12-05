@@ -63,3 +63,68 @@ def test_restart_delivers_current_verification_reminder_once(tmp_path, monkeypat
     with closing(connect(path)) as con:
         assert con.execute("SELECT count(*) FROM notifications WHERE event_key LIKE 'verification-due:%'").fetchone()[0] == 1
         assert con.execute("SELECT reminded_at FROM prooflock_verification_v1 WHERE work_order_id=?", (order,)).fetchone()[0] is None
+
+
+def test_protected_final_approval_requires_latest_verified_order(tmp_path):
+    from backend.tests.test_protected_review_delegation import create_protected_case, staff_user_id
+    with TestClient(main.create_app(str(tmp_path / "protected-closure.db"))) as client:
+        owner = register(client, "verified-owner")
+        case, category = create_protected_case(client, owner)
+        gid = case["grievance_id"]
+        admin = create_test_staff(client, role="regional_admin", scope=BELAGAVI)
+        reviewer = create_test_staff(client, role="officer", scope=BELAGAVI, department=category["responsible_department_id"])
+        delegated = client.post(f"/api/auth/staff/{staff_user_id(client,reviewer)}/review-delegations",
+                                headers=admin, json={"district_code":"527", "reason":"Review this protected synthetic case."})
+        assert delegated.status_code == 201, delegated.text
+        review = client.post(f"/api/officer/grievances/{gid}/review", headers=reviewer,
+                             json={"decision":"approve","reviewer":"fixture","reason":"Authorize protected work order."})
+        assert review.is_success, review.text
+        oid = review.json()["work_order_id"]
+        endpoint = f"/api/officer/grievances/{gid}/approve-verified-resolution"
+        approval = {"work_order_id": oid, "reason":"Authorized human checked the citizen verdict."}
+        assert client.post(endpoint, headers=admin, json=approval).status_code == 403
+        assert client.post(endpoint, headers=reviewer, json=approval).status_code == 409
+        assert client.post(f"/api/officer/work-orders/{oid}/complete", headers=reviewer,
+                           json={"completion_note":"Reviewed synthetic protected work."}).is_success
+        assert client.post(endpoint, headers=reviewer, json=approval).status_code == 409
+        verdict = client.post(f"/api/grievances/{gid}/feedback", headers=owner, json={"resolution":"resolved","work_order_id":oid})
+        assert verdict.json()["status"] == "HUMAN_REVIEW"
+        assert client.post(endpoint, headers=reviewer, json=approval).json()["auto_closed"] is False
+        assert client.post(endpoint, headers=reviewer, json=approval).json()["idempotent"] is True
+
+
+def test_repeat_failure_requires_fresh_category_evidence_and_escalates(tmp_path, monkeypatch):
+    monkeypatch.setenv("NIVARAN_RESOLUTION_EVIDENCE", '{"C003":["text"]}')
+    path = str(tmp_path / "repeated.db")
+    with TestClient(main.create_app(path)) as client:
+        owner = register(client, "repeat-owner")
+        gid = make_draft(client, owner, description="Synthetic repeated water failure.", location=BELAGAVI)["grievance_id"]
+        assert client.post(f"/api/grievances/{gid}/confirm", headers=owner, json={}).is_success
+        admin = create_test_staff(client, role="regional_admin", scope=BELAGAVI)
+        with closing(connect(path)) as con:
+            oid = con.execute("SELECT work_order_id FROM work_orders WHERE grievance_id=?", (gid,)).fetchone()[0]
+        for cycle in range(2):
+            base = f"/api/officer/work-orders/{oid}"
+            note = {"completion_note":"Repair and pressure inspection performed."}
+            assert client.post(base + "/complete", headers=admin, json=note).status_code == 409
+            for idx in range(cycle + 1):
+                evidence = {"idempotency_key":f"evidence-{idx}", "evidence_type":"text",
+                            "caption":f"Synthetic pressure reading from visit {idx}."}
+                assert client.post(base + "/evidence", headers=admin, json=evidence).is_success
+                if idx < cycle:
+                    assert client.post(base + "/complete", headers=admin, json=note).status_code == 409
+            assert client.post(base + "/complete", headers=admin, json=note).is_success
+            feedback_url = f"/api/grievances/{gid}/feedback"
+            verdict = {"resolution":"partial", "work_order_id":oid, "dispute_reason":"issue_recurred"}
+            assert client.post(feedback_url, headers=owner, json=dict(verdict,evidence_ids=["unknown"])).status_code == 422
+            assert client.post(feedback_url, headers=owner, json=verdict).is_success
+            assert client.post(feedback_url, headers=owner, json=verdict).json()["idempotent"]
+            if cycle == 0:
+                corrective = client.post(f"/api/officer/grievances/{gid}/review", headers=admin,
+                    json={"decision":"approve","reviewer":"fixture","reason":"Authorize new corrective work."})
+                assert corrective.is_success
+                oid = corrective.json()["work_order_id"]
+                assert client.post(feedback_url, headers=owner, json=verdict).status_code == 409
+        with closing(connect(path)) as con:
+            assert con.execute("SELECT count(*) FROM audit_events WHERE action='REPEATED_RESOLUTION_FAILURE'").fetchone()[0] == 1
+            assert con.execute("SELECT count(*) FROM dispute_records WHERE grievance_id=?", (gid,)).fetchone()[0] == 2
