@@ -89,4 +89,5 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - Pre-existing and outside Task 2A: `backend/app/main.py:773` imports undefined `evaluate_category_policy`; the call is swallowed by `except Exception: pass`, so provider-backed category policy enrichment is silently skipped. Needs a separate scoped fix.
 
 ### Commit scope
-- The follow-up commit contains `backend/app/geography.py`, `backend/tests/test_geography.py`, `backend/app/main.py`, `.env.example`, `docs/API_CONTRACT.md`, and this ledger entry. `AGENTS.md` and the untracked investigation artifacts remain uncommitted.
+- Implementation commit `8f3b6b7836e2d94529837550948273096f62055d` contains `backend/app/geography.py`, `backend/tests/test_geography.py`, `backend/app/main.py`, `.env.example`, `docs/API_CONTRACT.md`, and the Task 2A ledger evidence. This follow-up records the commit SHA.
+- `AGENTS.md` and the untracked investigation artifacts remain uncommitted.
