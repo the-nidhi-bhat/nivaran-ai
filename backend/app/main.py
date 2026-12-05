@@ -23,7 +23,7 @@ from typing import Literal
 import tempfile
 import wave
 
-from . import prooflock_deadlines, private_evidence, setu, saathi
+from . import prooflock_deadlines, private_evidence, setu, saathi, trust_certificates
 from .db import connect, init_db, DEFAULT_DATA_DIR, atomic_transaction
 from .auth import ensure_auth_schema, router as auth_router
 from .authorization import (
@@ -329,6 +329,7 @@ def create_app(db_path=None,data_dir=None):
         ensure_authorization_schema(path)
         ensure_operations_schema(path)
         ensure_governance_schema(path)
+        trust_certificates.configure(path)
         saathi.configure(path)
         setu.configure(path)
         app.state.private_evidence_path = private_evidence.configure(path)
@@ -371,6 +372,7 @@ def create_app(db_path=None,data_dir=None):
     app.include_router(private_evidence.router)
     app.include_router(setu.router)
     app.include_router(saathi.router)
+    app.include_router(trust_certificates.router)
     app.include_router(governance_router)
     allowed = os.getenv('NIVARAN_CORS_ORIGINS','http://localhost:3000,http://127.0.0.1:3000').split(',')
     app.add_middleware(CORSMiddleware, allow_origins=allowed,allow_credentials=False,

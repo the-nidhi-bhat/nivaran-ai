@@ -1,5 +1,6 @@
 """SQLite MVP repository. Replace adapter with Postgres before production use."""
 import csv
+from hashlib import sha256
 import shutil
 import sqlite3
 from contextlib import contextmanager
@@ -12,6 +13,7 @@ DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / 'data'
 
 def connect(path: str, isolation_level: str = "") -> sqlite3.Connection:
     con = sqlite3.connect(path, timeout=30, isolation_level=isolation_level)
+    con.create_function("nivaran_sha256", 1, lambda value: sha256(value.encode()).hexdigest(), deterministic=True)
     con.row_factory = sqlite3.Row
     con.execute('PRAGMA foreign_keys=ON')
     return con
