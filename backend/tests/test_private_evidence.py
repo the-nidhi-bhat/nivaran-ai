@@ -55,3 +55,43 @@ def test_private_versions_survive_restart(tmp_path):
             store.execute("UPDATE media_v1 SET content=? WHERE evidence_id=? AND version=2", (b"corrupt",eid))
             store.commit()
         assert client.get(url, headers=owner, params={"download":True}).status_code == 500
+
+
+def test_private_image_and_pdf_evidence_are_signature_validated(tmp_path):
+    path = str(tmp_path / "formats.db")
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00" * 32
+    pdf = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"
+    with TestClient(create_app(path)) as client:
+        owner = register(client, "format-owner")
+        gid = make_draft(
+            client,
+            owner,
+            description="Synthetic evidence format case.",
+            location=BELAGAVI,
+        )["grievance_id"]
+        url = f"/api/private-evidence/cases/{gid}"
+        png_upload = client.post(
+            url,
+            headers=owner,
+            files={"file": ("repair.png", png, "image/png")},
+        )
+        assert png_upload.status_code == 201, png_upload.text
+        pdf_upload = client.post(
+            url,
+            headers=owner,
+            files={"file": ("repair.pdf", pdf, "application/pdf")},
+        )
+        assert pdf_upload.status_code == 201, pdf_upload.text
+        eid = pdf_upload.json()["evidence_id"]
+        downloaded = client.get(
+            f"/api/private-evidence/{eid}/versions/1",
+            headers=owner,
+            params={"download": True},
+        )
+        assert downloaded.status_code == 200
+        assert downloaded.headers["content-type"].startswith("application/pdf")
+        assert client.post(
+            url,
+            headers=owner,
+            files={"file": ("fake.png", b"not-a-png", "image/png")},
+        ).status_code == 415

@@ -91,6 +91,15 @@ def test_provider_defaults_to_disabled(monkeypatch):
     assert LLMAdapter().provider == "none"
 
 
+def test_isolated_worker_configuration_is_not_raw_fallback(monkeypatch, tmp_path):
+    monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "local")
+    monkeypatch.setenv("NIVARAN_LLM_WORKER_PYTHON", str(tmp_path / "missing-python.exe"))
+    adapter = LLMAdapter()
+    result = adapter._generate_local("synthetic pothole complaint")
+    assert result.real_call is False
+    assert result.mode == "error_fallback"
+
+
 def test_unknown_provider_does_not_fall_through_to_local(monkeypatch):
     monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "unknown-provider")
     adapter = LLMAdapter()

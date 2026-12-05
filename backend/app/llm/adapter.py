@@ -5,6 +5,8 @@ import json
 import math
 import os
 import re
+import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -344,6 +346,61 @@ class LLMAdapter:
                 error="Inference busy; please retry or submit manually.",
             )
         try:
+            worker_python = os.getenv("NIVARAN_LLM_WORKER_PYTHON", "").strip()
+            if worker_python:
+                worker_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "worker.py")
+                env = os.environ.copy()
+                env["HF_HUB_OFFLINE"] = "1"
+                env["TRANSFORMERS_OFFLINE"] = "1"
+                env["NIVARAN_LLM_MODEL"] = self.model_id
+                env["NIVARAN_LLM_MAX_TOKENS"] = str(min(self.max_tokens, 256))
+                env["NIVARAN_LLM_TIMEOUT"] = str(max(1, self.timeout))
+                try:
+                    completed = subprocess.run(
+                        [worker_python, worker_script],
+                        input=json.dumps({"prompt": prompt[:1500]}, ensure_ascii=False),
+                        text=True,
+                        capture_output=True,
+                        timeout=max(5, self.timeout + 15),
+                        env=env,
+                        cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(worker_script)))),
+                        check=False,
+                    )
+                except subprocess.TimeoutExpired:
+                    return LLMResult(
+                        ok=False, real_call=False, provider="local", model_id=self.model_id,
+                        mode="error_fallback", latency_ms=int((time.time() - t0) * 1000),
+                        error="Worker inference timeout",
+                    )
+                except OSError as exc:
+                    return LLMResult(
+                        ok=False, real_call=False, provider="local", model_id=self.model_id,
+                        mode="error_fallback", latency_ms=int((time.time() - t0) * 1000),
+                        error=f"Worker unavailable: {type(exc).__name__}",
+                    )
+                try:
+                    payload = json.loads(completed.stdout.strip().splitlines()[-1])
+                except (json.JSONDecodeError, IndexError):
+                    payload = {}
+                if completed.returncode != 0 or not payload:
+                    error_type = payload.get("error_type") or "WorkerFailed"
+                    return LLMResult(
+                        ok=False, real_call=False, provider="local", model_id=self.model_id,
+                        mode="error_fallback", latency_ms=int((time.time() - t0) * 1000),
+                        error=f"{error_type}: worker exit {completed.returncode}",
+                    )
+                generated = str(payload.get("text") or "")
+                structured = _validate_structured(_extract_json(generated), _load_allowed_categories())
+                return LLMResult(
+                    ok=True, real_call=bool(payload.get("real_call")),
+                    provider="local", model_id=str(payload.get("model_id") or self.model_id),
+                    mode="llm_inference" if payload.get("real_call") else "error_fallback",
+                    latency_ms=int(payload.get("latency_ms") or (time.time() - t0) * 1000),
+                    text=generated,
+                    structured=structured,
+                    raw_response_preview=_sanitize_preview(generated),
+                    error=payload.get("error"),
+                )
             pipe = self._load_local()
             if pipe is None:
                 return LLMResult(

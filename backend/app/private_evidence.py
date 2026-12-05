@@ -1,4 +1,4 @@
-"""Private local PCM audio evidence. Bytes and version metadata share one SQLite row."""
+"""Private local audio, image and document evidence. Bytes and version metadata share one SQLite row."""
 from contextlib import closing
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -22,6 +22,9 @@ router = APIRouter(prefix="/api/private-evidence", tags=["private evidence"])
 MAX_FILE = 2 * 1024 * 1024
 MAX_REQUEST = MAX_FILE + 16384
 FIELDS = "evidence_id,version,grievance_id,work_order_id,size,sha256,created_at"
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png"}
+ALLOWED_DOCUMENT_TYPES = {"application/pdf"}
+ALLOWED_TYPES = {"audio/wav", "audio/x-wav"} | ALLOWED_IMAGE_TYPES | ALLOWED_DOCUMENT_TYPES
 
 
 def configure(path):
@@ -55,6 +58,12 @@ def configure(path):
             work_order_id TEXT, owner INTEGER NOT NULL, size INTEGER NOT NULL,
             sha256 TEXT NOT NULL, created_at TEXT NOT NULL, content BLOB NOT NULL,
             PRIMARY KEY(evidence_id,version))""")
+        columns = {row[1] for row in db.execute("PRAGMA table_info(media_v1)").fetchall()}
+        if "content_type" not in columns:
+            db.execute("ALTER TABLE media_v1 ADD COLUMN content_type TEXT")
+        if "filename" not in columns:
+            db.execute("ALTER TABLE media_v1 ADD COLUMN filename TEXT")
+        db.commit()
     return str(target)
 
 
@@ -80,6 +89,20 @@ def authorize(con, actor, gid, order, writing, uploader=None):
         raise HTTPException(403, "Staff uploads require a work order")
 
 
+def validate_image_pdf(data: bytes, content_type: str) -> None:
+    if content_type == "image/png":
+        if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n":
+            raise HTTPException(415, "Invalid PNG content")
+        if data[12:16] != b"IHDR":
+            raise HTTPException(415, "Invalid PNG content")
+    elif content_type == "image/jpeg":
+        if len(data) < 4 or data[:2] != b"\xff\xd8" or data[-2:] != b"\xff\xd9":
+            raise HTTPException(415, "Invalid JPEG content")
+    elif content_type == "application/pdf":
+        if not data.startswith(b"%PDF-") or b"%%EOF" not in data[-1024:]:
+            raise HTTPException(415, "Invalid PDF content")
+
+
 async def read_audio(request):
     # Bound the entire multipart envelope, including chunked requests, before parsing.
     body = bytearray()
@@ -92,25 +115,35 @@ async def read_audio(request):
     bounded = Request(request.scope, receive)
     async with bounded.form(max_files=1, max_fields=0) as form:
         file = form.get("file")
-        if not isinstance(file, UploadFile) or file.content_type not in {"audio/wav", "audio/x-wav"}:
-            raise HTTPException(415, "A PCM WAV file is required")
-        if not re.fullmatch(r"[\w -]{1,80}\.wav", file.filename or "", re.I):
-            raise HTTPException(422, "Invalid WAV filename")
+        if not isinstance(file, UploadFile) or file.content_type not in ALLOWED_TYPES:
+            raise HTTPException(415, "A WAV, PNG, JPEG or PDF file is required")
+        if not re.fullmatch(r"[\w .()-]{1,120}", file.filename or ""):
+            raise HTTPException(422, "Invalid evidence filename")
+        allowed_suffixes = {
+            "audio/wav": ".wav", "audio/x-wav": ".wav",
+            "image/png": ".png", "image/jpeg": ".jpg",
+            "application/pdf": ".pdf",
+        }
+        if not (file.filename or "").lower().endswith(allowed_suffixes[file.content_type]):
+            raise HTTPException(422, "Evidence filename extension does not match content")
         data = await file.read(MAX_FILE + 1)
     if len(data) > MAX_FILE:
         raise HTTPException(413, "Evidence exceeds file limit")
-    try:
-        if data[:4] != b"RIFF" or int.from_bytes(data[4:8], "little") + 8 != len(data):
-            raise ValueError
-        with wave.open(io.BytesIO(data)) as wav:
-            frames = wav.getnframes()
-            if not frames or wav.getnchannels() not in (1, 2) or not 8000 <= wav.getframerate() <= 96000:
+    if file.content_type in {"audio/wav", "audio/x-wav"}:
+        try:
+            if data[:4] != b"RIFF" or int.from_bytes(data[4:8], "little") + 8 != len(data):
                 raise ValueError
-            if len(wav.readframes(frames)) != frames * wav.getsampwidth() * wav.getnchannels():
-                raise ValueError
-    except (wave.Error, EOFError, ValueError, OverflowError, struct.error):
-        raise HTTPException(415, "Invalid PCM WAV content")
-    return data
+            with wave.open(io.BytesIO(data)) as wav:
+                frames = wav.getnframes()
+                if not frames or wav.getnchannels() not in (1, 2) or not 8000 <= wav.getframerate() <= 96000:
+                    raise ValueError
+                if len(wav.readframes(frames)) != frames * wav.getsampwidth() * wav.getnchannels():
+                    raise ValueError
+        except (wave.Error, EOFError, ValueError, OverflowError, struct.error):
+            raise HTTPException(415, "Invalid PCM WAV content")
+    else:
+        validate_image_pdf(data, file.content_type)
+    return data, file.content_type, file.filename
 
 
 @router.post("/cases/{gid}", status_code=201, openapi_extra={"requestBody": {"required": True, "content": {
@@ -121,7 +154,7 @@ async def upload(gid: str, request: Request, work_order_id: str | None = None,
                  actor: Actor = Depends(get_actor)):
     with closing(connect(request.app.state.db_path)) as con:
         authorize(con, actor, gid, work_order_id, True)
-    data = await read_audio(request)
+    data, content_type, filename = await read_audio(request)
     with closing(connect(request.app.state.db_path, isolation_level=None)) as con:
         con.execute("ATTACH DATABASE ? AS private", (request.app.state.private_evidence_path,))
         with atomic_transaction(con):
@@ -141,9 +174,9 @@ async def upload(gid: str, request: Request, work_order_id: str | None = None,
             if (used + len(data) > 256 * MAX_FILE or personal + len(data) > 16 * MAX_FILE
                     or total_rows >= 10000 or owner_rows >= 500):
                 raise HTTPException(507, "Private evidence quota reached")
-            con.execute("INSERT INTO private.media_v1 VALUES(?,?,?,?,?,?,?,?,?)", (
+            con.execute("INSERT INTO private.media_v1 VALUES(?,?,?,?,?,?,?,?,?,?,?)", (
                 eid, version, gid, work_order_id, actor.user_id, len(data), sha256(data).hexdigest(),
-                datetime.now(timezone.utc).isoformat(), data))
+                datetime.now(timezone.utc).isoformat(), data, content_type, filename))
             con.execute("INSERT INTO private_evidence_refs_v1 VALUES(?,?,?,?,?,?)",
                         (eid, version, gid, work_order_id, actor.user_id, sha256(data).hexdigest()))
             return {"evidence_id": eid, "version": version}
@@ -160,10 +193,12 @@ def retrieve(eid: str, version: int, request: Request, download: bool = False, a
         authorize(con, actor, row["grievance_id"], row["work_order_id"], False, row["owner"])
         if not download:
             return JSONResponse({key: row[key] for key in row.keys() if key != "owner"}, headers={"Cache-Control": "no-store"})
-        content = con.execute("SELECT content FROM private.media_v1 WHERE evidence_id=? AND version=?",
-                              (eid, version)).fetchone()[0]
+        media = con.execute("SELECT content,content_type,filename FROM private.media_v1 WHERE evidence_id=? AND version=?",
+                            (eid, version)).fetchone()
+        content = media["content"]
     if sha256(content).hexdigest() != row["sha256"]:
         raise HTTPException(500, "Stored evidence failed integrity verification")
-    return Response(content, media_type="application/octet-stream", headers={
-        "Content-Disposition": 'attachment; filename="evidence.wav"', "Cache-Control": "no-store",
+    safe_name = re.sub(r"[^A-Za-z0-9_. -]", "_", media["filename"] or "evidence.bin")[:120]
+    return Response(content, media_type=media["content_type"] or "application/octet-stream", headers={
+        "Content-Disposition": f'attachment; filename="{safe_name}"', "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff"})
