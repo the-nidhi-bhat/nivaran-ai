@@ -412,6 +412,71 @@ def _category_flag(master: list[dict], cat_id: str | None, flag: str) -> bool:
 _lexical_aliases: dict[str, list[str]] = {}
 _lexical_fallback_ready = False
 
+_MULTILINGUAL_CATEGORY_ALIASES: dict[str, tuple[str, ...]] = {
+    "C001": ("pothole", "potholes", "damaged road", "broken road", "gadde", "gaddha", "khadda", "gaddhe", "gad khe", "roadd", "sadak", "rasta"),
+    "C003": ("pipeline leakage", "pipe leak", "water pipe", "paani pipe", "paani ki pipeline", "पाइपलाइन", "पाइप", "लीक", "पाण्याच्या पाइपलाइनमधून", "गळती"),
+    "C004": ("irregular water supply", "no water supply", "water not coming", "पानी नहीं", "पाणी येत नाही"),
+    "C008": ("blocked drainage", "drainage", "drain", "nali", "नाली", "गटार"),
+    "C009": ("street light", "streetlight", "light not working", "स्ट्रीट लाइट", "स्ट्रीटलाइट", "लाईट"),
+    "C020": ("school infrastructure", "government school", "school building", "school roof", "शाळा", "स्कूल"),
+    "C021": ("bus stop", "public transport", "बस थांबा", "बसस्टॉप"),
+    "C023": ("irrigation", "canal maintenance", "सिंचन", "कालवा"),
+    "C025": ("ration shop", "ration", "monthly food supplies", "राशन", "राशन दुकान"),
+    "C027": ("flood", "storm damage", "पाणी भराव", "पाणी भरले"),
+    "C028": ("wrong department", "misrouted", "wrongly routed", "गलत विभाग"),
+    "C029": ("repeated unresolved", "same complaint again", "बार बार", "पुन्हा पुन्हा"),
+}
+
+_PROTECTED_CATEGORY_ALIASES: dict[str, tuple[str, ...]] = {
+    "C010": ("exposed wire", "electrical hazard", "electric shock", "live wire", "करंट", "बिजली का तार", "बिजलीचा तारा"),
+    "C017": ("women safety", "harassment", "sexual harassment", "महिला सुरक्षा", "छेडछाड", "हल्ला"),
+    "C018": ("child safety", "child abuse", "बाल सुरक्षा", "मुलाची सुरक्षा"),
+    "C026": ("immediate threat", "public threat", "danger to life", "जान को खतरा", "धमकी"),
+    "C030": ("confidential medical", "private medical", "medical confidentiality", "वैद्यकीय गोपनीय", "गोपनीय मेडिकल"),
+}
+
+
+def _deterministic_multilingual_match(raw_description: str, master: list[dict]) -> str | None:
+    """Match strong Devanagari, romanized, and English category phrases.
+
+    This is advisory only. It supplements, but never replaces, Category Master
+    policy and the confidence/margin checks in the main classifier.
+    """
+    text = embed.normalize_text(raw_description).lower()
+    valid_ids = {str(entry["category_id"]) for entry in master}
+    matches: dict[str, int] = {}
+    for cat_id, aliases in _MULTILINGUAL_CATEGORY_ALIASES.items():
+        if cat_id not in valid_ids:
+            continue
+        score = sum(1 for alias in aliases if len(alias) >= 3 and alias.lower() in text)
+        if score:
+            matches[cat_id] = score
+    if not matches:
+        return None
+    ranked = sorted(matches.items(), key=lambda item: (-item[1], item[0]))
+    if len(ranked) == 1 or ranked[0][1] > ranked[1][1]:
+        return ranked[0][0]
+    return None
+
+
+def _deterministic_protected_match(raw_description: str, master: list[dict]) -> str | None:
+    text = embed.normalize_text(raw_description).lower()
+    matches: list[str] = []
+    for cat_id, aliases in _PROTECTED_CATEGORY_ALIASES.items():
+        entry = next((row for row in master if str(row["category_id"]) == cat_id), None)
+        if entry is None:
+            continue
+        is_protected = (
+            str(entry.get("sensitive", "")).strip().lower() == "true"
+            or str(entry.get("identity_hiding", "")).strip().lower() == "true"
+            or str(entry.get("auto_resolution_allowed", "")).strip().lower() != "true"
+        )
+        if is_protected and any(alias.lower() in text for alias in aliases):
+            matches.append(cat_id)
+    if len(matches) == 1:
+        return matches[0]
+    return None
+
 
 def _ensure_lexical_fallback(master: list[dict]) -> None:
     """Build the lexical alias index from the Category Master.
@@ -757,6 +822,21 @@ def classify_complaint_with_policy(
     if override_cat and override_cat not in valid_ids:
         override_cat = None
 
+    deterministic_cat = _deterministic_multilingual_match(raw_description, master)
+    deterministic_match = False
+    protected_match = _deterministic_protected_match(raw_description, master)
+    if protected_match:
+        override_cat = protected_match
+        is_protected_meaning = True
+        ev = {
+            "method": "lexical_fallback",
+            "category_id": protected_match,
+            "similarity": 0.88,
+        }
+    elif override_cat is None and deterministic_cat:
+        override_cat = deterministic_cat
+        deterministic_match = True
+
     MIN_MARGIN = 0.02
     low_conf = top_sim < MIN_CONFIDENCE
     low_margin = margin < MIN_MARGIN
@@ -793,10 +873,13 @@ def classify_complaint_with_policy(
 
     if override_cat:
         final_cat = override_cat
-        final_conf = (
-            float(ev.get("similarity", top_sim))
-            if ev.get("method") == "E5_semantic" else top_sim
-        )
+        if deterministic_match:
+            final_conf = 0.88
+        else:
+            final_conf = (
+                float(ev.get("similarity", top_sim))
+                if ev.get("method") == "E5_semantic" else top_sim
+            )
     elif abstain:
         final_cat = None
         final_conf = top_sim

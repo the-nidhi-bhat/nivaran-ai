@@ -200,6 +200,32 @@ def test_protected_category_always_abstains(service, monkeypatch):
     assert out["abstention_reason"] == "SENSITIVE_HUMAN_ONLY"
 
 
+def test_hindi_pipeline_alias_routes_to_water_category(service):
+    draft = service.build_structured_draft(
+        IntakeInput(raw_description="पानी की पाइपलाइन में लीक है")
+    )
+    assert draft["candidate_category_id"] == "C003"
+    assert draft["candidate_confidence"] >= MIN_CONFIDENCE
+    assert draft["abstention_reason"] != "SENSITIVE_HUMAN_ONLY"
+
+
+def test_marathi_drain_alias_routes_to_drainage_category(service):
+    draft = service.build_structured_draft(
+        IntakeInput(raw_description="नाली बंद आहे आणि गटार ओसंडत आहे")
+    )
+    assert draft["candidate_category_id"] == "C008"
+    assert draft["candidate_confidence"] >= MIN_CONFIDENCE
+
+
+def test_electrical_shock_alias_remains_sensitive(service):
+    draft = service.build_structured_draft(
+        IntakeInput(raw_description="An electric shock occurred near the road after rain")
+    )
+    assert draft["candidate_category_id"] == "C010"
+    assert draft["is_protected"] is True
+    assert draft["abstention_reason"] == "SENSITIVE_HUMAN_ONLY"
+
+
 def test_bm25_score_is_not_treated_as_category_confidence():
     from app.intake.classify import resolve_category
 
