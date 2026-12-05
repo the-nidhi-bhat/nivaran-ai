@@ -17,6 +17,25 @@ def test_real_directory_and_full_joins(tmp_path, monkeypatch):
 
 def test_case_memory_heuristic_and_incident_proposals(tmp_path,monkeypatch):
     monkeypatch.setenv('NIVARAN_DEMO_ADMIN_KEY','local-test-key')
+    # Force deterministic lexical retrieval for this test (semantic RAG may be available in env)
+    import app.main as main_mod
+    def _lexical_search(query_text, k=5, data_dir=None):
+        from app import insights
+        from app.retrieval.index import load_history
+        rows, _stats = load_history(data_dir)
+        complaint = {"description_redacted": query_text, "category_id": "", "broad_location": ""}
+        raw = insights.case_memory(complaint, rows, limit=k)
+        return {
+            "mode": "lexical_fallback",
+            "is_semantic_rag": False,
+            "model": None,
+            "retrieval_status": "FALLBACK_LEXICAL",
+            "threshold": None,
+            "fallback_reason": "forced_for_test",
+            "results": [{"historical_grievance_id": r["historical_grievance_id"], "category_id": r["category_id"], "score": r["score"], "past_status": r.get("past_status",""), "basis": "lexical"} for r in raw],
+            "stats": {},
+        }
+    monkeypatch.setattr(main_mod, "retrieval_search", _lexical_search)
     with TestClient(create_app(str(tmp_path/'db.sqlite3'))) as c:
         headers={'X-Demo-Admin-Key':'local-test-key'}
         def create():

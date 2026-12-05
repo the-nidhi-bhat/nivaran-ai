@@ -44,7 +44,7 @@ def force_lexical_fallback(monkeypatch):
 
 @pytest.fixture
 def service():
-    return IntakeService()
+    return IntakeService(data_dir=DATA_DIR)
 
 
 def test_draft_has_exact_structured_keys(service):
