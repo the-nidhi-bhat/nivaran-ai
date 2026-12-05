@@ -9,22 +9,30 @@ Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_
 | GET | `/health` | Public local | Honest integration flags; `langgraph_connected=false`, etc. |
 | GET | `/api/categories` | Public local | 30 policy categories, nonprivate fields |
 | GET | `/api/departments` | Public local | 20 **synthetic** department records + source metadata |
-| POST | `/api/grievances` | Citizen, optionally with own account session | Creates persisted SERVER DRAFT only; returns `grievance_id`, **private** `citizen_token`; validated incident geography is optional |
-| POST | `/api/grievances/{gid}/confirm` | Owning citizen session or legacy tracking token | Confirms a draft; applies policy; creates mock assignment/work order if permitted |
-| GET | `/api/grievances/{gid}` | Owning citizen session or legacy tracking token | Returns case status and safe audit trail |
-| POST | `/api/grievances/{gid}/feedback` | Owning citizen session or legacy tracking token | `fixed=true` requests policy-safe closure; `fixed=false` reopens |
-| GET | `/api/officer/queue` | Authenticated officer, regional admin, or auditor | Only cases within the caller's assigned geography; officers are also filtered by department |
-| POST | `/api/officer/work-orders/{order_id}/complete` | Authorized officer or regional admin session | Saves officer completion **assertion**, citizen verification still required; protected cases are not actionable |
+| GET | `/api/citizen/dashboard` | Authenticated citizen | Account-scoped counts, recent grievances, and local notification count; no-store |
+| GET | `/api/citizen/grievances` | Authenticated citizen | Account-scoped grievance history, including multiple drafts; supports `status`, `page`, and `limit` |
+| POST | `/api/grievances` | Citizen, optionally with own account session | Creates a persisted SERVER DRAFT only; returns `grievance_id` and private `citizen_token`; unresolved geography is kept unassigned |
+| PATCH | `/api/grievances/{gid}` | Owning citizen session or legacy tracking token | Edits an owned draft; a confirmed unresolved case may update incident location only and remains in human review |
+| POST | `/api/grievances/{gid}/confirm` | Owning citizen session or legacy tracking token | Explicitly confirms a draft; applies policy; unresolved jurisdiction creates no work order or staff assignment |
+| GET | `/api/grievances/{gid}` | Owning citizen session or legacy tracking token | Returns the caller's case status, safe audit, work-order state, and ProofLock-oriented resolution status |
+| POST | `/api/grievances/{gid}/evidence` | Owning citizen session or legacy tracking token | Adds idempotent text metadata about citizen evidence; binary uploads and external URLs are not accepted |
+| GET | `/api/grievances/{gid}/evidence` | Owning citizen session or legacy tracking token | Reads evidence metadata for that case only |
+| POST | `/api/grievances/{gid}/feedback` | Owning citizen session or legacy tracking token | Backward-compatible `fixed` feedback plus `resolution=partial`; partial or disputed outcomes cannot close the case |
+| GET | `/api/officer/queue` | Authenticated officer, regional admin, or auditor | Only in-scope cases; separately delegated protected reviewers see sanitized review items |
+| POST | `/api/officer/work-orders/{order_id}/complete` | Authorized officer or regional admin session | Saves a completion **assertion**, not resolution; protected cases require active review delegation |
 | GET | `/api/officer/audit` | Authenticated officer, regional admin, or auditor | Audit events are filtered to cases the caller may read |
 | GET | `/api/officer/insights` | Authenticated officer, regional admin, or auditor | Candidate groups and SLA alerts use only in-scope, non-protected cases; optional `simulate_days_ahead` is explicitly labeled |
 | POST | `/api/officer/sla/scan` | Regional administrator session | Persists deterministic alerts only for cases in the administrator's authorized scope |
-| POST | `/api/officer/grievances/{gid}/review` | Authorized officer or regional administrator session | Applies a human review decision to an in-scope case; protected cases remain human-only |
+| GET | `/api/officer/grievances/{gid}/review` | Explicitly delegated officer or regional administrator | Returns a sanitized protected-case review context; identity-hidden descriptions remain withheld |
+| POST | `/api/officer/grievances/{gid}/review` | Authorized officer or regional administrator session | Applies a human review decision; protected cases require explicit jurisdiction-scoped delegation |
 | GET | `/api/officer/case-memory/{gid}` | Authorized officer or regional admin session | Supporting lexical retrieval for an in-scope non-protected case; auditors and protected cases are denied |
 | POST | `/api/agent/run` | Citizen session/tracking token or authenticated staff session, per action | Citizen actions retain owner/tracking checks; staff actions enforce role, geography, department, and workflow policy |
 | POST | `/api/agent/graph/run` | Officer or regional administrator session | Runs an advisory workflow; caller confirmation cannot replace the citizen confirm endpoint |
 | POST | `/api/incident-groups/approve` | Authorized officer or regional administrator session | Groups only in-scope, non-protected cases with the same validated incident location; individual tickets remain separate |
 | GET | `/api/incident-groups/{incident_id}` | Authorized officer, regional administrator, or auditor session | Returns only groups whose members are within the caller's read scope; cross-scope lookups are hidden |
-| GET/POST | `/api/notifications` | Read: in-scope staff; create: regional administrator | Local notification records are filtered by authorized case scope; no external sends are triggered |
+| GET/POST | `/api/notifications` | Read: owning citizen or in-scope staff; create: regional administrator | Citizen notifications are filtered to owned cases; all notifications remain local and no external sends are triggered |
+| POST | `/api/auth/staff/{target_user_id}/review-delegations` | Regional administrator | Grants an eligible officer or regional administrator protected-review authority within both parties' validated jurisdictions |
+| DELETE | `/api/auth/staff/{target_user_id}/review-delegations/{delegation_id}` | Granting regional administrator | Revokes that explicit review delegation; access stops on the next request |
 
 ## Request / response contract
 
@@ -32,21 +40,27 @@ Create draft:
 ```json
 {"description":"The water supply pipe has been leaking for several days.","category_id":"C003","broad_location":"Adibatti","district_code":"527","subdistrict_code":"5436","locality_code":"VILLAGE:597533"}
 ```
-Response (IDs are randomly generated):
+Response (IDs and tracking secrets are randomly generated):
 ```json
-{"grievance_id":"NIV-...","citizen_token":"SECRET_PRIVATE_TOKEN","status":"DRAFT","next_step":"Citizen confirmation required before routing."}
+{"grievance_id":"NIV-...","citizen_token":"SECRET_PRIVATE_TOKEN","status":"DRAFT","next_step":"Citizen confirmation required before routing.","jurisdiction_status":"UNRESOLVED"}
 ```
+`jurisdiction_status` is `RESOLVED` or `UNRESOLVED`. Unresolved/invalid identifiers, or an unavailable geography reference, are not guessed: confirmation remains in `HUMAN_REVIEW` with no work order. A citizen may supply validated incident-location identifiers while the draft is editable; after confirmation, only an unresolved case's location may be edited, and it still requires explicit staff review.
 Confirm:
 ```json
 {"citizen_token":"SECRET_PRIVATE_TOKEN"}
 ```
-Citizen tracking uses `X-Citizen-Token` header; **do not put tokens in URL query parameters, logs or public screenshots**.
+An authenticated owner may confirm with an empty body; anonymous legacy cases must continue to provide `citizen_token`. Citizen tracking uses `X-Citizen-Token` header; **do not put tokens in URL query parameters, logs or public screenshots**.
 When the case was created by an authenticated citizen account, that same account session proves ownership for confirm, tracking, and feedback. A tracking token cannot override a different account owner. For legacy unowned records, continue to use the tracking token.
 
 Feedback:
 ```json
 {"citizen_token":"SECRET_PRIVATE_TOKEN","fixed":false,"note":"Water is still unavailable."}
 ```
+Authenticated account owners may omit `citizen_token`. `resolution` may be `resolved`, `partial`, or `not_resolved`; legacy `fixed=true/false` remains supported. `partial` records `PARTIALLY_RESOLVED`, requires a human-approved corrective workflow and a later citizen confirmation, and cannot be auto-closed. `CLOSED` means the deterministic policy accepted an explicit citizen confirmation; it is not proof of objective physical resolution.
+
+Evidence metadata accepts `idempotency_key`, `evidence_type` (`text`, `photo`, `document`, `audio`, `other`), and a bounded `caption`. The backend stores no binary media or external links. Evidence is private to the owning citizen/tracking credential.
+
+Regional administrators may delegate protected review only to an active officer or regional administrator role they are authorized to provision. The delegation is validated against the grantor's and reviewer's explicit V2 geographic scopes, cannot be granted to oneself, and is auditable/revocable. It grants only protected review, dispute-clearance, and completion-assertion actions in that scope; it never grants auditor mutations or automatic closure. The review context omits account identity; identity-hiding complaint text is withheld.
 
 Operational requests use `Authorization: Bearer <access_token>`. `X-Demo-Admin-Key` is not an authorization mechanism; requests that rely on it are unauthenticated.
 
@@ -58,7 +72,7 @@ Operational requests use `Authorization: Bearer <access_token>`. `X-Demo-Admin-K
 |---|---|
 | `POST /api/intake/draft` and `POST /api/intake/clarify` | Return a recommendation. An ambiguous complaint can require further clarification. |
 | `POST /api/agent/graph/run` | An authorized staff session can preview the workflow. An HTTP confirmation event with `confirmed: true` returns 403. The citizen confirms their server draft through its token-verified confirm route. |
-| `POST /api/incident-members` and `POST /api/notifications` | A request targeting a server draft returns 409, including for an authorized regional administrator. |
+| `POST /api/incident-members` and staff `POST /api/notifications` | A request targeting a server draft returns 409, including for an authorized regional administrator. |
 
 - 401: missing or invalid account session on authenticated routes.
 - 403: invalid legacy tracking credential, role denial, out-of-scope resource, or protected-case general memory search forbidden.
@@ -68,6 +82,7 @@ Operational requests use `Authorization: Bearer <access_token>`. `X-Demo-Admin-K
 - No "success" UI without confirmed server response; local offline drafts never have an official ID.
 - Two copies of the same complaint should not be merged. Repeated work-order dispatch is idempotent.
 - If services fail, show retry/manual review rather than fabricating results.
+- Citizen-facing private responses use `Cache-Control: no-store`; account history and evidence are never cross-account collections.
 
 ## Geographic reference API (`/geography`)
 
@@ -167,7 +182,7 @@ Successful registration/login/bootstrap returns:
 
 Send the access token as a bearer token. Sessions expire after seven days; logout revokes the current session. Session secrets are random and only their SHA-256 digests are stored. Login attempts are limited to five per normalized identifier/client-IP pair and 30 per client IP in a 15-minute window; excess requests return 429 with `Retry-After`. Missing/invalid credentials return 401; missing/wrong bootstrap authorization returns 403 (or 503 when bootstrap is not configured); an already provisioned initial administrator returns 409.
 
-Successful staff provisioning returns the new user's role/profile metadata and a message requiring that staff member to log in. It deliberately does not return a bearer token for the provisioned account to the administrator.
+Successful staff provisioning returns the new user's role/profile metadata and a message requiring that staff member to log in. It deliberately does not return a bearer token for the provisioned account to the administrator. `/api/auth/me` reports active protected-review delegation scopes and the informational `case.review.protected_jurisdiction` permission when present; server-side resource checks remain authoritative.
 
 The browser API uses bearer headers, not authentication cookies, so cookie-based CSRF does not apply. Clients must not send account bearer tokens in URLs or store them in logs; avoid persistent browser storage where practical because XSS can steal bearer credentials. Use TLS for any remotely reachable deployment. `NIVARAN_AUTH_BOOTSTRAP_TOKEN` must be a randomly generated value of at least 32 characters and has no default. Bootstrap can run only while no regional administrator exists. Role metadata supports dashboard routing; actual operational access is checked on every protected request.
 
@@ -178,8 +193,8 @@ Protected operational routes and staff agent/business actions require an authent
 - Citizen account sessions can read and mutate only cases owned by that account. A legacy tracking token remains valid for unowned legacy cases, but cannot override a different account owner.
 - Staff access requires an explicit authorized geography. Incident location, resolved against the V2 reference data, determines operational scope; profile/residence, free-text `broad_location`, and unresolved identifiers do not grant access.
 - Officers additionally require a matching department assignment. Regional administrators are limited to their explicitly assigned jurisdiction and delegated staff provisioning limits.
-- Auditors can read in-scope cases and sanitized protected-case views, but cannot perform operational mutations. Protected or identity-hiding cases are denied to officers and regional administrators and excluded from general case-memory retrieval.
-- No current role has mutation access to a protected case; protected review and dispute-clearance mutations fail closed until an approved reviewer permission is defined.
+- Auditors can read in-scope cases and sanitized protected-case views, but cannot perform operational mutations. Protected or identity-hiding cases are denied to officers and regional administrators unless an active, explicit protected-review delegation covers the case; protected cases remain excluded from general case-memory retrieval.
+- Delegated protected reviewers may use only the protected-review context, human review/dispute-clearance, and completion-assertion operations in the delegated jurisdiction. Delegation does not enable automatic closure or ordinary case-memory access.
 - Queue, audit, insights, notification, incident, evidence, and agent/business-tool operations apply the same case-level checks; collection responses are filtered to authorized cases. Mutations also enforce valid workflow state and the deterministic policy/ProofLock boundary.
 
 These controls provide explicit regional and department scoping, not a claim of complete cross-jurisdiction authorization for every future integration. The frozen V2 geography service is the source for validating identifiers; a missing, ambiguous, or unresolved scope fails closed.

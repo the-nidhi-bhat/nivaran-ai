@@ -97,6 +97,20 @@ CREATE TABLE IF NOT EXISTS dispute_records (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_dispute_records_grievance ON dispute_records(grievance_id);
+CREATE TABLE IF NOT EXISTS citizen_evidence (
+  evidence_id TEXT PRIMARY KEY,
+  grievance_id TEXT NOT NULL REFERENCES grievances(grievance_id),
+  idempotency_key TEXT NOT NULL,
+  evidence_type TEXT NOT NULL CHECK(
+    evidence_type IN ('text', 'photo', 'document', 'audio', 'other')
+  ),
+  caption TEXT NOT NULL,
+  content_sha256 TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(grievance_id, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS idx_citizen_evidence_grievance
+  ON citizen_evidence(grievance_id, created_at);
 
 CREATE INDEX IF NOT EXISTS idx_history_category ON history_cases(category_id);
 CREATE INDEX IF NOT EXISTS idx_history_location ON history_cases(broad_location_taluka);

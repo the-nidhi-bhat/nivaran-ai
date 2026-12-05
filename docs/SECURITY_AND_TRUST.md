@@ -36,15 +36,25 @@
 - Citizens may access account-owned cases only as the owning user. Legacy tracking secrets remain available for unowned legacy cases and do not override an account owner.
 - Staff scope comes from explicit, V2-validated geographic assignments. A case must have a resolved incident location in that scope; residence and free-text location labels are never authorization evidence.
 - Officers additionally require a matching assigned department. Regional administrators are constrained to their explicit jurisdiction and delegated provisioning limits. Auditors are read-only.
-- Officers and regional administrators cannot access protected or identity-hiding cases. Auditors may read their in-scope sanitized form; general case-memory retrieval remains unavailable for protected cases.
-- No current role has mutation access to a protected case; protected review and dispute-clearance remain fail-closed pending an approved reviewer permission.
+- Officers and regional administrators cannot access protected or identity-hiding cases without an active explicit protected-review delegation. Auditors may read their in-scope sanitized form; general case-memory retrieval remains unavailable for protected cases.
+- Delegated reviewers can access only sanitized review context and human review, dispute-clearance, and completion-assertion operations within the delegated jurisdiction. Delegation does not enable ordinary case-memory retrieval or automatic closure.
 - Lists and agent/business-tool operations apply the same scope and role checks. Mutations also retain deterministic policy, workflow-state and ProofLock safeguards. This implementation does not claim complete nationwide or production-ready cross-jurisdiction authorization.
+
+## Citizen portal and protected review (Task 3A)
+
+- Citizen dashboard/history, grievance details, draft edits, notifications, and evidence metadata are account-owner scoped. Legacy anonymous tracking still requires its high-entropy token; it cannot override an account owner.
+- Draft creation remains separate from explicit confirmation. Unknown, mismatched, or unavailable incident geography is never guessed: confirmation leaves the case in `HUMAN_REVIEW` without creating a work order. A confirmed unresolved case may only receive a citizen location update and remains pending explicit staff review.
+- Evidence records are bounded metadata (type and caption), not uploaded media or external links. They are readable only by the owning citizen credentials; there is no binary upload or public evidence endpoint.
+- An active regional administrator may explicitly grant protected-review access to an eligible officer or regional administrator only within both parties' validated jurisdictions and permitted staff roles. Self-grants, auditor grants, out-of-scope grants, and grants to inactive users are denied; the grantor can revoke the delegation. The decision, dispute-clearance and completion-assertion actions remain human operations.
+- Protected-review responses omit account identity. Identity-hiding complaint text is withheld; other protected text uses existing redaction. A delegation never grants ordinary case-memory access or automatic closure.
+- Partial resolution remains an open ProofLock state. It requires a human-approved corrective workflow, a later completion assertion, and explicit citizen confirmation before an eligible routine case can close. Sensitive and identity-protected cases remain non-auto-closeable.
 
 ## ProofLock evidence model
 
 - Work order *created* ≠ work completed.
 - Officer clicking *completed* is an **assertion**; verify through authorized, independently sourced evidence as integrations evolve.
 - For eligible routine cases, the starter requires completion assertion plus citizen `fixed=true`. Missing work, sensitive classification, and open dispute block closure.
+- The citizen portal distinguishes `PARTIALLY_RESOLVED` from `CLOSED`; partial reports remain open until corrective review and later citizen confirmation.
 - Silence is **not** consent. No automatic closure for non-response.
 - Community incident group confirmation must never close another citizen's ticket.
 

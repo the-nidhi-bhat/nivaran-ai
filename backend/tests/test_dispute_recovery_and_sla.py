@@ -195,7 +195,7 @@ def test_health_reports_truthful_runtime_state(client):
     assert data['mock_only'] is True
     assert data['dataset_scope'] == 'SYNTHETIC_NANDED_DISTRICT'
     assert data['sla_model_trained'] is False
-    assert data['db_schema_version'] == 5
+    assert data['db_schema_version'] == 6
     assert 'capabilities' in data
     caps = data['capabilities']
     for name in ('langgraph', 'semantic_rag', 'voice_asr', 'trust_trail', 'external_observability', 'sla'):

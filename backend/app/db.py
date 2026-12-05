@@ -34,7 +34,7 @@ def timestamp() -> str:
 
 # Schema version constants
 SCHEMA_VERSION_UNVERSIONED = 0
-SCHEMA_VERSION_CURRENT = 5
+SCHEMA_VERSION_CURRENT = 6
 
 
 @contextmanager
@@ -428,6 +428,39 @@ def migrate_to_version_5(con: sqlite3.Connection) -> None:
         set_schema_version(con, 5)
 
 
+def migrate_to_version_6(con: sqlite3.Connection) -> None:
+    """Migration 5->6: citizen evidence metadata with per-case idempotency."""
+    current = get_schema_version(con)
+    if current is None:
+        raise ValueError('Cannot migrate: schema_version table does not exist')
+    if current >= 6:
+        return
+    if current < 5:
+        migrate_to_version_5(con)
+
+    with atomic_transaction(con):
+        con.execute('''CREATE TABLE IF NOT EXISTS citizen_evidence (
+            evidence_id TEXT PRIMARY KEY,
+            grievance_id TEXT NOT NULL REFERENCES grievances(grievance_id),
+            idempotency_key TEXT NOT NULL,
+            evidence_type TEXT NOT NULL CHECK(
+                evidence_type IN ('text', 'photo', 'document', 'audio', 'other')
+            ),
+            caption TEXT NOT NULL,
+            content_sha256 TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(grievance_id, idempotency_key)
+        )''')
+        con.execute(
+            'CREATE INDEX IF NOT EXISTS idx_citizen_evidence_grievance '
+            'ON citizen_evidence(grievance_id, created_at)'
+        )
+        violations = check_foreign_key_integrity(con)
+        if violations:
+            raise ValueError(f'Migration 5->6 blocked by foreign-key violations: {violations}')
+        set_schema_version(con, 6)
+
+
 def validate_backup(backup_path: str) -> bool:
     """Validate a backup SQLite database using PRAGMA integrity_check.
 
@@ -591,6 +624,9 @@ def init_db(db_path: str, data_dir: Path = DEFAULT_DATA_DIR) -> dict:
         if current_version == 4:
             migrate_to_version_5(con)
             current_version = 5
+        if current_version == 5:
+            migrate_to_version_6(con)
+            current_version = 6
         if current_version == SCHEMA_VERSION_CURRENT:
             pass
         elif current_version > SCHEMA_VERSION_CURRENT:

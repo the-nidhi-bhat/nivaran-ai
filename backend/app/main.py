@@ -13,11 +13,12 @@ import uuid
 
 from argon2 import PasswordHasher
 
-from fastapi import FastAPI, HTTPException, Header, Query, UploadFile, File, Form, Depends
+from fastapi import FastAPI, HTTPException, Header, Query, UploadFile, File, Form, Depends, Response
 from fastapi import Body
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+from typing import Literal
 import tempfile
 import wave
 
@@ -146,15 +147,36 @@ class NewComplaint(BaseModel):
     locality_code: str | None = Field(default=None, max_length=32)
 
 class TokenBody(BaseModel):
-    citizen_token: str
+    citizen_token: str | None = None
+
+
+class DraftUpdateBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    description: str | None = Field(default=None, min_length=12, max_length=4000)
+    category_id: str | None = Field(default=None, min_length=1, max_length=32)
+    broad_location: str | None = Field(default=None, min_length=2, max_length=120)
+    district_code: str | None = Field(default=None, max_length=32)
+    subdistrict_code: str | None = Field(default=None, max_length=32)
+    locality_code: str | None = Field(default=None, max_length=32)
 
 class CompletionBody(BaseModel):
     completion_note: str = Field(min_length=15, max_length=2000)
 
 class FeedbackBody(BaseModel):
-    citizen_token: str
-    fixed: bool
+    citizen_token: str | None = None
+    fixed: bool | None = None
+    resolution: Literal["resolved", "partial", "not_resolved"] | None = None
     note: str = Field(default='', max_length=1000)
+
+
+class CitizenEvidenceBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    idempotency_key: str = Field(min_length=8, max_length=128)
+    evidence_type: Literal["text", "photo", "document", "audio", "other"]
+    caption: str = Field(min_length=1, max_length=1000)
+
 
 class ReviewDecisionBody(BaseModel):
     decision: str = Field(pattern='^(approve|reject|escalate)$')
@@ -194,6 +216,28 @@ def row_dict(row):
 
 def policy_from(row):
     return CategoryPolicy(row['category_id'],bool(row['sensitive']),bool(row['identity_hiding']),bool(row['auto_resolution_allowed']))
+
+
+def _resolve_incident_scope(payload: BaseModel | dict) -> tuple[dict[str, str] | None, str | None]:
+    get_value = payload.get if isinstance(payload, dict) else lambda key: getattr(payload, key, None)
+    try:
+        scope = resolve_geographic_scope(
+            district_code=get_value("district_code"),
+            subdistrict_code=get_value("subdistrict_code"),
+            locality_code=get_value("locality_code"),
+        )
+        return scope, None
+    except HTTPException as exc:
+        if exc.status_code == 422:
+            return None, "INVALID_OR_MISMATCHED_GEOGRAPHY"
+        if exc.status_code == 503:
+            return None, "GEOGRAPHY_REFERENCE_UNAVAILABLE"
+        raise
+
+
+def _set_private_response(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
 
 def log(con,grievance_id,actor,action,rule_code,reason):
     con.execute('INSERT INTO audit_events VALUES (?,?,?,?,?,?,?)',
@@ -316,6 +360,33 @@ def create_app(db_path=None,data_dir=None):
                     return True
         return False
 
+    def has_pending_partial_resolution(con, gid: str) -> bool:
+        events = con.execute(
+            'SELECT action, created_at FROM audit_events WHERE grievance_id=? ORDER BY created_at',
+            (gid,)
+        ).fetchall()
+        for event in events:
+            if event['action'] != 'PARTIAL_RESOLUTION':
+                continue
+            review = next(
+                (
+                    item for item in events
+                    if item['action'] == 'REVIEW_APPROVED'
+                    and item['created_at'] > event['created_at']
+                ),
+                None,
+            )
+            if review is None or not any(
+                item['action'] == 'WORK_COMPLETED'
+                and item['created_at'] > review['created_at']
+                for item in events
+            ):
+                return True
+        return False
+
+    def has_unresolved_citizen_report(con, gid: str) -> bool:
+        return has_open_dispute(con, gid) or has_pending_partial_resolution(con, gid)
+
     def case_for_authorization(con, gid: str):
         return con.execute(
             """SELECT g.*, c.sensitive, c.identity_hiding, c.auto_resolution_allowed,
@@ -333,6 +404,15 @@ def create_app(db_path=None,data_dir=None):
             raise HTTPException(404, 'Grievance not found')
         require_case_access(actor, row, action)
         return row
+
+    def persist_citizen_notification(con, gid: str, event_key: str) -> None:
+        con.execute(
+            """INSERT INTO notifications(
+                notification_id, grievance_id, channel, event_key, state, created_at
+            ) VALUES (?, ?, 'citizen_portal', ?, 'PENDING', ?)
+            ON CONFLICT(grievance_id, channel, event_key) DO NOTHING""",
+            ('NOTIF-' + uuid.uuid4().hex[:8].upper(), gid, event_key, timestamp()),
+        )
 
     def complete_work_order_record(con, order_id: str, actor: str, rule_code: str, reason: str):
         work = con.execute('SELECT * FROM work_orders WHERE work_order_id=?', (order_id,)).fetchone()
@@ -383,6 +463,7 @@ def create_app(db_path=None,data_dir=None):
         if not existing:
             con.execute('INSERT INTO audit_events VALUES (?,?,?,?,?,?,?)',
                         (str(uuid.uuid4()), gid, actor, 'WORK_COMPLETED', rule_code, redact(f'work_order:{order_id} {reason}'), completed_at))
+        persist_citizen_notification(con, gid, f'work-order-completed:{order_id}')
         return {
             'work_order_id': order_id,
             'status': 'COMPLETED',
@@ -843,11 +924,7 @@ def create_app(db_path=None,data_dir=None):
         from fastapi.responses import JSONResponse
         if actor is not None and actor.role != 'citizen':
             raise HTTPException(403, 'Only citizens may submit grievance drafts')
-        incident_scope = resolve_geographic_scope(
-            district_code=payload.district_code,
-            subdistrict_code=payload.subdistrict_code,
-            locality_code=payload.locality_code,
-        )
+        incident_scope, geography_issue = _resolve_incident_scope(payload)
         request_id = (payload.request_id or '').strip() or None
         request_secret = (payload.request_secret or '').strip() or None
         norm_desc = payload.description.strip()
@@ -876,7 +953,11 @@ def create_app(db_path=None,data_dir=None):
 
         def _draft_response(gid: str, token: str, status_code: int = 201, replayed: bool = False):
             body = {'grievance_id': gid, 'citizen_token': token, 'status': 'DRAFT',
-                    'next_step': 'Citizen confirmation required before routing.', 'replayed': replayed}
+                    'next_step': 'Citizen confirmation required before routing.', 'replayed': replayed,
+                    'jurisdiction_status': 'RESOLVED' if incident_scope else 'UNRESOLVED',
+                    'review_reason': geography_issue or (
+                        None if incident_scope else 'INCIDENT_LOCATION_REQUIRED_FOR_ROUTING'
+                    )}
             return JSONResponse(status_code=status_code, content=body)
 
         def _replay_existing(con, existing):
@@ -945,17 +1026,147 @@ def create_app(db_path=None,data_dir=None):
                 log(con, gid, 'CITIZEN', 'DRAFT_CREATED', 'CITIZEN_SELECTED', 'Citizen chose category; AI classification not yet implemented.')
         return _draft_response(gid, token, status_code=201)
 
+    @app.patch('/api/grievances/{gid}')
+    def update_citizen_draft(
+        gid: str,
+        payload: DraftUpdateBody,
+        response: Response,
+        x_citizen_token: str | None = Header(None),
+        actor: Actor | None = Depends(get_optional_actor),
+    ):
+        validate_gid(gid)
+        if not payload.model_fields_set:
+            raise HTTPException(422, 'At least one editable field is required')
+        supplied = payload.model_fields_set
+        for required_field in ('description', 'category_id', 'broad_location'):
+            if required_field in supplied and getattr(payload, required_field) is None:
+                raise HTTPException(422, f'{required_field} cannot be null')
+
+        with connect(path, isolation_level=None) as con:
+            with atomic_transaction(con):
+                row = con.execute(
+                    """SELECT g.*, a.owner_user_id, a.region_code, a.district_code,
+                              a.subdistrict_code, a.locality_code
+                       FROM grievances g LEFT JOIN grievance_authorization a
+                         ON a.grievance_id=g.grievance_id
+                       WHERE g.grievance_id=?""",
+                    (gid,),
+                ).fetchone()
+                if row is None:
+                    if actor is None:
+                        verify_token(None, x_citizen_token or '', grievance_id=gid)
+                    raise HTTPException(404, 'Grievance not found')
+                legacy_tracking = require_citizen_case(
+                    actor, row, bool(x_citizen_token)
+                )
+                if legacy_tracking:
+                    verify_token(row, x_citizen_token or '', grievance_id=gid)
+
+                current_scope = case_scope_from_row(row)
+                unresolved_human_review = (
+                    row['status'] == 'HUMAN_REVIEW' and current_scope is None
+                )
+                if row['status'] != 'DRAFT' and not unresolved_human_review:
+                    raise HTTPException(409, 'Only drafts or unresolved-jurisdiction cases may be edited')
+                if unresolved_human_review and supplied - {
+                    'broad_location', 'district_code', 'subdistrict_code', 'locality_code'
+                }:
+                    raise HTTPException(
+                        409,
+                        'Confirmed unresolved cases may only update incident location',
+                    )
+
+                description = payload.description if 'description' in supplied else row['description_private']
+                category_id = payload.category_id if 'category_id' in supplied else row['category_id']
+                broad_location = payload.broad_location if 'broad_location' in supplied else row['broad_location']
+                if 'category_id' in supplied and not con.execute(
+                    'SELECT 1 FROM categories WHERE category_id=?', (category_id,)
+                ).fetchone():
+                    raise HTTPException(422, 'Unknown category. Choose a category from the loaded master.')
+                geography_payload = {
+                    'district_code': (
+                        payload.district_code if 'district_code' in supplied else row['district_code']
+                    ),
+                    'subdistrict_code': (
+                        payload.subdistrict_code if 'subdistrict_code' in supplied else row['subdistrict_code']
+                    ),
+                    'locality_code': (
+                        payload.locality_code if 'locality_code' in supplied else row['locality_code']
+                    ),
+                }
+                new_scope, geography_issue = _resolve_incident_scope(geography_payload)
+                changed = (
+                    description != row['description_private']
+                    or category_id != row['category_id']
+                    or broad_location != row['broad_location']
+                    or new_scope != current_scope
+                )
+                if changed:
+                    con.execute(
+                        """UPDATE grievances SET description_private=?, description_redacted=?,
+                           category_id=?, broad_location=? WHERE grievance_id=?""",
+                        (description, redact(description), category_id, broad_location, gid),
+                    )
+                    scope_values = new_scope or {}
+                    con.execute(
+                        """INSERT INTO grievance_authorization(
+                           grievance_id, owner_user_id, region_code, district_code,
+                           subdistrict_code, locality_code, updated_at
+                           ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                           ON CONFLICT(grievance_id) DO UPDATE SET
+                           owner_user_id=excluded.owner_user_id,
+                           region_code=excluded.region_code,
+                           district_code=excluded.district_code,
+                           subdistrict_code=excluded.subdistrict_code,
+                           locality_code=excluded.locality_code,
+                           updated_at=excluded.updated_at""",
+                        (
+                            gid,
+                            row['owner_user_id'],
+                            scope_values.get('region_code'),
+                            scope_values.get('district_code'),
+                            scope_values.get('subdistrict_code'),
+                            scope_values.get('locality_code'),
+                            timestamp(),
+                        ),
+                    )
+                    log(
+                        con,
+                        gid,
+                        f'USER:{actor.user_id}' if actor else 'CITIZEN',
+                        'DRAFT_UPDATED' if row['status'] == 'DRAFT' else 'INCIDENT_LOCATION_UPDATED',
+                        'CITIZEN_EDIT',
+                        'Citizen updated an editable draft field.',
+                    )
+                    if unresolved_human_review and new_scope:
+                        persist_citizen_notification(con, gid, 'jurisdiction-resolved-by-citizen')
+                result_status = row['status']
+                _set_private_response(response)
+                return {
+                    'grievance_id': gid,
+                    'status': result_status,
+                    'changed': changed,
+                    'jurisdiction_status': 'RESOLVED' if new_scope else 'UNRESOLVED',
+                    'review_reason': geography_issue or (
+                        None if new_scope else 'INCIDENT_LOCATION_REQUIRED_FOR_ROUTING'
+                    ),
+                    'confirmation_required': result_status == 'DRAFT',
+                }
+
     @app.post('/api/grievances/{gid}/confirm')
     def confirm(
         gid: str,
         body: TokenBody,
         actor: Actor | None = Depends(get_optional_actor),
     ):
+        if actor is None and not body.citizen_token:
+            raise HTTPException(422, 'citizen_token is required for anonymous confirmation')
         validate_gid(gid)
         with connect(path, isolation_level=None) as con:
             with atomic_transaction(con):
                 row=con.execute('''SELECT g.*, c.sensitive,c.identity_hiding,c.auto_resolution_allowed,c.sla_days,c.responsible_department_id
-                                   ,a.owner_user_id FROM grievances g JOIN categories c ON g.category_id=c.category_id
+                                   ,a.owner_user_id,a.region_code,a.district_code,a.subdistrict_code,a.locality_code
+                                   FROM grievances g JOIN categories c ON g.category_id=c.category_id
                                    LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id
                                    WHERE g.grievance_id=?''',(gid,)).fetchone()
                 if not row:
@@ -968,30 +1179,147 @@ def create_app(db_path=None,data_dir=None):
                 if row['status']!='DRAFT':
                     raise HTTPException(409,'This ticket is already confirmed')
                 decision=requires_human_review(policy_from(row),row['category_confidence'])
-                status='HUMAN_REVIEW' if decision.human_review else 'ASSIGNED'
+                unresolved_jurisdiction = case_scope_from_row(row) is None
+                status='HUMAN_REVIEW' if decision.human_review or unresolved_jurisdiction else 'ASSIGNED'
+                policy_rule = (
+                    'UNRESOLVED_JURISDICTION_REVIEW'
+                    if unresolved_jurisdiction else decision.rule
+                )
                 due=(now()+timedelta(days=row['sla_days'])).isoformat()
                 con.execute('UPDATE grievances SET status=?, department_id=?, confirmed_at=?,due_at=? WHERE grievance_id=?',
                             (status,row['responsible_department_id'],timestamp(),due,gid))
-                if not decision.human_review:
+                if not decision.human_review and not unresolved_jurisdiction:
                     con.execute('''INSERT OR IGNORE INTO work_orders(work_order_id,grievance_id,department_id,state,idempotency_key,created_at)
                             VALUES (?,?,?,?,?,?)''',
                             (str(uuid.uuid4()),gid,row['responsible_department_id'],'CREATED',f'initial-route:{gid}',timestamp()))
-                log(con,gid,'POLICY_ENGINE','POLICY_GATE',decision.rule,decision.reason)
-                log(con,gid,'SYSTEM_ROUTER','ASSIGN_OR_ESCALATE',decision.rule,
-                    'Human review requested.' if decision.human_review else f"Mock assignment to {row['responsible_department_id']} created.")
-            return {'grievance_id':gid,'status':status,'policy_rule':decision.rule,'due_at':due,
-                    'department_id':row['responsible_department_id']}
+                log(con,gid,'POLICY_ENGINE','POLICY_GATE',policy_rule,
+                    'Incident jurisdiction is unresolved; explicit human review required.'
+                    if unresolved_jurisdiction else decision.reason)
+                log(con,gid,'SYSTEM_ROUTER','ASSIGN_OR_ESCALATE',policy_rule,
+                    'Human review requested.' if decision.human_review else (
+                        'Incident jurisdiction unresolved; no staff assignment or work order created.'
+                        if unresolved_jurisdiction else
+                        f"Mock assignment to {row['responsible_department_id']} created."
+                    ))
+                persist_citizen_notification(con, gid, 'case-confirmed')
+            return {'grievance_id':gid,'status':status,'policy_rule':policy_rule,'due_at':due,
+                    'department_id':row['responsible_department_id'],
+                    'jurisdiction_status':'UNRESOLVED' if unresolved_jurisdiction else 'RESOLVED',
+                    'review_reason': 'UNRESOLVED_JURISDICTION' if unresolved_jurisdiction else (
+                        decision.rule if decision.human_review else None
+                    ),
+                    'work_order_created': bool(not decision.human_review and not unresolved_jurisdiction)}
+
+    def citizen_case_rows(con, user_id: int, *, status_filter: str | None = None,
+                          limit: int = 20, offset: int = 0) -> list[dict]:
+        query = """SELECT g.grievance_id, g.description_private AS description, g.category_id,
+                          g.broad_location, g.status, g.created_at, g.confirmed_at,
+                          g.due_at, g.closed_at, g.department_id,
+                          a.region_code, a.district_code, a.subdistrict_code,
+                          a.locality_code
+                   FROM grievances g JOIN grievance_authorization a
+                     ON a.grievance_id=g.grievance_id
+                   WHERE a.owner_user_id=?"""
+        params: list = [user_id]
+        if status_filter:
+            query += " AND g.status=?"
+            params.append(status_filter)
+        query += " ORDER BY g.created_at DESC, g.grievance_id DESC LIMIT ? OFFSET ?"
+        params.extend((limit, offset))
+        return [dict(row) for row in con.execute(query, params).fetchall()]
+
+    @app.get('/api/citizen/grievances')
+    def citizen_grievance_history(
+        response: Response,
+        actor: Actor = Depends(get_actor),
+        status: str | None = Query(None, max_length=32),
+        page: int = Query(1, ge=1),
+        limit: int = Query(20, ge=1, le=100),
+    ):
+        require_roles(actor, 'citizen')
+        status_filter = status.upper() if status else None
+        allowed_statuses = {
+            'DRAFT', 'ASSIGNED', 'HUMAN_REVIEW', 'REOPENED',
+            'AWAITING_CITIZEN', 'PARTIALLY_RESOLVED', 'CLOSED',
+        }
+        if status_filter and status_filter not in allowed_statuses:
+            raise HTTPException(422, 'Unsupported grievance status filter')
+        with connect(path) as con:
+            total_query = """SELECT COUNT(*) FROM grievances g
+                             JOIN grievance_authorization a
+                               ON a.grievance_id=g.grievance_id
+                             WHERE a.owner_user_id=?"""
+            params = [actor.user_id]
+            if status_filter:
+                total_query += " AND g.status=?"
+                params.append(status_filter)
+            total = con.execute(total_query, params).fetchone()[0]
+            cases = citizen_case_rows(
+                con,
+                actor.user_id,
+                status_filter=status_filter,
+                limit=limit,
+                offset=(page - 1) * limit,
+            )
+        _set_private_response(response)
+        return {
+            'cases': cases,
+            'pagination': {
+                'page': page,
+                'limit': limit,
+                'total': total,
+                'returned': len(cases),
+                'pages': (total + limit - 1) // limit,
+            },
+        }
+
+    @app.get('/api/citizen/dashboard')
+    def citizen_dashboard(
+        response: Response,
+        actor: Actor = Depends(get_actor),
+    ):
+        require_roles(actor, 'citizen')
+        with connect(path) as con:
+            counts = {
+                row['status']: row['count']
+                for row in con.execute(
+                    """SELECT g.status, COUNT(*) AS count FROM grievances g
+                       JOIN grievance_authorization a
+                         ON a.grievance_id=g.grievance_id
+                       WHERE a.owner_user_id=? GROUP BY g.status""",
+                    (actor.user_id,),
+                )
+            }
+            recent = citizen_case_rows(con, actor.user_id, limit=5)
+            notification_count = con.execute(
+                """SELECT COUNT(*) FROM notifications n
+                   JOIN grievance_authorization a
+                     ON a.grievance_id=n.grievance_id
+                   WHERE a.owner_user_id=? AND n.channel='citizen_portal'""",
+                (actor.user_id,),
+            ).fetchone()[0]
+        _set_private_response(response)
+        return {
+            'user_id': actor.user_id,
+            'total_grievances': sum(counts.values()),
+            'status_counts': counts,
+            'citizen_notifications': notification_count,
+            'recent_grievances': recent,
+        }
 
     @app.get('/api/grievances/{gid}')
     def tracking(
         gid: str,
+        response: Response,
         x_citizen_token: str | None = Header(None),
         actor: Actor | None = Depends(get_optional_actor),
     ):
         validate_gid(gid)
         with connect(path) as con:
             row=con.execute(
-                """SELECT g.*, a.owner_user_id FROM grievances g
+                """SELECT g.*, a.owner_user_id, a.region_code, a.district_code,
+                          a.subdistrict_code, a.locality_code
+                   FROM grievances g
                    LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id
                    WHERE g.grievance_id=?""",
                 (gid,),
@@ -1007,10 +1335,164 @@ def create_app(db_path=None,data_dir=None):
                 verify_token(row,x_citizen_token or '', grievance_id=gid)
             info=dict(row)
             info.pop('token_sha256',None)
-            info.pop('description_private',None)
+            private_description = info.pop('description_private', None)
             info.pop('owner_user_id',None)
+            if actor is not None and row['owner_user_id'] == actor.user_id:
+                info['description'] = private_description
+            scope = case_scope_from_row(row)
+            info['jurisdiction_status'] = 'RESOLVED' if scope else 'UNRESOLVED'
+            info['review_reason'] = (
+                'UNRESOLVED_JURISDICTION' if not scope and row['status'] != 'DRAFT' else None
+            )
             info['audit']=[dict(x) for x in con.execute('SELECT action,rule_code,reason,created_at FROM audit_events WHERE grievance_id=? ORDER BY created_at',(gid,))]
+            info['work_orders'] = [
+                dict(item)
+                for item in con.execute(
+                    """SELECT work_order_id, state, created_at, completed_at
+                       FROM work_orders WHERE grievance_id=?
+                       ORDER BY created_at, rowid""",
+                    (gid,),
+                )
+            ]
+            info['resolution_status'] = (
+                'CITIZEN_CONFIRMED' if row['status'] == 'CLOSED' else
+                'PARTIALLY_RESOLVED' if row['status'] == 'PARTIALLY_RESOLVED' else
+                'DISPUTED' if row['status'] == 'REOPENED' else
+                'AWAITING_HUMAN_REVIEW' if row['status'] == 'HUMAN_REVIEW' else
+                'IN_PROGRESS' if row['status'] != 'DRAFT' else 'DRAFT'
+            )
+            _set_private_response(response)
             return info
+
+    @app.post('/api/grievances/{gid}/evidence', status_code=201)
+    def submit_citizen_evidence(
+        gid: str,
+        payload: CitizenEvidenceBody,
+        response: Response,
+        x_citizen_token: str | None = Header(None),
+        actor: Actor | None = Depends(get_optional_actor),
+    ):
+        validate_gid(gid)
+        caption = payload.caption.strip()
+        idempotency_key = payload.idempotency_key.strip()
+        if not caption or len(idempotency_key) < 8:
+            raise HTTPException(422, 'Evidence caption and idempotency key must be non-empty')
+        content_hash = sha256(
+            f'{payload.evidence_type}\0{caption}'.encode('utf-8')
+        ).hexdigest()
+        with connect(path, isolation_level=None) as con:
+            with atomic_transaction(con):
+                row = con.execute(
+                    """SELECT g.grievance_id, g.status, a.owner_user_id
+                       FROM grievances g LEFT JOIN grievance_authorization a
+                         ON a.grievance_id=g.grievance_id
+                       WHERE g.grievance_id=?""",
+                    (gid,),
+                ).fetchone()
+                if row is None:
+                    if actor is None:
+                        verify_token(None, x_citizen_token or '', grievance_id=gid)
+                    raise HTTPException(404, 'Grievance not found')
+                legacy_tracking = require_citizen_case(
+                    actor, row, bool(x_citizen_token)
+                )
+                if legacy_tracking:
+                    verify_token(row, x_citizen_token or '', grievance_id=gid)
+                if row['status'] in {'DRAFT', 'CLOSED'}:
+                    raise HTTPException(
+                        409,
+                        'Evidence can only be added to a confirmed, open grievance',
+                    )
+                existing = con.execute(
+                    """SELECT evidence_id, evidence_type, caption, created_at,
+                              content_sha256 FROM citizen_evidence
+                       WHERE grievance_id=? AND idempotency_key=?""",
+                    (gid, idempotency_key),
+                ).fetchone()
+                if existing:
+                    if existing['content_sha256'] != content_hash:
+                        raise HTTPException(409, 'Evidence idempotency key conflicts with existing content')
+                    _set_private_response(response)
+                    return JSONResponse(status_code=200, content={
+                        'evidence_id': existing['evidence_id'],
+                        'grievance_id': gid,
+                        'evidence_type': existing['evidence_type'],
+                        'caption': existing['caption'],
+                        'created_at': existing['created_at'],
+                        'idempotent': True,
+                    })
+                evidence_id = 'EVD-' + uuid.uuid4().hex[:16].upper()
+                created_at = timestamp()
+                con.execute(
+                    """INSERT INTO citizen_evidence(
+                        evidence_id, grievance_id, idempotency_key, evidence_type,
+                        caption, content_sha256, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        evidence_id,
+                        gid,
+                        idempotency_key,
+                        payload.evidence_type,
+                        caption,
+                        content_hash,
+                        created_at,
+                    ),
+                )
+                log(
+                    con,
+                    gid,
+                    f'USER:{actor.user_id}' if actor else 'CITIZEN',
+                    'CITIZEN_EVIDENCE_ADDED',
+                    'CITIZEN_EVIDENCE',
+                    'Citizen evidence metadata recorded.',
+                )
+                persist_citizen_notification(con, gid, f'evidence-submitted:{evidence_id}')
+        _set_private_response(response)
+        return {
+            'evidence_id': evidence_id,
+            'grievance_id': gid,
+            'evidence_type': payload.evidence_type,
+            'caption': caption,
+            'created_at': created_at,
+            'idempotent': False,
+        }
+
+    @app.get('/api/grievances/{gid}/evidence')
+    def list_citizen_evidence(
+        gid: str,
+        response: Response,
+        x_citizen_token: str | None = Header(None),
+        actor: Actor | None = Depends(get_optional_actor),
+    ):
+        validate_gid(gid)
+        with connect(path) as con:
+            row = con.execute(
+                """SELECT g.grievance_id, a.owner_user_id FROM grievances g
+                   LEFT JOIN grievance_authorization a
+                     ON a.grievance_id=g.grievance_id
+                   WHERE g.grievance_id=?""",
+                (gid,),
+            ).fetchone()
+            if row is None:
+                if actor is None:
+                    verify_token(None, x_citizen_token or '', grievance_id=gid)
+                raise HTTPException(404, 'Grievance not found')
+            legacy_tracking = require_citizen_case(
+                actor, row, bool(x_citizen_token)
+            )
+            if legacy_tracking:
+                verify_token(row, x_citizen_token or '', grievance_id=gid)
+            evidence = [
+                dict(item)
+                for item in con.execute(
+                    """SELECT evidence_id, evidence_type, caption, created_at
+                       FROM citizen_evidence WHERE grievance_id=?
+                       ORDER BY created_at, evidence_id""",
+                    (gid,),
+                )
+            ]
+        _set_private_response(response)
+        return {'grievance_id': gid, 'evidence': evidence}
 
     @app.post('/api/grievances/{gid}/feedback')
     def feedback(
@@ -1018,7 +1500,19 @@ def create_app(db_path=None,data_dir=None):
         body: FeedbackBody,
         actor: Actor | None = Depends(get_optional_actor),
     ):
+        if actor is None and not body.citizen_token:
+            raise HTTPException(422, 'citizen_token is required for anonymous feedback')
         validate_gid(gid)
+        if body.resolution is None:
+            if body.fixed is None:
+                raise HTTPException(422, 'fixed or resolution is required')
+            resolution = 'resolved' if body.fixed else 'not_resolved'
+        else:
+            resolution = body.resolution
+            if body.fixed is not None:
+                expected_fixed = resolution == 'resolved'
+                if body.fixed != expected_fixed:
+                    raise HTTPException(422, 'fixed conflicts with resolution')
         with connect(path, isolation_level=None) as con:
             with atomic_transaction(con):
                 row=con.execute('''SELECT g.*,c.sensitive,c.identity_hiding,c.auto_resolution_allowed,
@@ -1037,59 +1531,79 @@ def create_app(db_path=None,data_dir=None):
                 if row['status']=='CLOSED':
                     raise HTTPException(409,'Already closed. A separate appeal workflow is needed.')
                 work=con.execute('SELECT * FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC LIMIT 1',(gid,)).fetchone()
-                if not body.fixed:
+                if resolution in {'not_resolved', 'partial'}:
                     dispute_id = 'DSP-' + uuid.uuid4().hex[:12].upper()
-                    con.execute("UPDATE grievances SET status='REOPENED', citizen_feedback=? WHERE grievance_id=?",(body.note,gid))
-                    log(con,gid,'CITIZEN','DISPUTE','CITIZEN_DISPUTE','Citizen says not fixed; assigned to follow-up queue.')
+                    partial = resolution == 'partial'
+                    next_status = 'PARTIALLY_RESOLVED' if partial else 'REOPENED'
+                    action = 'PARTIAL_RESOLUTION' if partial else 'DISPUTE'
+                    rule = 'CITIZEN_PARTIAL_RESOLUTION' if partial else 'CITIZEN_DISPUTE'
+                    message = (
+                        'Citizen reports partial resolution; corrective human review required.'
+                        if partial else
+                        'Citizen says the grievance is not fixed; assigned to follow-up queue.'
+                    )
+                    con.execute(
+                        "UPDATE grievances SET status=?, citizen_feedback=? WHERE grievance_id=?",
+                        (next_status, body.note, gid),
+                    )
+                    log(con,gid,'CITIZEN',action,rule,message)
                     con.execute(
                         'INSERT INTO dispute_records (dispute_id, grievance_id, actor, action, note, evidence_json, created_at) VALUES (?,?,?,?,?,?,?)',
-                        (dispute_id, gid, 'CITIZEN', 'DISPUTE', body.note or '', '{}', timestamp())
+                        (dispute_id, gid, 'CITIZEN', action, body.note or '', '{}', timestamp())
                     )
-                    return {'status':'REOPENED','auto_closed':False,'reason':'Citizen dispute triggers follow-up.','dispute_id':dispute_id}
-                # Check audit events for an unresolved dispute.
-                # We look for a DISPUTE audit event without a subsequent CLEAR_DISPUTE or AUTO_CLOSE event.
-                # This makes dispute state persistent across status transitions (REOPENED → AWAITING_CITIZEN etc.).
-                audit_rows = con.execute(
-                    'SELECT action, created_at FROM audit_events WHERE grievance_id=? ORDER BY created_at',
-                    (gid,)
-                ).fetchall()
-                has_open_dispute = False
-                for audit in audit_rows:
-                    if audit['action'] == 'DISPUTE':
-                        # Check if there is a clearing event after this DISPUTE
-                        has_clearing_after = any(
-                            a['action'] in ('CLEAR_DISPUTE', 'AUTO_CLOSE')
-                            for a in audit_rows
-                            if a['created_at'] > audit['created_at']
-                        )
-                        if not has_clearing_after:
-                            has_open_dispute = True
-                            break
+                    persist_citizen_notification(con, gid, f'{action.lower()}:{dispute_id}')
+                    return {
+                        'grievance_id': gid,
+                        'status': next_status,
+                        'resolution_status': 'PARTIALLY_RESOLVED' if partial else 'DISPUTED',
+                        'auto_closed': False,
+                        'reason': message,
+                        'dispute_id': dispute_id,
+                    }
                 evidence=ClosureEvidence(work_order_completed=bool(work and work['state']=='COMPLETED'),
                                          officer_completion_verified=bool(work and work['officer_verified']),
-                                         citizen_confirmed_fixed=True,has_unresolved_dispute=has_open_dispute)
+                                         citizen_confirmed_fixed=True,
+                                         has_unresolved_dispute=has_unresolved_citizen_report(con, gid))
                 decision=evaluate_auto_close(policy_from(row),evidence,row['category_confidence'])
                 if decision.allowed:
                     con.execute('UPDATE grievances SET status=?,closed_at=? WHERE grievance_id=?',('CLOSED',timestamp(),gid))
                     log(con,gid,'POLICY_ENGINE','AUTO_CLOSE',decision.rule,decision.reason)
+                    persist_citizen_notification(con, gid, 'resolution-citizen-confirmed')
                     return {'status':'CLOSED','auto_closed':True,'policy_rule':decision.rule}
                 status='HUMAN_REVIEW' if decision.human_review else row['status']
                 con.execute('UPDATE grievances SET status=? WHERE grievance_id=?',(status,gid))
                 log(con,gid,'POLICY_ENGINE','AUTO_CLOSE_DENIED',decision.rule,decision.reason)
+                if decision.human_review:
+                    persist_citizen_notification(con, gid, 'resolution-human-review-required')
                 return {'status':status,'auto_closed':False,'policy_rule':decision.rule,'reason':decision.reason}
 
     @app.get('/api/officer/queue')
     def officer_queue(actor: Actor = Depends(get_actor)):
         require_roles(actor, 'officer', 'regional_admin', 'auditor')
         with connect(path) as con:
-            visible = visible_case_rows(con, actor, 'read')
+            visible_by_id = {
+                row['grievance_id']: row
+                for row in visible_case_rows(con, actor, 'read')
+            }
+            review_visible = visible_case_rows(con, actor, 'review.read')
+            review_ids = {row['grievance_id'] for row in review_visible}
+            visible_by_id.update(
+                (row['grievance_id'], row) for row in review_visible
+            )
+            visible = list(visible_by_id.values())
             visible.sort(key=lambda row: row['created_at'] or '', reverse=True)
             cases = [
                 {
                     'grievance_id': row['grievance_id'],
-                    'description_redacted': '[PROTECTED]' if (
-                        row['sensitive'] or row['identity_hiding']
-                    ) else row['description_redacted'],
+                    'description_redacted': (
+                        (
+                            '[IDENTITY-PROTECTED]' if row['identity_hiding']
+                            else row['description_redacted']
+                        )
+                        if row['grievance_id'] in review_ids else
+                        '[PROTECTED]' if row['sensitive'] or row['identity_hiding'] else
+                        row['description_redacted']
+                    ),
                     'category_id': row['category_id'],
                     'broad_location': row['broad_location'],
                     'status': row['status'],
@@ -1109,6 +1623,33 @@ def create_app(db_path=None,data_dir=None):
                         ORDER BY created_at DESC''',
                     ids,
                 )]
+                protected_review_ids = [
+                    row['grievance_id'] for row in review_visible
+                ]
+                if protected_review_ids:
+                    protected_placeholders = ','.join('?' for _ in protected_review_ids)
+                    protected_orders = con.execute(
+                        f'''SELECT work_order_id, grievance_id, department_id, state,
+                                   officer_verified, completed_at, created_at
+                            FROM work_orders
+                            WHERE grievance_id IN ({protected_placeholders})
+                            ORDER BY created_at DESC''',
+                        protected_review_ids,
+                    ).fetchall()
+                    protected_order_ids = {
+                        order['work_order_id'] for order in protected_orders
+                    }
+                    for order in orders:
+                        if order['work_order_id'] in protected_order_ids:
+                            order.pop('completion_note', None)
+                            order.pop('idempotency_key', None)
+                    orders.extend(
+                        dict(order) for order in protected_orders
+                        if not any(
+                            existing['work_order_id'] == order['work_order_id']
+                            for existing in orders
+                        )
+                    )
             else:
                 orders = []
             return {'cases':cases,'work_orders':orders}
@@ -1159,17 +1700,26 @@ def create_app(db_path=None,data_dir=None):
                 ).fetchone()
 
                 if body.decision == 'approve':
-                    if row['status'] not in ('HUMAN_REVIEW', 'ASSIGNED', 'REOPENED', 'AWAITING_CITIZEN'):
+                    if row['status'] not in (
+                        'HUMAN_REVIEW', 'ASSIGNED', 'REOPENED',
+                        'AWAITING_CITIZEN', 'PARTIALLY_RESOLVED',
+                    ):
                         raise HTTPException(409, f"Cannot approve review from status {row['status']}")
                     # Create the routing order, or a fresh corrective order after
                     # a citizen dispute was cleared. Prior evidence is preserved.
                     existing_wo, corrective = ensure_review_work_order(
                         con, gid, row['responsible_department_id'],
-                        corrective_required=row['status'] == 'REOPENED',
+                        corrective_required=(
+                            row['status'] in ('REOPENED', 'PARTIALLY_RESOLVED')
+                            or has_unresolved_citizen_report(con, gid)
+                        ),
                     )
                     # Transition to ASSIGNED if in HUMAN_REVIEW or REOPENED
                     new_status = row['status']
                     if row['status'] in ('HUMAN_REVIEW', 'REOPENED'):
+                        con.execute('UPDATE grievances SET status=? WHERE grievance_id=?', ('ASSIGNED', gid))
+                        new_status = 'ASSIGNED'
+                    elif row['status'] == 'PARTIALLY_RESOLVED':
                         con.execute('UPDATE grievances SET status=? WHERE grievance_id=?', ('ASSIGNED', gid))
                         new_status = 'ASSIGNED'
                     if corrective and existing_wo:
@@ -1177,6 +1727,11 @@ def create_app(db_path=None,data_dir=None):
                             f"Corrective work order {existing_wo['work_order_id']} created after citizen dispute clearance.")
                     log(con, gid, f'USER:{actor.user_id}', 'REVIEW_APPROVED', 'HUMAN_REVIEW_APPROVED',
                         f"Reviewer approved: {body.reason}")
+                    persist_citizen_notification(
+                        con,
+                        gid,
+                        f"review-approved:{existing_wo['work_order_id'] if existing_wo else gid}",
+                    )
                     return {
                         'grievance_id': gid,
                         'status': new_status,
@@ -1203,8 +1758,45 @@ def create_app(db_path=None,data_dir=None):
                         'reviewer': actor.username,
                         'work_order_id': existing_wo['work_order_id'] if existing_wo else None,
                     }
-
                 raise HTTPException(422, 'Unsupported review decision')
+
+    @app.get('/api/officer/grievances/{gid}/review')
+    def protected_review_context(
+        gid: str,
+        response: Response,
+        actor: Actor = Depends(get_actor),
+    ):
+        validate_gid(gid)
+        with connect(path) as con:
+            row = authorize_case_action(con, actor, gid, 'review.read')
+            if not (row['sensitive'] or row['identity_hiding']):
+                raise HTTPException(404, 'Protected review case not found')
+            work_orders = [
+                dict(item)
+                for item in con.execute(
+                    """SELECT work_order_id, state, created_at, completed_at
+                       FROM work_orders WHERE grievance_id=?
+                       ORDER BY created_at, rowid""",
+                    (gid,),
+                )
+            ]
+            dispute_open = has_unresolved_citizen_report(con, gid)
+        _set_private_response(response)
+        return {
+            'grievance_id': gid,
+            'status': row['status'],
+            'category_id': row['category_id'],
+            'description_redacted': (
+                '[IDENTITY-PROTECTED]' if row['identity_hiding']
+                else row['description_redacted']
+            ),
+            'district_code': row['district_code'],
+            'identity_hidden': bool(row['identity_hiding']),
+            'sensitive': bool(row['sensitive']),
+            'auto_close_allowed': False,
+            'open_dispute': dispute_open,
+            'work_orders': work_orders,
+        }
 
     @app.get('/api/officer/audit')
     def officer_audit(actor: Actor = Depends(get_actor)):
@@ -1931,18 +2523,20 @@ def create_app(db_path=None,data_dir=None):
 
     @app.get('/api/notifications')
     def list_notifications(
+        response: Response,
         actor: Actor = Depends(get_actor),
         channel: str | None = Query(None),
         state: str | None = Query(None),
     ):
-        """List notifications, optionally filtered by channel or state."""
-        require_roles(actor, 'officer', 'regional_admin', 'auditor')
+        """List only notifications attached to the caller's authorized cases."""
+        require_roles(actor, 'citizen', 'officer', 'regional_admin', 'auditor')
         with connect(app.state.db_path) as con:
             allowed_ids = {
                 row['grievance_id']
                 for row in visible_case_rows(con, actor, 'read')
             }
             if not allowed_ids:
+                _set_private_response(response)
                 return {'notifications': []}
             placeholders = ','.join('?' for _ in allowed_ids)
             query = (
@@ -1958,6 +2552,7 @@ def create_app(db_path=None,data_dir=None):
                 params.append(state)
             query += ' ORDER BY created_at DESC'
             notifications = con.execute(query, params).fetchall()
+        _set_private_response(response)
         return {
             'notifications': [dict(n) for n in notifications],
         }

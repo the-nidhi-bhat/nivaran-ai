@@ -11,6 +11,7 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -21,7 +22,7 @@ import uuid
 
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from .db import atomic_transaction, connect
@@ -231,6 +232,16 @@ class StaffProvisionBody(_AccountBody):
         default_factory=list, max_length=3
     )
     max_direct_staff: int = Field(default=0, ge=0, le=100)
+
+
+class ProtectedReviewDelegationBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    region_code: str | None = Field(default=None, max_length=32)
+    district_code: str | None = Field(default=None, max_length=32)
+    subdistrict_code: str | None = Field(default=None, max_length=32)
+    locality_code: str | None = Field(default=None, max_length=32)
+    reason: str = Field(min_length=10, max_length=500)
 
 
 class BootstrapAdminBody(RegisterBody):
@@ -638,7 +649,12 @@ def logout(request: Request, response: Response, user: CurrentUser) -> Response:
 
 
 @router.get("/me")
-def profile(request: Request, response: Response, user: CurrentUser) -> dict:
+def profile(
+    request: Request,
+    response: Response,
+    user: CurrentUser,
+    actor: Actor = Depends(get_actor),
+) -> dict:
     with closing(connect(request.app.state.db_path)) as con:
         profile_row = con.execute(
             """SELECT display_name, preferred_language, district_code,
@@ -647,7 +663,12 @@ def profile(request: Request, response: Response, user: CurrentUser) -> dict:
             (user["user_id"],),
         ).fetchone()
     _set_no_store(response)
-    return {"user": _public_user(user, dict(profile_row) if profile_row else None)}
+    public_user = _public_user(user, dict(profile_row) if profile_row else None)
+    if actor.protected_review_scopes:
+        metadata = public_user["role_metadata"]
+        metadata["permissions"].append("case.review.protected_jurisdiction")
+        metadata["protected_review_jurisdictions"] = list(actor.protected_review_scopes)
+    return {"user": public_user}
 
 
 @router.patch("/me")
@@ -811,3 +832,148 @@ def provision_staff(
             )
     _set_no_store(response)
     return {"user": user, "message": "Staff account created; the staff member must log in."}
+
+
+@router.post("/staff/{target_user_id}/review-delegations", status_code=201)
+def delegate_protected_review(
+    payload: ProtectedReviewDelegationBody,
+    request: Request,
+    response: Response,
+    target_user_id: int = Path(ge=1),
+    actor: Actor = Depends(get_actor),
+) -> dict:
+    """Grant a staff reviewer bounded, explicit protected-case authority."""
+    if actor.role != "regional_admin":
+        raise HTTPException(403, "Regional administrator authorization required")
+    if actor.user_id == target_user_id:
+        raise HTTPException(403, "A regional administrator cannot grant permission to themself")
+    reason = payload.reason.strip()
+    if len(reason) < 10:
+        raise HTTPException(422, "A meaningful delegation reason is required")
+
+    delegated_scope = resolve_geographic_scope(
+        region_code=payload.region_code,
+        district_code=payload.district_code,
+        subdistrict_code=payload.subdistrict_code,
+        locality_code=payload.locality_code,
+    )
+    if delegated_scope is None or actor.scope is None:
+        raise HTTPException(422, "An explicit delegated jurisdiction is required")
+    if not scope_contains(actor.scope, delegated_scope):
+        raise HTTPException(403, "Delegated jurisdiction exceeds the administrator's assignment")
+
+    scope_key = json.dumps(delegated_scope, sort_keys=True, separators=(",", ":"))
+    delegation_id = str(uuid.uuid4())
+    created_at = _utc_iso()
+    with closing(connect(request.app.state.db_path)) as con:
+        with atomic_transaction(con):
+            target = con.execute(
+                """SELECT u.user_id, u.role, u.is_active, s.region_code,
+                          s.district_code, s.subdistrict_code, s.locality_code
+                   FROM users u LEFT JOIN user_authorization_scopes s
+                     ON s.user_id=u.user_id
+                   WHERE u.user_id=?""",
+                (target_user_id,),
+            ).fetchone()
+            if target is None or not target["is_active"]:
+                raise HTTPException(404, "Active staff account not found")
+            if target["role"] not in {"officer", "regional_admin"}:
+                raise HTTPException(403, "Protected review cannot be delegated to this role")
+            if target["role"] not in actor.provisioning_roles:
+                raise HTTPException(403, "Reviewer role exceeds the administrator's delegated limits")
+            target_scope = {
+                key: str(target[key])
+                for key in ("region_code", "district_code", "subdistrict_code", "locality_code")
+                if target[key] is not None
+            }
+            if not scope_contains(target_scope, delegated_scope):
+                raise HTTPException(403, "Delegated jurisdiction exceeds the reviewer's assignment")
+            existing = con.execute(
+                """SELECT delegation_id FROM protected_review_delegations
+                   WHERE reviewer_user_id=? AND scope_key=? AND revoked_at IS NULL""",
+                (target_user_id, scope_key),
+            ).fetchone()
+            if existing:
+                raise HTTPException(409, "An active delegation already covers this jurisdiction")
+            con.execute(
+                """INSERT INTO protected_review_delegations(
+                    delegation_id, reviewer_user_id, granted_by_user_id,
+                    region_code, district_code, subdistrict_code, locality_code,
+                    scope_key, reason, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    delegation_id,
+                    target_user_id,
+                    actor.user_id,
+                    delegated_scope.get("region_code"),
+                    delegated_scope.get("district_code"),
+                    delegated_scope.get("subdistrict_code"),
+                    delegated_scope.get("locality_code"),
+                    scope_key,
+                    reason,
+                    created_at,
+                ),
+            )
+            con.execute(
+                """INSERT INTO auth_audit_events(
+                    event_id, actor_user_id, target_user_id, action, created_at
+                ) VALUES (?, ?, ?, 'PROTECTED_REVIEW_DELEGATED', ?)""",
+                (str(uuid.uuid4()), actor.user_id, target_user_id, created_at),
+            )
+    _set_no_store(response)
+    return {
+        "delegation_id": delegation_id,
+        "reviewer_user_id": target_user_id,
+        "jurisdiction": delegated_scope,
+        "granted_at": created_at,
+    }
+
+
+@router.delete("/staff/{target_user_id}/review-delegations/{delegation_id}", status_code=204)
+def revoke_protected_review(
+    request: Request,
+    response: Response,
+    target_user_id: int = Path(ge=1),
+    delegation_id: str = Path(min_length=1, max_length=64),
+    actor: Actor = Depends(get_actor),
+) -> Response:
+    if actor.role != "regional_admin":
+        raise HTTPException(403, "Regional administrator authorization required")
+    revoked_at = _utc_iso()
+    with closing(connect(request.app.state.db_path)) as con:
+        with atomic_transaction(con):
+            delegation = con.execute(
+                """SELECT delegation_id, reviewer_user_id, granted_by_user_id,
+                          region_code, district_code, subdistrict_code, locality_code,
+                          revoked_at
+                   FROM protected_review_delegations
+                   WHERE delegation_id=? AND reviewer_user_id=?""",
+                (delegation_id, target_user_id),
+            ).fetchone()
+            if delegation is None:
+                raise HTTPException(404, "Review delegation not found")
+            if delegation["granted_by_user_id"] != actor.user_id:
+                raise HTTPException(403, "Only the granting administrator may revoke this delegation")
+            if delegation["revoked_at"] is not None:
+                raise HTTPException(409, "Review delegation is already revoked")
+            delegated_scope = {
+                key: str(delegation[key])
+                for key in ("region_code", "district_code", "subdistrict_code", "locality_code")
+                if delegation[key] is not None
+            }
+            if not actor.scope or not scope_contains(actor.scope, delegated_scope):
+                raise HTTPException(403, "Delegation is outside the administrator's current jurisdiction")
+            con.execute(
+                """UPDATE protected_review_delegations
+                   SET revoked_at=?, revoked_by_user_id=?
+                   WHERE delegation_id=? AND revoked_at IS NULL""",
+                (revoked_at, actor.user_id, delegation_id),
+            )
+            con.execute(
+                """INSERT INTO auth_audit_events(
+                    event_id, actor_user_id, target_user_id, action, created_at
+                ) VALUES (?, ?, ?, 'PROTECTED_REVIEW_REVOKED', ?)""",
+                (str(uuid.uuid4()), actor.user_id, target_user_id, revoked_at),
+            )
+    _set_no_store(response)
+    return Response(status_code=204)

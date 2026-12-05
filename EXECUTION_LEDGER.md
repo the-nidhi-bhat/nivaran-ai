@@ -147,3 +147,29 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - This task enforces current role and jurisdiction checks but does not claim complete nationwide or production-ready authorization. Frontend dashboard integration and production identity/security review remain future work.
 - Protected-case mutation/review remains blocked until an approved reviewer permission and policy are defined.
 - Stop at Task 2C. Do not broaden protected-case permissions or start Task 3 without separate approval and an explicitly defined policy.
+
+## 2026-12-05 (Task 3A Citizen Portal and Protected Review, feature/backend-v4)
+
+### Baseline and preserved work
+- Baseline at task start: `5f5693b8fca1d65c31074cc6bb64a97caa664c8c`.
+- Reused the existing auth, authorization, geography, grievance lifecycle, and ProofLock flows. Preserved all 61 prior HTTP method/path operations; no frontend files were changed.
+- Left the pre-existing `AGENTS.md` edit and untracked scratch/demo artifacts outside this task's commit.
+
+### Implementation
+- Added account-scoped citizen dashboard/history and grievance detail views, editable persisted drafts, safe incident-location updates for unresolved cases, owner-only notification/evidence metadata access, and partial-resolution handling.
+- Kept draft creation separate from explicit confirmation. Unknown, mismatched, or unavailable incident geography remains in human review and does not create an operational work order.
+- Added jurisdiction-scoped protected-review context and explicit grant/revoke operations. Only eligible active officer or regional administrator reviewers can receive a grant; it must fit both the grantor's and reviewer's explicit scopes and delegated role limits. Grants are auditable, non-self-grantable, and revocable by the granting administrator.
+- `/api/auth/me` reports active protected-review jurisdiction metadata for dashboard routing; server authorization remains authoritative. Protected review remains human-only, omits identity fields, and cannot use ordinary case-memory retrieval or automatic closure.
+- Added additive database schema v6 for private, idempotent citizen evidence metadata and authorization migration v2 for protected-review delegations. Binary uploads and external evidence URLs are not accepted.
+- Updated the canonical API contract and security boundary documentation.
+
+### Verified evidence
+- Targeted offline regressions: `$env:PYTHONPATH='backend'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; $env:NIVARAN_LLM_PROVIDER='none'; $env:OMP_NUM_THREADS='2'; $env:MKL_NUM_THREADS='2'; python -m pytest backend\tests\test_citizen_portal.py backend\tests\test_protected_review_delegation.py backend\tests\test_authorization.py backend\tests\test_auth.py backend\tests\test_draft_idempotency.py backend\tests\test_dispute_recovery_and_sla.py backend\tests\test_database_foundation.py backend\tests\test_api.py backend\tests\test_security.py backend\tests\test_work_order_completion.py -q --tb=short` — **102 passed in 486.49s**.
+- OpenAPI inventory: **69 operations across 64 paths**; all 61 prior method/path operations remain and eight operations were added.
+- `git diff --check` — passed.
+- No complete backend regression suite or browser/frontend flow was run for this backend-only task.
+
+### Remaining limitations
+- Evidence is metadata-only; binary storage/upload and public evidence access are intentionally absent.
+- Frontend dashboard integration, production identity assurance, and end-to-end browser verification remain outstanding. This does not claim complete nationwide cross-jurisdiction authorization.
+- Next task remains separate; do not begin it automatically.

@@ -14,7 +14,7 @@ from .db import atomic_transaction, connect
 from .geography import database as geography_database
 
 
-AUTHORIZATION_SCHEMA_VERSION = 1
+AUTHORIZATION_SCHEMA_VERSION = 2
 STAFF_ROLES = frozenset({"officer", "regional_admin", "auditor"})
 
 
@@ -84,6 +84,45 @@ def ensure_authorization_schema(db_path: str) -> None:
                 )
                 for statement in statements:
                     con.execute(statement)
+                con.execute(
+                    """INSERT INTO authorization_schema_migrations(version, applied_at)
+                       VALUES (?, datetime('now'))""",
+                    (1,),
+                )
+                applied = 1
+            if applied == 1:
+                con.execute(
+                    """CREATE TABLE IF NOT EXISTS protected_review_delegations (
+                        delegation_id TEXT PRIMARY KEY,
+                        reviewer_user_id INTEGER NOT NULL
+                            REFERENCES users(user_id) ON DELETE CASCADE,
+                        granted_by_user_id INTEGER NOT NULL
+                            REFERENCES users(user_id) ON DELETE RESTRICT,
+                        region_code TEXT,
+                        district_code TEXT,
+                        subdistrict_code TEXT,
+                        locality_code TEXT,
+                        scope_key TEXT NOT NULL,
+                        reason TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        revoked_at TEXT,
+                        revoked_by_user_id INTEGER
+                            REFERENCES users(user_id) ON DELETE RESTRICT,
+                        CHECK (region_code IS NOT NULL OR district_code IS NOT NULL
+                            OR subdistrict_code IS NOT NULL OR locality_code IS NOT NULL)
+                    )"""
+                )
+                con.execute(
+                    """CREATE UNIQUE INDEX IF NOT EXISTS
+                       idx_protected_review_delegations_active
+                       ON protected_review_delegations(reviewer_user_id, scope_key)
+                       WHERE revoked_at IS NULL"""
+                )
+                con.execute(
+                    """CREATE INDEX IF NOT EXISTS
+                       idx_protected_review_delegations_grantor
+                       ON protected_review_delegations(granted_by_user_id, revoked_at)"""
+                )
                 con.execute(
                     """INSERT INTO authorization_schema_migrations(version, applied_at)
                        VALUES (?, datetime('now'))""",
@@ -226,6 +265,7 @@ class Actor:
     scope: dict[str, str] | None
     provisioning_roles: frozenset[str]
     max_direct_staff: int
+    protected_review_scopes: tuple[dict[str, str], ...] = ()
 
 
 def get_actor(
@@ -242,6 +282,19 @@ def get_actor(
                FROM user_authorization_scopes WHERE user_id=?""",
             (user["user_id"],),
         ).fetchone()
+        delegation_rows = con.execute(
+            """SELECT d.region_code, d.district_code, d.subdistrict_code,
+                      d.locality_code, gs.region_code AS grantor_region_code,
+                      gs.district_code AS grantor_district_code,
+                      gs.subdistrict_code AS grantor_subdistrict_code,
+                      gs.locality_code AS grantor_locality_code
+               FROM protected_review_delegations d
+               JOIN users grantor ON grantor.user_id=d.granted_by_user_id
+               JOIN user_authorization_scopes gs ON gs.user_id=grantor.user_id
+               WHERE d.reviewer_user_id=? AND d.revoked_at IS NULL
+                 AND grantor.role='regional_admin' AND grantor.is_active=1""",
+            (user["user_id"],),
+        ).fetchall()
     scope = None
     roles: frozenset[str] = frozenset()
     max_staff = 0
@@ -253,6 +306,20 @@ def get_actor(
         }
         roles = frozenset(json.loads(scope_row["provisioning_roles"]))
         max_staff = int(scope_row["max_direct_staff"])
+    protected_review_scopes = []
+    for row in delegation_rows:
+        delegated_scope = {
+            key: str(row[key])
+            for key in ("region_code", "district_code", "subdistrict_code", "locality_code")
+            if row[key] is not None
+        }
+        grantor_scope = {
+            f"{key}_code": str(row[f"grantor_{key}_code"])
+            for key in ("region", "district", "subdistrict", "locality")
+            if row[f"grantor_{key}_code"] is not None
+        }
+        if delegated_scope and scope_contains(grantor_scope, delegated_scope):
+            protected_review_scopes.append(delegated_scope)
     return Actor(
         user_id=user["user_id"],
         username=user["username"],
@@ -261,6 +328,7 @@ def get_actor(
         scope=scope,
         provisioning_roles=roles,
         max_direct_staff=max_staff,
+        protected_review_scopes=tuple(protected_review_scopes),
     )
 
 
@@ -369,8 +437,20 @@ def can_access_case(actor: Actor, row: sqlite3.Row | dict, action: str) -> bool:
     scope = case_scope_from_row(row)
     if not actor.scope or not scope or not scope_contains(actor.scope, scope):
         return False
-    if bool(row["sensitive"]) or bool(row["identity_hiding"]):
-        if actor.role != "auditor":
+    protected = bool(row["sensitive"]) or bool(row["identity_hiding"])
+    if action == "review.read" and not protected:
+        return False
+    if protected:
+        if actor.role == "auditor":
+            return action in {"read", "audit.read", "insights.read"}
+        if action not in {
+            "review.read", "review", "dispute.clear", "work_order.complete",
+        }:
+            return False
+        if not any(
+            scope_contains(delegated_scope, scope)
+            for delegated_scope in actor.protected_review_scopes
+        ):
             return False
     if actor.role == "officer":
         if not actor.department_assignment or row["department_id"] != actor.department_assignment:
@@ -380,11 +460,11 @@ def can_access_case(actor: Actor, row: sqlite3.Row | dict, action: str) -> bool:
     allowed = {
         "officer": {
             "read", "audit.read", "insights.read", "case_memory.read",
-            "work_order.complete", "review", "incident.manage",
+            "work_order.complete", "review", "review.read", "incident.manage",
         },
         "regional_admin": {
             "read", "audit.read", "insights.read", "case_memory.read",
-            "work_order.complete", "review", "incident.manage",
+            "work_order.complete", "review", "review.read", "incident.manage",
             "notification.create", "sla.scan", "dispute.clear",
         },
     }
