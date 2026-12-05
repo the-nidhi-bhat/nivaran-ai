@@ -428,7 +428,8 @@ def test_list_incident_members_admin_with_group(client):
     g = new_grievance(client)
     payload = {'incident_id': 'INC-001', 'grievance_id': g['grievance_id']}
     assert client.post('/api/incident-members', json=payload, headers=ADMIN_HEADERS).status_code == 409
-    assert client.get('/api/incident-members/INC-001', headers=ADMIN_HEADERS).json()['members'] == []
+    with sqlite3.connect(client.app.state.db_path) as db:
+        assert db.execute('SELECT COUNT(*) FROM incident_members').fetchone() == (0,)
     assert client.post(f"/api/grievances/{g['grievance_id']}/confirm", json={'citizen_token': g['citizen_token']}).status_code == 200
     r = client.post('/api/incident-members', json={'incident_id': 'INC-001', 'grievance_id': g['grievance_id']}, headers=ADMIN_HEADERS)
     assert r.status_code == 201, r.text
