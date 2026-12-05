@@ -49,6 +49,14 @@
 - Protected-review responses omit account identity. Identity-hiding complaint text is withheld; other protected text uses existing redaction. A delegation never grants ordinary case-memory access or automatic closure.
 - Partial resolution remains an open ProofLock state. It requires a human-approved corrective workflow, a later completion assertion, and explicit citizen confirmation before an eligible routine case can close. Sensitive and identity-protected cases remain non-auto-closeable.
 
+## Officer command center (Task 3B)
+
+- Queue filters and dashboard counts are computed only after the existing case-level role, department, ownership, and jurisdiction checks. Search does not inspect protected complaint text; direct workbench access uses the same case authorization and protected-review delegation checks.
+- Workbench classification is a retrieval-backed advisory over redacted text. It cannot change category, policy, workflow state, assignment, or closure. Case Memory excludes protected history and exposes metadata rather than historical complaint/resolution text.
+- Work-order claims are atomic. Regional administrators may reassign or transfer an open, resolved-jurisdiction case only to an active officer whose department and assigned geography cover that case. The receiving officer becomes the only officer allowed to assert completion for a claimed order.
+- Completion evidence is redacted metadata only; no binary files or external URLs are accepted. Corrective actions, assignment changes, incident status, and notification acknowledgements are persisted in local SQLite and added to the Trust Trail. Incident status never changes individual grievance states.
+- Completion remains a work assertion, not proof of repair; only the citizen-confirmation and deterministic ProofLock path can close an eligible routine grievance. Auditors remain read-only.
+
 ## ProofLock evidence model
 
 - Work order *created* ≠ work completed.

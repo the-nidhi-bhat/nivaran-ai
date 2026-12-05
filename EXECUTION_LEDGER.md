@@ -173,3 +173,28 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - Evidence is metadata-only; binary storage/upload and public evidence access are intentionally absent.
 - Frontend dashboard integration, production identity assurance, and end-to-end browser verification remain outstanding. This does not claim complete nationwide cross-jurisdiction authorization.
 - Next task remains separate; do not begin it automatically.
+
+## 2026-12-05 (Task 3B Officer Command Center, feature/backend-v4)
+
+### Baseline and checkpoint
+- Baseline: Task 3A commit `3d35d410e238b27f4bdfefb3c6f483334afcf7b1`.
+- Preserved the citizen portal and protected-review behavior. All 69 previous HTTP operations remain.
+
+### Implementation
+- Added queue pagination, search, status/category/department and overdue filters; filtering occurs after existing authorization.
+- Added scoped officer metrics and a workbench with deterministic policy reasons, a retrieval-based category advisory explicitly marked non-authoritative, sanitized lexical Case Memory, review status, work orders, and Trust Trail.
+- Added atomic officer claims, regional-admin assignment/reassignment/department transfer with active target-officer jurisdiction/department validation, and assignment history.
+- Added idempotent, redacted completion-evidence metadata, persisted corrective actions, operational notification acknowledgements, and incident coordination status updates. Citizen confirmation remains required for eligible closure; incident status does not mutate member grievances.
+- Added additive operations migration v1 for work-order assignees, assignment history, work-order evidence metadata, corrective actions, and notification acknowledgements.
+- Updated the API and security contracts.
+
+### Verified evidence
+- Targeted offline regressions: `$env:PYTHONPATH='backend'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; $env:NIVARAN_LLM_PROVIDER='none'; $env:OMP_NUM_THREADS='2'; $env:MKL_NUM_THREADS='2'; python -m pytest backend\tests\test_officer_operations.py backend\tests\test_authorization.py backend\tests\test_security.py backend\tests\test_work_order_completion.py backend\tests\test_dispute_recovery_and_sla.py backend\tests\test_citizen_portal.py backend\tests\test_protected_review_delegation.py backend\tests\test_api.py -q --tb=short` — **71 passed in 211.72s**.
+- After final additions for incident-status persistence and protected-workbench redaction: `python -m pytest backend\tests\test_officer_operations.py backend\tests\test_protected_review_delegation.py -q --tb=short` — **7 passed in 45.72s**.
+- OpenAPI inventory: **77 operations across 72 paths**, preserving all 69 prior operations.
+- `git diff --check` — passed.
+- The complete offline regression is intentionally reserved for the combined Task 3C integration checkpoint.
+
+### Remaining limitations
+- Evidence remains metadata-only. The advisory uses the existing retrieval classifier, not a trained or authoritative AI decision.
+- Browser/frontend verification is outside this backend task.

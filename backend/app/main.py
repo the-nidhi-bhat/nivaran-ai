@@ -39,6 +39,11 @@ from .authorization import (
     visible_case_rows,
 )
 from .geography import router as geography_router
+from .operations import (
+    ensure_operations_schema,
+    ensure_review_work_order_record,
+    router as operations_router,
+)
 from .policy import CategoryPolicy, ClosureEvidence, evaluate_auto_close, requires_human_review
 from .insights import case_memory, incident_candidates, sla_watch
 from .retrieval.query import search as retrieval_search
@@ -308,9 +313,11 @@ def create_app(db_path=None,data_dir=None):
     async def lifespan(app: FastAPI):
         import asyncio
         app.state.db_path = path
+        app.state.data_dir = source
         app.state.ingest = init_db(path,source)
         ensure_auth_schema(path)
         ensure_authorization_schema(path)
+        ensure_operations_schema(path)
         stop = asyncio.Event()
 
         async def _sla_auto_scan_loop():
@@ -341,6 +348,7 @@ def create_app(db_path=None,data_dir=None):
     app = FastAPI(title='NIVARAN: Auditable Grievance Officer (Starter)', lifespan=lifespan)
     app.include_router(geography_router)
     app.include_router(auth_router)
+    app.include_router(operations_router)
     allowed = os.getenv('NIVARAN_CORS_ORIGINS','http://localhost:3000,http://127.0.0.1:3000').split(',')
     app.add_middleware(CORSMiddleware, allow_origins=allowed,allow_credentials=False,
                        allow_methods=['GET','POST','PATCH','DELETE','OPTIONS'],allow_headers=['Content-Type','Authorization','X-Citizen-Token','X-Auth-Bootstrap-Token'])
@@ -450,6 +458,10 @@ def create_app(db_path=None,data_dir=None):
                 'grievance_status': g2['status'] if g2 else g['status'],
                 'idempotent': True,
             }
+        con.execute(
+            "UPDATE corrective_actions SET status='COMPLETED' WHERE work_order_id=? AND status='OPEN'",
+            (order_id,),
+        )
         # Only advance grievance if it is in a completable workflow state.
         g_status = g['status']
         if g_status in ('ASSIGNED', 'REOPENED', 'HUMAN_REVIEW', 'AWAITING_CITIZEN'):
@@ -473,41 +485,10 @@ def create_app(db_path=None,data_dir=None):
         }
 
     def ensure_review_work_order(con, gid: str, department_id: str | None, corrective_required: bool):
-        """Ensure an approved review has a workable order.
-
-        The first approval creates the routing work order. When a citizen has
-        disputed a completed repair, the grievance is REOPENED but its latest
-        work order is COMPLETED; completion is then impossible without a new
-        corrective order. This creates a fresh corrective order while leaving
-        every earlier order, note and audit event intact. The deterministic
-        idempotency key keeps concurrent approvals from creating duplicates.
-        """
-        latest = con.execute(
-            'SELECT work_order_id, state FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1',
-            (gid,)
-        ).fetchone()
-        if latest and not (corrective_required and latest['state'] == 'COMPLETED'):
-            return latest, False
-        if latest:
-            count = con.execute(
-                'SELECT COUNT(*) AS n FROM work_orders WHERE grievance_id=?', (gid,)
-            ).fetchone()['n']
-            idempotency_key = f"corrective-route:{gid}:{count}"
-            corrective = True
-        else:
-            idempotency_key = f"review-approve:{gid}"
-            corrective = False
-        con.execute(
-            '''INSERT INTO work_orders (work_order_id, grievance_id, department_id, state, idempotency_key, created_at)
-               VALUES (?, ?, ?, ?, ?, ?)
-               ON CONFLICT(idempotency_key) DO NOTHING''',
-            (str(uuid.uuid4()), gid, department_id, 'ASSIGNED', idempotency_key, timestamp())
+        """Create or reuse an idempotent routing/corrective work order."""
+        return ensure_review_work_order_record(
+            con, gid, department_id, corrective_required
         )
-        work = con.execute(
-            'SELECT work_order_id, state FROM work_orders WHERE idempotency_key=?',
-            (idempotency_key,)
-        ).fetchone()
-        return work, corrective
 
     @app.get('/')
     def homepage():
@@ -1578,8 +1559,23 @@ def create_app(db_path=None,data_dir=None):
                 return {'status':status,'auto_closed':False,'policy_rule':decision.rule,'reason':decision.reason}
 
     @app.get('/api/officer/queue')
-    def officer_queue(actor: Actor = Depends(get_actor)):
+    def officer_queue(
+        actor: Actor = Depends(get_actor),
+        search: str | None = Query(default=None, max_length=120),
+        status: str | None = Query(default=None, max_length=32),
+        category_id: str | None = Query(default=None, max_length=32),
+        department_id: str | None = Query(default=None, max_length=64),
+        overdue: bool | None = Query(default=None),
+        page: int = Query(default=1, ge=1),
+        limit: int = Query(default=25, ge=1, le=100),
+    ):
         require_roles(actor, 'officer', 'regional_admin', 'auditor')
+        valid_statuses = {
+            'DRAFT', 'HUMAN_REVIEW', 'ASSIGNED', 'AWAITING_CITIZEN',
+            'PARTIALLY_RESOLVED', 'REOPENED', 'CLOSED',
+        }
+        if status and status not in valid_statuses:
+            raise HTTPException(422, 'Unsupported grievance status filter')
         with connect(path) as con:
             visible_by_id = {
                 row['grievance_id']: row
@@ -1591,7 +1587,38 @@ def create_app(db_path=None,data_dir=None):
                 (row['grievance_id'], row) for row in review_visible
             )
             visible = list(visible_by_id.values())
+            if status:
+                visible = [row for row in visible if row['status'] == status]
+            if category_id:
+                visible = [row for row in visible if row['category_id'] == category_id]
+            if department_id:
+                visible = [row for row in visible if row['department_id'] == department_id]
+            if overdue is not None:
+                current = now()
+                visible = [
+                    row for row in visible
+                    if (
+                        bool(row['due_at'])
+                        and datetime.fromisoformat(row['due_at'].replace('Z', '+00:00')) < current
+                        and row['status'] not in {'DRAFT', 'CLOSED'}
+                    ) == overdue
+                ]
+            if search:
+                needle = search.casefold().strip()
+                visible = [
+                    row for row in visible
+                    if needle in str(row['grievance_id']).casefold()
+                    or needle in str(row['category_id']).casefold()
+                    or needle in str(row['broad_location']).casefold()
+                    or needle in str(row['status']).casefold()
+                    or (
+                        not row['sensitive'] and not row['identity_hiding']
+                        and needle in str(row['description_redacted']).casefold()
+                    )
+                ]
             visible.sort(key=lambda row: row['created_at'] or '', reverse=True)
+            total = len(visible)
+            visible = visible[(page - 1) * limit:page * limit]
             cases = [
                 {
                     'grievance_id': row['grievance_id'],
@@ -1652,7 +1679,18 @@ def create_app(db_path=None,data_dir=None):
                     )
             else:
                 orders = []
-            return {'cases':cases,'work_orders':orders}
+            return {
+                'cases': cases,
+                'work_orders': orders,
+                'pagination': {'page': page, 'limit': limit, 'total': total},
+                'filters': {
+                    'search': search,
+                    'status': status,
+                    'category_id': category_id,
+                    'department_id': department_id,
+                    'overdue': overdue,
+                },
+            }
 
     @app.post('/api/officer/work-orders/{order_id}/complete')
     def complete_work(
@@ -1664,11 +1702,17 @@ def create_app(db_path=None,data_dir=None):
         with connect(path, isolation_level=None) as con:
             with atomic_transaction(con):
                 work = con.execute(
-                    'SELECT grievance_id FROM work_orders WHERE work_order_id=?',
+                    'SELECT grievance_id, assigned_to_user_id FROM work_orders WHERE work_order_id=?',
                     (order_id,),
                 ).fetchone()
                 if not work:
                     raise HTTPException(404, 'Work order not found')
+                if (
+                    actor.role == 'officer'
+                    and work['assigned_to_user_id'] is not None
+                    and work['assigned_to_user_id'] != actor.user_id
+                ):
+                    raise HTTPException(403, 'Work order is assigned to another officer')
                 authorize_case_action(
                     con, actor, work['grievance_id'], 'work_order.complete'
                 )
@@ -2037,11 +2081,17 @@ def create_app(db_path=None,data_dir=None):
             with connect(app.state.db_path, isolation_level=None) as con:
                 with atomic_transaction(con):
                     work = con.execute(
-                        'SELECT grievance_id FROM work_orders WHERE work_order_id=?',
+                        'SELECT grievance_id, assigned_to_user_id FROM work_orders WHERE work_order_id=?',
                         (oid,),
                     ).fetchone()
                     if not work:
                         raise HTTPException(404, 'Work order not found')
+                    if (
+                        actor.role == 'officer'
+                        and work['assigned_to_user_id'] is not None
+                        and work['assigned_to_user_id'] != actor.user_id
+                    ):
+                        raise HTTPException(403, 'Work order is assigned to another officer')
                     authorize_case_action(
                         con, actor, work['grievance_id'], 'work_order.complete'
                     )

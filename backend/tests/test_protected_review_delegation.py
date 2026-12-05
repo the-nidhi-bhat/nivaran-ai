@@ -168,6 +168,15 @@ def test_protected_review_requires_explicit_delegation_and_stays_human(client):
     assert "9876543210" not in context_text
     assert "owner_user_id" not in context_text
     assert "protected-review-citizen@example.test" not in context_text
+    workbench = client.get(
+        f"/api/officer/grievances/{case_id}/workbench",
+        headers=reviewer,
+    )
+    assert workbench.status_code == 200, workbench.text
+    assert workbench.json()["ai_advisory"]["workflow_authority"] == "NONE"
+    assert workbench.json()["case_memory"]["available"] is False
+    assert "secret.person@example.test" not in workbench.text
+    assert "9876543210" not in workbench.text
 
     reviewer_queue = client.get("/api/officer/queue", headers=reviewer)
     assert case_id in {item["grievance_id"] for item in reviewer_queue.json()["cases"]}
