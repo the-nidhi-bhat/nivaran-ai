@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import threading
@@ -54,7 +55,7 @@ class LLMResult:
     real_call: bool
     provider: str
     model_id: str
-    mode: str  # "llm_inference" | "deterministic_fallback" | "error_fallback" | "disabled"
+    mode: str  # llm_inference | deterministic_fallback | error_fallback | disabled | privacy_blocked
     latency_ms: int
     text: str = ""
     structured: dict[str, Any] = field(default_factory=dict)
@@ -123,7 +124,7 @@ def _validate_structured(data: dict[str, Any] | None, allowed_categories: set[st
 
     # Confidence - clamp to [0,1], advisory only
     conf = data.get("confidence")
-    if isinstance(conf, (int, float)):
+    if isinstance(conf, (int, float)) and not isinstance(conf, bool) and math.isfinite(conf):
         out["confidence"] = max(0.0, min(1.0, float(conf)))
 
     # Priority
@@ -246,10 +247,8 @@ class LLMAdapter:
     """Configurable, provider-independent LLM adapter."""
 
     def __init__(self) -> None:
-        self.provider = os.getenv("NIVARAN_LLM_PROVIDER", "local").strip().lower()
+        self.provider = os.getenv("NIVARAN_LLM_PROVIDER", "none").strip().lower()
         self.model_id = os.getenv("NIVARAN_LLM_MODEL", "").strip()
-        self.api_key = os.getenv("NIVARAN_LLM_API_KEY", "").strip()
-        self.base_url = os.getenv("NIVARAN_LLM_BASE_URL", "").strip()
         self.timeout = int(os.getenv("NIVARAN_LLM_TIMEOUT", "30"))
         self.max_tokens = int(os.getenv("NIVARAN_LLM_MAX_TOKENS", "256"))
         self._local_pipeline = None
@@ -275,8 +274,7 @@ class LLMAdapter:
             "provider": self.provider,
             "model_id": self.model_id,
             "configured": self.provider != "none",
-            "has_api_key": bool(self.api_key),
-            "base_url_set": bool(self.base_url),
+            "external_inference": "blocked",
             "timeout_seconds": self.timeout,
             "max_tokens": self.max_tokens,
             "local_loaded": self._local_pipeline is not None,
@@ -295,14 +293,16 @@ class LLMAdapter:
 
             model_id = self.model_id or "Qwen/Qwen2.5-0.5B-Instruct"
             # Prefer GPU if available, fall back to CPU
-            device = 0 if torch.cuda.is_available() else -1
             dtype = torch.float16 if torch.cuda.is_available() else torch.float32
 
-            tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True)
+            tokenizer = AutoTokenizer.from_pretrained(
+                model_id, local_files_only=True, trust_remote_code=False
+            )
             load_kwargs = {
                 "dtype": dtype,
                 "device_map": "auto" if torch.cuda.is_available() else None,
-                "trust_remote_code": True,
+                "local_files_only": True,
+                "trust_remote_code": False,
                 "low_cpu_mem_usage": True,
             }
             # transformers 5.x may attempt hub kernels (triton/rotary) on GPU; disable for Windows/offline safety.
@@ -364,18 +364,21 @@ class LLMAdapter:
                 ]
                 gen_kwargs = {
                     "max_new_tokens": min(self.max_tokens, 256),
+                    "max_time": max(1, self.timeout),
                     "do_sample": False,
                     "return_full_text": False,
                 }
                 # pad token guard
                 if getattr(pipe.tokenizer, "pad_token_id", None) is None and getattr(pipe.tokenizer, "eos_token_id", None) is not None:
                     gen_kwargs["pad_token_id"] = pipe.tokenizer.eos_token_id
+                try:
+                    text = pipe.tokenizer.apply_chat_template(
+                        messages, tokenize=False, add_generation_prompt=True
+                    )
+                except Exception:
+                    text = prompt
                 with torch.inference_mode():
-                    try:
-                        text = pipe.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-                        out = pipe(text, **gen_kwargs)
-                    except Exception:
-                        out = pipe(prompt, **gen_kwargs)
+                    out = pipe(text, **gen_kwargs)
 
                 generated = ""
                 if out and isinstance(out, list):
@@ -397,54 +400,6 @@ class LLMAdapter:
         finally:
             self._infer_lock.release()
 
-    def _generate_openai_compatible(self, prompt: str) -> LLMResult:
-        t0 = time.time()
-        if not self.api_key or not self.base_url:
-            return LLMResult(
-                ok=False, real_call=False, provider="openai_compatible", model_id=self.model_id,
-                mode="error_fallback", latency_ms=0,
-                error="Missing NIVARAN_LLM_API_KEY or NIVARAN_LLM_BASE_URL",
-            )
-        try:
-            import urllib.request
-
-            url = self.base_url.rstrip("/") + "/chat/completions"
-            payload = json.dumps({
-                "model": self.model_id,
-                "messages": [
-                    {"role": "system", "content": (
-                        "You are a grievance intake assistant. Return ONLY valid JSON. "
-                        "Never make policy decisions or authorize actions."
-                    )},
-                    {"role": "user", "content": prompt},
-                ],
-                "temperature": 0,
-                "max_tokens": self.max_tokens,
-            }).encode("utf-8")
-            req = urllib.request.Request(url, data=payload, headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.api_key}",
-            })
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-            text = ""
-            try:
-                text = body["choices"][0]["message"]["content"] or ""
-            except Exception:
-                text = json.dumps(body)[:500]
-            structured = _validate_structured(_extract_json(text))
-            return LLMResult(
-                ok=True, real_call=True, provider="openai_compatible", model_id=self.model_id,
-                mode="llm_inference", latency_ms=int((time.time() - t0) * 1000),
-                text=text, structured=structured, raw_response_preview=_sanitize_preview(text),
-            )
-        except Exception as exc:
-            return LLMResult(
-                ok=False, real_call=False, provider="openai_compatible", model_id=self.model_id,
-                mode="error_fallback", latency_ms=int((time.time() - t0) * 1000),
-                error=f"{type(exc).__name__}: {str(exc)[:200]}",
-            )
-
     def generate(self, prompt: str) -> LLMResult:
         """Generate an advisory response. Never raises; returns fallback on failure."""
         if self.provider == "none" or not self.provider:
@@ -453,6 +408,18 @@ class LLMAdapter:
                 mode="disabled", latency_ms=0, text="", structured={},
                 error=None,
             )
+        if self.provider == "openai_compatible":
+            return LLMResult(
+                ok=False, real_call=False, provider=self.provider, model_id=self.model_id,
+                mode="privacy_blocked", latency_ms=0,
+                error="External inference is disabled for grievance data.",
+            )
+        if self.provider != "local":
+            return LLMResult(
+                ok=False, real_call=False, provider=self.provider, model_id=self.model_id,
+                mode="error_fallback", latency_ms=0,
+                error="Unsupported LLM provider.",
+            )
         cache_key = None
         if self._cache_enabled:
             cm_mtime = _CATEGORY_CACHE.get("mtime")
@@ -460,10 +427,7 @@ class LLMAdapter:
             cached = self._cache.get(cache_key)
             if cached is not None and cached.ok:
                 return cached
-        if self.provider == "openai_compatible":
-            result = self._generate_openai_compatible(prompt)
-        else:
-            result = self._generate_local(prompt)
+        result = self._generate_local(prompt)
         if self._cache_enabled and cache_key and result.ok:
             # Store without raw text/preview to reduce sensitive retention
             safe = LLMResult(

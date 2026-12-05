@@ -1,7 +1,13 @@
 from pathlib import Path
 import csv
 import pytest
-from app.policy import CategoryPolicy, ClosureEvidence, evaluate_auto_close, requires_human_review
+from app.policy import (
+    CategoryPolicy,
+    ClosureEvidence,
+    evaluate_auto_close,
+    evaluate_category_policy,
+    requires_human_review,
+)
 
 CAT_CSV=Path(__file__).resolve().parents[2]/'data'/'grievance_category_master.csv'
 
@@ -60,3 +66,16 @@ def test_eligible_routine_closure_requires_all_conditions():
     cat=next(policy(r) for r in CATEGORIES if r['category_id']=='C028')
     d=evaluate_auto_close(cat,full_evidence(),1.0)
     assert d.allowed and d.rule=='PROOFLOCK_PASSED'
+
+
+def test_category_policy_reads_authoritative_master_flags():
+    routine = evaluate_category_policy('C028')
+    protected = evaluate_category_policy('C017')
+    assert routine['auto_resolution_allowed'] is True
+    assert protected['sensitive'] is True
+    assert protected['auto_resolution_allowed'] is False
+
+
+def test_category_policy_rejects_unknown_category():
+    with pytest.raises(ValueError, match='Unknown category'):
+        evaluate_category_policy('C999')

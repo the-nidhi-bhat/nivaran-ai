@@ -66,6 +66,13 @@
 - Auditor endpoints are read-only and jurisdiction-filtered. Audit pagination is applied in SQL; protected audit reasons and internal staff identities are redacted. Sanitized health responses omit filesystem paths, credentials, and raw runtime details.
 - These governance APIs do not claim complete nationwide authorization across future integrations; every operational access decision continues to require the existing centralized resource checks.
 
+## AI provider boundary (Task 4A)
+
+- Advisory model execution is disabled by default. Local inference requires explicit `NIVARAN_LLM_PROVIDER=local`, loads only cached model files, and does not execute model-provided remote code.
+- External OpenAI-compatible inference is blocked for grievance prompts; raw complaint text must not be sent to a cloud provider. No external AI credentials or paid service are required.
+- Local inference remains unverified on the current machine: both Python 3.11 environments use CPU-only PyTorch despite an installed RTX 3050. A prior Qwen run recorded substantial latency, weak Hindi/Marathi summaries, and a separate native access violation. Local mode must remain opt-in until a stable runtime is verified.
+- The deterministic Category Master and workflow policy remain authoritative. Model-generated categories are allowlisted and policy flags are never accepted from model output.
+
 ## ProofLock evidence model
 
 - Work order *created* ≠ work completed.

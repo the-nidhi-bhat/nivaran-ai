@@ -219,3 +219,28 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - OpenAPI inventory: **91 operations across 86 paths**, preserving the 77 Task 3B operations and adding 14 governance operations.
 - `git diff --check` — passed.
 - Final source/docs diff reviewed. Task 3C implementation committed locally as `9d96a15e94a25fa4ca38cefb9cad10f1d61c1ede`; no push performed.
+
+## 2026-12-05 (Task 4A local inference and policy safety checkpoint, feature/backend-v4)
+
+### Runtime diagnosis
+- The cached Qwen2.5-0.5B-Instruct, multilingual E5-small, and faster-whisper-small artifacts are present locally; no model was downloaded.
+- The RTX 3050 Laptop GPU has 6 GiB VRAM and driver 610.78, but both available Python 3.11 environments report `torch 2.15.0+cpu`, `torch.version.cuda=None`, and `torch.cuda.is_available()==False`. The selected project `.venv` lacks LangGraph and faster-whisper; the installed Python 3.11 environment has LangGraph 0.2.0 and faster-whisper 1.2.1.
+- System memory was 15.71 GiB total / 3.08 GiB free and C: had 140.73 GiB free at inspection. The earlier full run is recorded above as terminating with a Windows native access violation. No repeat Qwen inference was attempted; the GPU runtime is unavailable and the previous model quality was poor.
+- Previously measured CPU Qwen2.5-0.5B inference (from the earlier baseline ledger, not rerun here): English 42,173 ms; Hindi 25,762 ms; Marathi 31,152 ms. Category was null for all three and Hindi/Marathi summaries were hallucinated. These are historical integration measurements, not new Task 4A benchmark results.
+
+### Changes
+- Disabled advisory LLM inference by default; local mode now requires explicit opt-in and loads cached files only without `trust_remote_code`.
+- Blocked external OpenAI-compatible inference for grievance prompts so complaint PII cannot leave the local service. Unknown provider names no longer fall through to local model loading.
+- Added a generation-time budget, strict single inference attempt after prompt formatting, and finite numeric confidence validation.
+- Implemented the missing `evaluate_category_policy` lookup against the authoritative Category Master and removed the silent catch in `/api/agent/converse`. Category flags and SLA metadata remain deterministic.
+- No HTTP paths or methods were added or removed.
+
+### Verification
+- `$env:PYTHONPATH='backend'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; $env:NIVARAN_LLM_PROVIDER='none'; py -3.11 -m pytest backend\tests\test_llm_adapter.py backend\tests\test_policy.py backend\tests\test_geography.py -q --tb=short` — **42 passed in 28.91s**.
+- `$env:PYTHONPATH='backend'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; $env:NIVARAN_LLM_PROVIDER='none'; py -3.11 -m pytest backend\tests\test_integration_m1_m8.py -k agent_converse_uses_category_master_policy -q --tb=short` — **1 passed, 9 deselected in 5.34s**.
+- Earlier `git diff --check` passed before the final test addition; it will be rerun before checkpoint commit.
+- No complete backend regression was run; it remains reserved for the combined 4A–4F integration gate.
+
+### Limitations
+- Stable local LLM inference and fresh multilingual quality/latency/memory measurements remain blocked by CPU-only PyTorch and the prior crash/quality evidence. The deterministic, offline intake fallback remains available.
+- This checkpoint does not claim production-grade PII removal or cloud inference safety beyond explicitly blocking external grievance inference.

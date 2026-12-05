@@ -122,6 +122,34 @@ def test_agent_graph_run_requires_authenticated_session(client):
     assert r.status_code == 401
 
 
+def test_agent_converse_uses_category_master_policy(client, monkeypatch):
+    from app.llm.adapter import LLMResult
+
+    class SuggestedCategoryAdapter:
+        def analyze_grievance(self, description, language, broad_location):
+            return LLMResult(
+                ok=True,
+                real_call=False,
+                provider='none',
+                model_id='none',
+                mode='deterministic_fallback',
+                latency_ms=0,
+                structured={'category_id': 'C017'},
+            )
+
+    monkeypatch.setattr('app.llm.get_llm_adapter', lambda: SuggestedCategoryAdapter())
+    response = client.post(
+        '/api/agent/converse',
+        headers=client.admin_headers,
+        json={'description': 'Synthetic protected-category advisory test'},
+    )
+    assert response.status_code == 200, response.text
+    policy = response.json()['policy_decision']
+    assert policy['category_id'] == 'C017'
+    assert policy['is_protected'] is True
+    assert policy['human_review_required'] is True
+
+
 def test_agent_graph_run_returns_safe_structure(client):
     r = client.post('/api/agent/graph/run', headers=client.admin_headers, json={
         'description': 'Water pipe leaking near main road in Hadgaon for three days',

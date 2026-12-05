@@ -49,7 +49,13 @@ from .operations import (
     ensure_review_work_order_record,
     router as operations_router,
 )
-from .policy import CategoryPolicy, ClosureEvidence, evaluate_auto_close, requires_human_review
+from .policy import (
+    CategoryPolicy,
+    ClosureEvidence,
+    evaluate_auto_close,
+    evaluate_category_policy,
+    requires_human_review,
+)
 from .insights import case_memory, incident_candidates, sla_watch
 from .retrieval.query import search as retrieval_search
 
@@ -868,20 +874,22 @@ def create_app(db_path=None,data_dir=None):
 
         # Deterministic policy assessment (always enforced, LLM advisory never overrides)
         policy_result = {"deterministic": True, "mode": "deterministic_policy_enforced"}
-        try:
-            from .policy import evaluate_category_policy
-            # Try to get policy for suggested category if any
-            suggested = (llm_result.structured or {}).get("category_id")
-            if suggested:
-                pol = evaluate_category_policy(suggested)
-                policy_result.update({
-                    "category_id": suggested,
-                    "is_protected": bool(pol.get("sensitive") or pol.get("identity_hiding") or not pol.get("auto_resolution_allowed", True)),
-                    "human_review_required": bool(pol.get("sensitive") or pol.get("identity_hiding") or not pol.get("auto_resolution_allowed", True)),
-                    "sla_days": pol.get("sla_days"),
-                })
-        except Exception:
-            pass
+        suggested = (llm_result.structured or {}).get("category_id")
+        if suggested:
+            try:
+                pol = evaluate_category_policy(suggested, data_dir=source)
+            except (OSError, ValueError) as exc:
+                raise HTTPException(503, 'Category policy could not be verified') from exc
+            policy_result.update({
+                "category_id": suggested,
+                "is_protected": bool(
+                    pol['sensitive'] or pol['identity_hiding'] or not pol['auto_resolution_allowed']
+                ),
+                "human_review_required": bool(
+                    pol['sensitive'] or pol['identity_hiding'] or not pol['auto_resolution_allowed']
+                ),
+                "sla_days": pol['sla_days'],
+            })
 
         return {
             'ok': True,

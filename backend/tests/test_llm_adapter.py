@@ -75,15 +75,57 @@ def test_adapter_disabled_provider(monkeypatch):
     assert r.mode == "disabled"
 
 
-def test_adapter_openai_compatible_missing_config(monkeypatch):
+def test_adapter_blocks_external_inference_for_grievance_prompts(monkeypatch):
     monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "openai_compatible")
-    monkeypatch.setenv("NIVARAN_LLM_API_KEY", "")
-    monkeypatch.setenv("NIVARAN_LLM_BASE_URL", "")
+    monkeypatch.setenv("NIVARAN_LLM_API_KEY", "synthetic-test-secret")
+    monkeypatch.setenv("NIVARAN_LLM_BASE_URL", "https://example.invalid")
     a = LLMAdapter()
-    r = a.generate("test")
+    r = a.analyze_grievance("synthetic complaint includes private data", "en", "Nanded")
     assert r.ok is False
     assert r.real_call is False
-    assert r.mode == "error_fallback"
+    assert r.mode == "privacy_blocked"
+
+
+def test_provider_defaults_to_disabled(monkeypatch):
+    monkeypatch.delenv("NIVARAN_LLM_PROVIDER", raising=False)
+    assert LLMAdapter().provider == "none"
+
+
+def test_unknown_provider_does_not_fall_through_to_local(monkeypatch):
+    monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "unknown-provider")
+    adapter = LLMAdapter()
+    monkeypatch.setattr(adapter, "_load_local", lambda: pytest.fail("local model must not load"))
+    result = adapter.generate("synthetic prompt")
+    assert result.mode == "error_fallback"
+    assert result.real_call is False
+
+
+def test_local_generation_does_not_retry_after_inference_error(monkeypatch):
+    monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "local")
+    adapter = LLMAdapter()
+
+    class FakeTokenizer:
+        eos_token_id = 0
+        pad_token_id = 0
+
+        def apply_chat_template(self, messages, tokenize=False, add_generation_prompt=True):
+            return "PROMPT"
+
+    class FailingPipe:
+        tokenizer = FakeTokenizer()
+
+        def __init__(self):
+            self.calls = 0
+
+        def __call__(self, *args, **kwargs):
+            self.calls += 1
+            raise RuntimeError("synthetic inference failure")
+
+    pipe = FailingPipe()
+    monkeypatch.setattr(adapter, "_load_local", lambda: pipe)
+    result = adapter._generate_local("synthetic prompt")
+    assert pipe.calls == 1
+    assert result.mode == "error_fallback"
 
 
 def test_local_fallback_when_model_load_fails(monkeypatch):
