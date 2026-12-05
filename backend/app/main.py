@@ -1,5 +1,5 @@
 """NIVARAN day-one vertical slice. All decisions are deterministic; no AI model is wired yet."""
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import hmac
@@ -23,7 +23,7 @@ from typing import Literal
 import tempfile
 import wave
 
-from . import prooflock_deadlines, private_evidence
+from . import prooflock_deadlines, private_evidence, setu
 from .db import connect, init_db, DEFAULT_DATA_DIR, atomic_transaction
 from .auth import ensure_auth_schema, router as auth_router
 from .authorization import (
@@ -329,6 +329,7 @@ def create_app(db_path=None,data_dir=None):
         ensure_authorization_schema(path)
         ensure_operations_schema(path)
         ensure_governance_schema(path)
+        setu.configure(path)
         app.state.private_evidence_path = private_evidence.configure(path)
         app.state.resolution_requirements = prooflock_deadlines.load_requirements(path)
         app.state.verification_days = prooflock_deadlines.configure(path)
@@ -367,6 +368,7 @@ def create_app(db_path=None,data_dir=None):
     app.include_router(auth_router)
     app.include_router(operations_router)
     app.include_router(private_evidence.router)
+    app.include_router(setu.router)
     app.include_router(governance_router)
     allowed = os.getenv('NIVARAN_CORS_ORIGINS','http://localhost:3000,http://127.0.0.1:3000').split(',')
     app.add_middleware(CORSMiddleware, allow_origins=allowed,allow_credentials=False,
@@ -925,6 +927,9 @@ def create_app(db_path=None,data_dir=None):
         payload: NewComplaint,
         actor: Actor | None = Depends(get_optional_actor),
     ):
+        return draft_record(payload, actor)
+
+    def draft_record(payload, actor, existing=None):
         from fastapi.responses import JSONResponse
         if actor is not None and actor.role != 'citizen':
             raise HTTPException(403, 'Only citizens may submit grievance drafts')
@@ -988,8 +993,8 @@ def create_app(db_path=None,data_dir=None):
                 return _draft_response(existing['grievance_id'], token, status_code=200, replayed=True)
             raise HTTPException(409, 'Draft replay requires request_secret; start a new draft request if the original response was lost')
 
-        with connect(path, isolation_level=None) as con:
-            with atomic_transaction(con):
+        with (nullcontext(existing) if existing is not None else connect(path, isolation_level=None)) as con:
+            with (nullcontext() if existing is not None else atomic_transaction(con)):
                 c = con.execute('SELECT category_id FROM categories WHERE category_id=?', (payload.category_id,)).fetchone()
                 if not c:
                     raise HTTPException(422, 'Unknown category. Choose a category from the loaded master.')
@@ -1038,6 +1043,9 @@ def create_app(db_path=None,data_dir=None):
         x_citizen_token: str | None = Header(None),
         actor: Actor | None = Depends(get_optional_actor),
     ):
+        return update_citizen_draft_record(gid, payload, response, x_citizen_token, actor)
+
+    def update_citizen_draft_record(gid, payload, response, x_citizen_token, actor, existing=None):
         validate_gid(gid)
         if not payload.model_fields_set:
             raise HTTPException(422, 'At least one editable field is required')
@@ -1046,8 +1054,8 @@ def create_app(db_path=None,data_dir=None):
             if required_field in supplied and getattr(payload, required_field) is None:
                 raise HTTPException(422, f'{required_field} cannot be null')
 
-        with connect(path, isolation_level=None) as con:
-            with atomic_transaction(con):
+        with (nullcontext(existing) if existing is not None else connect(path, isolation_level=None)) as con:
+            with (nullcontext() if existing is not None else atomic_transaction(con)):
                 row = con.execute(
                     """SELECT g.*, a.owner_user_id, a.region_code, a.district_code,
                               a.subdistrict_code, a.locality_code
@@ -1163,11 +1171,14 @@ def create_app(db_path=None,data_dir=None):
         body: TokenBody,
         actor: Actor | None = Depends(get_optional_actor),
     ):
+        return confirm_record(gid, body, actor)
+
+    def confirm_record(gid, body, actor, existing=None):
         if actor is None and not body.citizen_token:
             raise HTTPException(422, 'citizen_token is required for anonymous confirmation')
         validate_gid(gid)
-        with connect(path, isolation_level=None) as con:
-            with atomic_transaction(con):
+        with (nullcontext(existing) if existing is not None else connect(path, isolation_level=None)) as con:
+            with (nullcontext() if existing is not None else atomic_transaction(con)):
                 row=con.execute('''SELECT g.*, c.sensitive,c.identity_hiding,c.auto_resolution_allowed,
                                            c.sla_days,c.default_priority,c.policy_note,
                                            c.responsible_department_id
@@ -1256,6 +1267,25 @@ def create_app(db_path=None,data_dir=None):
         query += " ORDER BY g.created_at DESC, g.grievance_id DESC LIMIT ? OFFSET ?"
         params.extend((limit, offset))
         return [dict(row) for row in con.execute(query, params).fetchall()]
+
+    def setu_mutate(con, actor, op, row):
+        if set(op.fields) - set(DraftUpdateBody.model_fields):
+            raise HTTPException(422, "Unsupported draft fields")
+        if op.action == "create":
+            result = draft_record(NewComplaint.model_validate(op.fields), actor, con)
+            return json.loads(result.body)["grievance_id"]
+        gid = row["gid"]
+        if op.action == "edit":
+            if con.execute("SELECT status FROM grievances WHERE grievance_id=?", (gid,)).fetchone()[0] != "DRAFT":
+                raise HTTPException(409, "Draft already confirmed")
+            update_citizen_draft_record(gid, DraftUpdateBody.model_validate(op.fields), Response(), None, actor, con)
+        else:
+            if not op.citizen_confirmed or op.fields:
+                raise HTTPException(422, "Explicit citizen confirmation required")
+            confirm_record(gid, TokenBody(), actor, con)
+        return gid
+
+    app.state.setu_mutate = setu_mutate
 
     @app.get('/api/citizen/grievances')
     def citizen_grievance_history(
