@@ -218,4 +218,4 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - Complete offline backend regression: `$env:PYTHONPATH='backend'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; $env:NIVARAN_LLM_PROVIDER='none'; $env:OMP_NUM_THREADS='2'; $env:MKL_NUM_THREADS='2'; python -m pytest backend\tests -q --tb=short` — **226 passed, 1 non-blocking Pydantic warning in 589.90s**.
 - OpenAPI inventory: **91 operations across 86 paths**, preserving the 77 Task 3B operations and adding 14 governance operations.
 - `git diff --check` — passed.
-- Final source/docs diff reviewed; Task 3C local commit is pending.
+- Final source/docs diff reviewed. Task 3C implementation committed locally as `9d96a15e94a25fa4ca38cefb9cad10f1d61c1ede`; no push performed.
