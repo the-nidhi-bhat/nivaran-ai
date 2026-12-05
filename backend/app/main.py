@@ -22,6 +22,7 @@ import tempfile
 import wave
 
 from .db import connect, init_db, DEFAULT_DATA_DIR, atomic_transaction
+from .geography import router as geography_router
 from .policy import CategoryPolicy, ClosureEvidence, evaluate_auto_close, requires_human_review
 from .insights import case_memory, incident_candidates, sla_watch
 from .retrieval.query import search as retrieval_search
@@ -276,6 +277,7 @@ def create_app(db_path=None,data_dir=None):
             except Exception:
                 pass
     app = FastAPI(title='NIVARAN: Auditable Grievance Officer (Starter)', lifespan=lifespan)
+    app.include_router(geography_router)
     allowed = os.getenv('NIVARAN_CORS_ORIGINS','http://localhost:3000,http://127.0.0.1:3000').split(',')
     app.add_middleware(CORSMiddleware, allow_origins=allowed,allow_credentials=False,
                        allow_methods=['GET','POST','DELETE','OPTIONS'],allow_headers=['Content-Type','X-Citizen-Token','X-Demo-Admin-Key'])
@@ -800,7 +802,7 @@ def create_app(db_path=None,data_dir=None):
             'language': language,
             'broad_location': broad_location,
             'source': 'agent_converse',
-            'verification': verification,
+            'verification': {'submitted': False, 'advisory_only': True},
         }
 
     @app.post('/api/grievances')
