@@ -285,6 +285,24 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - `py -3.11 -m py_compile` on changed Python modules and tests — **passed**; `git diff --check` — **passed**.
 - The complete offline backend regression remains pending for the combined 4A–4F checkpoint.
 
+## 2026-12-05 (Task 4D RootCause Radar candidate checkpoint, feature/backend-v4)
+
+### Changes
+- Replaced category/free-text-locality grouping with review-only candidate analysis using redacted text, exact Category Master category, validated same-district locality or subdistrict hierarchy, timestamps within 72 hours, and cached multilingual E5 query-to-passage cosine thresholds (0.86 locality, 0.91 subdistrict).
+- Protected cases are excluded before semantic encoding. Missing geography/time/text or E5 unavailability returns no groups; no precise coordinates or unvalidated broad-location match is inferred.
+- Candidate groups retain every individual grievance ID, get unique candidate IDs, include pair-level semantic/geographic/temporal evidence and an uncalibrated score, and report urgency from overdue/reopened/partial states. No group action changes member tickets; existing human-authorized approve/split/status routes remain intact.
+- Scoped `/api/officer/insights` now supplies only caller-visible non-protected cases and returns incident-analysis availability, truncation, and model metadata. Updated the API/security contracts.
+
+### Development evaluation (hand-authored smoke controls only)
+- Ran the cached `intfloat/multilingual-e5-small` model locally using CPU-only PyTorch against 3 paraphrase-positive and 3 same-category/same-location/time negative controls (English, Hindi, Marathi). Cold end-to-end batch analysis of 12 case texts took **60.494 s** including model load.
+- At the implemented thresholds, **3/3 positives** were proposed and **2/3 negatives** were also proposed: observed smoke-fixture precision **0.60**, recall **1.00**, specificity **0.33**. Both Hindi/Marathi negative controls scored above threshold; these results show weak language-specific discrimination and are not validated accuracy. Candidate outputs remain human-review-only; duplicate precision/recall on real labeled cases is unavailable.
+- No production or held-out labels were used; no coordinates, population impact, or causation are inferred.
+
+### Verification
+- `$env:PYTHONPATH='backend'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; $env:NIVARAN_LLM_PROVIDER='none'; $env:NIVARAN_USE_E5='0'; py -3.11 -m pytest backend\tests\test_dataset_and_insights.py backend\tests\test_security.py::test_protected_case_not_in_incident_candidates backend\tests\test_dispute_recovery_and_sla.py -k "incident or case_memory_heuristic" -q --tb=short` — **6 passed, 9 deselected in 45.04s**.
+- `$env:PYTHONPATH='backend'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; $env:NIVARAN_LLM_PROVIDER='none'; $env:NIVARAN_USE_E5='0'; py -3.11 -m pytest backend\tests\test_authorization.py::test_scoped_collections_notifications_incidents_and_agent_bypass -q --tb=short` — **1 passed in 22.87s**.
+- Python compilation and `git diff --check` — **passed**. No endpoint was added or removed; the 91-operation inventory remains to be rechecked at the combined gate.
+
 ### Limitations
 - The small hand-authored development fixture set is suitable only for comparing these implementations and checking abstention paths. The current thresholds are provisional; only synthetic Nanded demonstration data is represented.
 - The E5 model is a 1.2 GB-class process-memory addition on this CPU-only environment. No extra model was downloaded.

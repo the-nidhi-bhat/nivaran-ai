@@ -251,9 +251,16 @@ def test_scoped_collections_notifications_incidents_and_agent_bypass(client):
         assert hidden_ids.isdisjoint({event["grievance_id"] for event in audit.json()})
         insights = client.get("/api/officer/insights", headers=headers)
         assert insights.status_code == 200
-        insights_text = str(insights.json())
-        assert all(grievance_id in insights_text for grievance_id in visible_ids)
-        assert all(grievance_id not in insights_text for grievance_id in hidden_ids)
+        insight_data = insights.json()
+        insight_case_ids = {
+            grievance_id
+            for group in insight_data["incident_candidates"]
+            for grievance_id in group["grievance_ids"]
+        } | {
+            alert["grievance_id"] for alert in insight_data["sla_alerts"]
+        }
+        assert insight_case_ids.issubset(visible_ids)
+        assert hidden_ids.isdisjoint(insight_case_ids)
         listed = client.get(
             "/api/notifications?channel=manual_test",
             headers=headers,

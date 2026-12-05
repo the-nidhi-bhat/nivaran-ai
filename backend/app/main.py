@@ -62,7 +62,7 @@ from .policy import (
     evaluate_category_policy,
     requires_human_review,
 )
-from .insights import incident_candidates, sla_watch
+from .insights import incident_analysis, sla_watch
 from .retrieval.query import search as retrieval_search
 
 FRONTEND_PATH = Path(__file__).resolve().parents[2] / 'frontend' / 'index.html'
@@ -2009,10 +2009,23 @@ def create_app(db_path=None,data_dir=None):
         with connect(path) as con:
             visible = visible_case_rows(con, actor, 'insights.read')
         cases = [
-            {key: row[key] for key in (
-                'grievance_id', 'category_id', 'broad_location', 'status',
-                'created_at', 'due_at', 'sensitive', 'identity_hiding',
-            )}
+            {
+                **{
+                    key: row[key]
+                    for key in (
+                        'grievance_id', 'category_id', 'broad_location', 'status',
+                        'created_at', 'due_at', 'sensitive', 'identity_hiding',
+                        'description_redacted',
+                    )
+                },
+                'geographic_scope': {
+                    key: str(row[key])
+                    for key in (
+                        'region_code', 'district_code', 'subdistrict_code', 'locality_code'
+                    )
+                    if row[key] is not None
+                },
+            }
             for row in visible
             if not row['sensitive'] and not row['identity_hiding']
         ]
@@ -2020,9 +2033,17 @@ def create_app(db_path=None,data_dir=None):
         if simulate_days_ahead == 0 and allowed_ids:
             _run_sla_scan(0, allowed_ids)
         clock=now()+timedelta(days=simulate_days_ahead)
-        return {'incident_candidates':incident_candidates(cases),'sla_alerts':sla_watch(cases,as_of=clock),
-                'analysis_mode':'DETERMINISTIC_BASELINE_NOT_PREDICTIVE_AI',
-                'simulated_clock':simulate_days_ahead>0,'simulated_days_ahead':simulate_days_ahead}
+        incident_result = incident_analysis(cases)
+        return {
+            'incident_candidates': incident_result['candidates'],
+            'incident_analysis': {
+                key: value for key, value in incident_result.items() if key != 'candidates'
+            },
+            'sla_alerts': sla_watch(cases, as_of=clock),
+            'analysis_mode': 'DETERMINISTIC_BASELINE_NOT_PREDICTIVE_AI',
+            'simulated_clock': simulate_days_ahead > 0,
+            'simulated_days_ahead': simulate_days_ahead,
+        }
 
     @app.post('/api/officer/sla/scan')
     def officer_sla_scan(

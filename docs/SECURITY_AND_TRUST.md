@@ -81,6 +81,13 @@
 - The graph action node only reports an already-persisted result; it cannot create grievances, work orders, routing, or closure. No operational mutation is performed by intake or an unconfirmed graph run. Sensitive cases and unresolved jurisdiction remain in human review; no automatic closure is introduced.
 - Confirmation responses expose only continuation status, error class, opaque IDs, and sanitized audit-node names. The grievance database remains authoritative if advisory continuation is unavailable.
 
+## RootCause Radar candidate safeguards (Task 4D)
+
+- Incident analysis receives only cases visible under centralized authorization and excludes sensitive/identity-hidden cases before semantic encoding. It uses redacted complaint text locally and requires matching Category Master category, validated same-district locality/subdistrict, temporal proximity, and an E5 similarity threshold.
+- Unresolved geography, missing timestamps/descriptions, or unavailable E5 inference produce no candidate groups; there is no category-only or free-text-locality fallback. Inputs are capped and truncation is surfaced.
+- Candidate scores are uncalibrated ranking aids, not probabilities or evidence of causation. Groups retain every grievance ID and require human review; merge/split and status operations remain separately authorized and never mutate member grievance states or close cases.
+- Synthetic positive/negative controls showed weak Hindi/Marathi separation for semantically related but distinct same-category complaints. The feature remains candidate triage only; duplicate precision/recall is not validated.
+
 ## ProofLock evidence model
 
 - Work order *created* ≠ work completed.
