@@ -337,3 +337,22 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - No genuine labeled English/Hindi/Marathi audio fixtures or reference transcripts are present; WER/CER and real-speech accuracy/latency are **not measured**. The generated silence fixtures test consent/fallback boundaries only.
 - Only **1.1 GB free memory of 15.71 GB total** was available. Real ASR inference was not run to avoid risking the shared Windows environment. Cache resolution and request fallback are covered by isolated tests.
 - Public trace publishing and external observability remain unconfigured; no trace URL exists. Full offline backend regression remains pending for the combined 4A–4F checkpoint.
+
+## 2026-12-05 (Unified integration checkpoint, integration/nivaran-v4-unified)
+
+### Integration commits
+- Group 2 checkpoint: `cb2e43361571097a107e15768168d4a55379f1fa` (`feature/backend-v4`) — voice, observability, hybrid AI/RAG, graph, incident and SLA implementation.
+- Group 3 checkpoint: `771bc40e605e43853f4731afa82c073fb16ba7e8` (`feature/backend-v4-innovations`) — ProofLock deadlines, private evidence, Setu, Saathi, account recovery and research workflows.
+- Unified merge: `94b253a` (`integration/nivaran-v4-unified`) — merged both candidates semantically; `main.py` preserved both scheduled SLA reminders and local observability, router registration and ProofLock imports.
+
+### Verified evidence
+- Group 3 focused innovations: **11 passed** in 104.60 seconds.
+- Unified full offline backend regression: **258 passed**, 1 Pydantic warning, in 769.33 seconds.
+- Unified OpenAPI: **111 operations across 105 paths**. This preserves the original 91 operations and all 108 recorded Group 3 operations, with three implemented additions: `POST /api/officer/grievances/{gid}/approve-verified-resolution`, `GET /api/setu/drafts/{draft_id}`, and `GET /api/saathi/consents/{cid}`.
+- Frozen V2 geography database SHA-256 verified unchanged: `C09502915EC2C572B2F6E56B374778CC9FC78090D23A6BBDA12FC5C7AFDF197E`.
+- Private evidence restart, version, ownership, corruption, quota-adjacent validation and transaction tests passed.
+
+### Genuine blockers
+- No labeled EN/HI/MR speech fixtures are available; WER/CER and real-speech latency remain unmeasured.
+- Stable real generative inference remains blocked by CPU-only PyTorch and the prior Windows native access violation evidence. Provider-`none` tests do not prove AI quality.
+- Public trace publishing remains blocked by missing external credentials and no authorized public URL.

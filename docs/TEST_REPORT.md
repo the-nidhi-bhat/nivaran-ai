@@ -9,6 +9,22 @@
 
 > This is a historical regression snapshot. The dated V4.0 Task 4F checkpoint below supersedes its voice/observability status and test totals. For current request shapes and authorization, use `docs/API_CONTRACT.md`.
 
+## Unified integration checkpoint (2026-12-05)
+
+**Branch**: `integration/nivaran-v4-unified`
+**Group 2 commit**: `cb2e43361571097a107e15768168d4a55379f1fa`
+**Group 3 candidate**: `771bc40e605e43853f4731afa82c073fb16ba7e8`
+**Unified merge**: `94b253a`
+**Command**: `PYTHONPATH=backend HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 NIVARAN_LLM_PROVIDER=none NIVARAN_USE_E5=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 py -3.11 -u -m pytest backend/tests --failed-first -q --tb=short`
+
+**Result**: 258 passed, 1 Pydantic warning, in 769.33 seconds (12:49).
+
+**Focused innovations**: 11 passed in 104.60 seconds after merging. OpenAPI inventory: 111 operations across 105 paths. The unified merge preserves the original 91 operations and the 108-operation verified Group 3 inventory; it exposes three additional operations: protected-resolution approval, Setu draft retrieval, and Saathi consent detail retrieval.
+
+**Privacy and geography**: Private evidence tests passed restart, version, ownership, corruption and transaction checks. The frozen V2 geographic snapshot remained unchanged with SHA-256 `C09502915EC2C572B2F6E56B374778CC9FC78090D23A6BBDA12FC5C7AFDF197E`.
+
+**Remaining blockers**: genuine EN/HI/MR WER/CER is not measured because labeled recordings are unavailable. Real Qwen/generative inference remains constrained by CPU-only PyTorch and the prior Windows native access violation. Public observability credentials and a public trace URL are not configured.
+
 ## V4.0 Task 4F focused checkpoint (2026-12-05)
 
 **Command**: `$env:PYTHONPATH='backend'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; $env:NIVARAN_LLM_PROVIDER='none'; $env:NIVARAN_USE_E5='0'; py -3.11 -m pytest backend\tests\test_integration_m1_m8.py::test_intake_draft_returns_structured_recommendation_no_submit backend\tests\test_integration_m1_m8.py::test_verified_citizen_confirmation_resumes_linked_graph_without_duplicate_case backend\tests\test_integration_m1_m8.py::test_case_memory_has_semantic_metadata_and_safe_shape backend\tests\test_integration_m1_m8.py::test_agent_tool_outcome_trace_does_not_log_request_payload backend\tests\test_integration_m1_m8.py::test_agent_case_scope_denial_is_traced_without_case_data backend\tests\test_integration_m1_m8.py::test_voice_transcribe_requires_consent backend\tests\test_integration_m1_m8.py::test_voice_transcribe_rejects_bad_format backend\tests\test_integration_m1_m8.py::test_voice_transcribe_missing_local_model_uses_manual_fallback backend\tests\test_integration_m1_m8.py::test_voice_transcriber_uses_cache_only_model_path backend\tests\test_integration_m1_m8.py::test_voice_transcriber_uses_required_files_from_incomplete_cached_snapshot backend\tests\test_integration_m1_m8.py::test_voice_trace_contains_metadata_only backend\tests\test_dispute_recovery_and_sla.py::test_sla_scan_persists_pre_breach_escalation_idempotently backend\tests\test_dispute_recovery_and_sla.py::test_sla_insights_are_read_only_and_include_operational_risk_context backend\tests\test_llm_adapter.py -q --tb=short`

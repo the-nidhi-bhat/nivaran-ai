@@ -59,6 +59,30 @@ Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_
 | GET | `/api/auditor/dashboard` | Auditor | In-scope read-only case metrics |
 | GET | `/api/auditor/audit` | Auditor | Filtered and paginated in-scope audit events; protected reasons and staff identities are redacted |
 
+## Group 3 innovation contracts
+
+| Method | Endpoint | Authorization and behavior |
+|---|---|---|
+| POST | `/api/auth/password` | Authenticated account changes its password and revokes its existing sessions. |
+| POST | `/api/auth/recovery-code` | Authenticated account issues a short-lived single-use recovery code; the raw code is shown once. |
+| POST | `/api/auth/recover` | Unauthenticated recovery consumes a valid code once, changes the password and revokes sessions; it does not disclose account existence or staff identity. |
+| POST | `/api/auth/staff/{target}/authorize-recovery` | Current regional administrator explicitly authorizes controlled staff recovery. |
+| GET/DELETE | `/api/auth/sessions`, `/api/auth/sessions/{sid}` | Authenticated account lists or revokes its own sessions. |
+| POST | `/api/private-evidence/cases/{gid}` | Owning citizen or authorized staff uploads a validated private evidence version; returns metadata and a versioned SHA-256 digest only. |
+| GET | `/api/private-evidence/{eid}/versions/{version}` | Owner or authorized staff retrieves an exact private evidence version; unauthorized and corrupted retrieval fail safely. |
+| POST | `/api/setu/sync` | Authenticated citizen submits stable offline operation identifiers atomically; repeated operations return their original receipt and business effect is not duplicated. |
+| GET | `/api/setu/drafts/{draft_id}` | Authenticated citizen reads a Setu-linked canonical draft it owns. |
+| GET | `/api/setu/receipts/{operation_id}` | Owning citizen retrieves the persisted Setu batch outcome or lost-response result. |
+| POST | `/api/saathi/consents` | Represented citizen grants a bounded, expiring assisted-draft consent. |
+| GET/DELETE | `/api/saathi/consents/{cid}` | Citizen reads or revokes a consent; only the represented citizen may use final confirmation. |
+| POST | `/api/saathi/consents/{cid}/draft` | Authorized helper performs clarification/draft actions only; confirmation remains denied to the helper. |
+| GET | `/api/trust/cases/{gid}` | Authorized officer, administrator or auditor retrieves policy certificates and sanitized decision records for an in-scope case. |
+| POST | `/api/research/policy-simulation` | Authorized regional administrator runs an immutable shadow policy scenario; it does not mutate a case. |
+| GET | `/api/research/cases/{gid}/replay` | Authorized actor retrieves a safe replay of persisted case transitions without changing state. |
+| POST | `/api/officer/grievances/{gid}/approve-verified-resolution` | Explicitly delegated protected-case reviewer or regional administrator completes mandatory ProofLock verification without automatically closing outside the deterministic policy path. |
+
+Private evidence supports restart-persistent versioning, SHA-256 integrity metadata and private storage. Setu operations use optimistic versions and canonical grievance mutations. Saathi consent grants expire, revoke and are attributed; the helper may draft but cannot impersonate citizen confirmation. Trust Trail records remain metadata-only and do not publish raw complaint text or private evidence.
+
 ## Request / response contract
 
 Create draft:

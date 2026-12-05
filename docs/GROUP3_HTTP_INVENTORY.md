@@ -1,6 +1,6 @@
 # Group 3 HTTP inventory
 
-Baseline 38f14d1696140b3d0304f8dc6c966e87d1655294 has 91 operations across 86 paths. Innovations has 108 operations across 103 paths. Removed operations: 0.
+Baseline 38f14d1696140b3d0304f8dc6c966e87d1655294 has 91 operations across 86 paths. The verified Group 3 candidate has 108 operations across 103 paths. The unified branch exposes 111 operations across 105 paths, preserving every baseline and Group 3 operation and adding three implemented route pairs. Removed operations: 0.
 
 | Method | Path | Origin |
 |---|---|---|
@@ -65,6 +65,7 @@ Baseline 38f14d1696140b3d0304f8dc6c966e87d1655294 has 91 operations across 86 pa
 | GET | `/api/officer/dashboard` | Baseline |
 | GET | `/api/officer/grievances/{gid}/review` | Baseline |
 | POST | `/api/officer/grievances/{gid}/review` | Baseline |
+| POST | `/api/officer/grievances/{gid}/approve-verified-resolution` | Group 3 |
 | POST | `/api/officer/grievances/{grievance_id}/corrective-actions` | Baseline |
 | GET | `/api/officer/grievances/{grievance_id}/workbench` | Baseline |
 | GET | `/api/officer/insights` | Baseline |
@@ -79,10 +80,12 @@ Baseline 38f14d1696140b3d0304f8dc6c966e87d1655294 has 91 operations across 86 pa
 | GET | `/api/research/cases/{gid}/replay` | Group 3 |
 | POST | `/api/research/policy-simulation` | Group 3 |
 | GET | `/api/saathi/consent-text` | Group 3 |
+| GET | `/api/saathi/consents/{cid}` | Group 3 |
 | POST | `/api/saathi/consents` | Group 3 |
 | DELETE | `/api/saathi/consents/{cid}` | Group 3 |
 | POST | `/api/saathi/consents/{cid}/draft` | Group 3 |
 | GET | `/api/setu/receipts/{operation_id}` | Group 3 |
+| GET | `/api/setu/drafts/{draft_id}` | Group 3 |
 | POST | `/api/setu/sync` | Group 3 |
 | GET | `/api/trust/cases/{gid}` | Group 3 |
 | POST | `/api/voice/transcribe` | Baseline |
