@@ -110,6 +110,114 @@ def test_fallback_never_returns_protected_records(monkeypatch):
         assert row["historical_grievance_id"] in eligible
 
 
+def test_bm25_unicode_and_category_location_filters():
+    built = {
+        "records": [
+            {
+                "grievance_id": "GRV-001",
+                "category_id": "C003",
+                "broad_location_taluka": "Bhokar",
+                "status": "OPEN",
+            },
+            {
+                "grievance_id": "GRV-002",
+                "category_id": "C008",
+                "broad_location_taluka": "Bhokar",
+                "status": "OPEN",
+            },
+            {
+                "grievance_id": "GRV-003",
+                "category_id": "C003",
+                "broad_location_taluka": "Hadgaon",
+                "status": "OPEN",
+            },
+        ],
+        "passages": [
+            "पाइपलाइन से पानी लगातार लीक हो रहा है",
+            "नाली जाम है और बारिश का पानी सड़क पर जमा है",
+            "पानी की पाइपलाइन में रिसाव की मरम्मत चाहिए",
+        ],
+    }
+
+    results, stats = query._rank_candidates(
+        "पाइपलाइन से पानी लीक हो रहा है",
+        built,
+        None,
+        k=5,
+        threshold=0.8,
+        category_id="C003",
+        allowed_locations=["Bhokar"],
+        strategy="bm25",
+    )
+
+    assert [row["historical_grievance_id"] for row in results] == ["GRV-001"]
+    assert results[0]["dense_score"] is None
+    assert "LEXICAL" in results[0]["basis"]
+    assert results[0]["bm25_score"] > 0
+    assert stats["eligible_records"] == 1
+
+
+def test_bm25_minimum_score_abstains_on_weak_overlap():
+    built = {
+        "records": [{
+            "grievance_id": "GRV-001",
+            "category_id": "C003",
+            "broad_location_taluka": "Bhokar",
+            "status": "OPEN",
+        }],
+        "passages": ["a distant star is visible"],
+    }
+
+    results, _ = query._rank_candidates(
+        "a star is far away",
+        built,
+        None,
+        k=5,
+        threshold=query.DEFAULT_MIN_COSINE,
+        strategy="bm25",
+        min_bm25_score=query.MIN_BM25_SCORE,
+    )
+
+    assert results == []
+
+
+def test_rrf_combines_dense_and_bm25_without_exposing_text():
+    np = pytest.importorskip("numpy")
+    built = {
+        "records": [
+            {
+                "grievance_id": "GRV-001",
+                "category_id": "C003",
+                "broad_location_taluka": "Bhokar",
+                "status": "OPEN",
+            },
+            {
+                "grievance_id": "GRV-002",
+                "category_id": "C003",
+                "broad_location_taluka": "Bhokar",
+                "status": "OPEN",
+            },
+        ],
+        "passages": ["water pipe leakage", "water supply disruption"],
+        "matrix": np.asarray([[0.94, 0.1], [0.85, 0.2]], dtype="float32"),
+    }
+
+    results, stats = query._rank_candidates(
+        "water pipe leaking",
+        built,
+        np.asarray([1.0, 0.0], dtype="float32"),
+        k=2,
+        threshold=0.8,
+    )
+
+    assert stats["ranking_method"] == "reciprocal_rank_fusion"
+    assert results
+    assert results[0]["dense_score"] >= 0.8
+    assert results[0]["bm25_score"] > 0
+    assert results[0]["rrf_score"] == results[0]["score"]
+    assert all("complaint_text" not in row and "resolution_text" not in row for row in results)
+
+
 def test_package_contains_no_network_or_llm_imports():
     package = Path(index.__file__).parent
     forbidden = {
@@ -159,7 +267,11 @@ def test_semantic_ranking_returns_ranked_source_ids():
     assert set(ids) <= eligible
     scores = [r["score"] for r in result["results"]]
     assert scores == sorted(scores, reverse=True)
-    assert scores[-1] >= result["threshold"]
+    assert all(
+        row["dense_score"] is None or row["dense_score"] >= result["threshold"]
+        for row in result["results"]
+    )
+    assert result["ranking_method"] == "reciprocal_rank_fusion"
     assert all(r["category_id"].startswith("C") for r in result["results"])
     for row in result["results"]:
         assert "complaint_text" not in row and "resolution_text" not in row
@@ -168,14 +280,17 @@ def test_semantic_ranking_returns_ranked_source_ids():
 def test_multilingual_queries_return_semantic_results():
     queries = {
         "hi": "सड़क पर बदहाल गड्ढा है, पानी से लोग लोग रहे हैं।",
-        "mr": "गाव सद्य जाणारा खालीन चाराच्यामान राज्याअत्याव योग्य खाली झाले.",
+        "mr": "पाण्याच्या पाइपलाइनमधून सतत गळती होत आहे.",
         "mixed": "Bhokar mein paani ki pipeline toot gayi hai, पानी की सड़क से लीक हो रही है.",
     }
     for language, text in queries.items():
         result = _semantic_search(text, k=5)
         assert result["retrieval_status"] == "OK", f"{language}: {result['retrieval_status']}"
         assert result["results"], language
-        assert all(r["score"] >= result["threshold"] for r in result["results"])
+        assert all(
+            r["dense_score"] is None or r["dense_score"] >= result["threshold"]
+            for r in result["results"]
+        )
 
 
 def test_unrelated_query_returns_no_relevant_results():

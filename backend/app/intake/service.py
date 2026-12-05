@@ -1,13 +1,13 @@
-"""Smart Complaint Assistant — structured draft service (M2, semantic-enhanced lexical).
+"""Smart Complaint Assistant — structured draft service (M2, hybrid retrieval).
 
-Milestone M2, Task 1: baseline lexical structured-draft generation with semantic
-classifier integration (M2 Task 3).
+Milestone M2, Task 1: structured-draft generation with semantic classifier integration
+and shared E5/BM25 retrieval (M2 Task 3).
 
 Responsibilities (recommendation-only):
 - Normalize the citizen's raw description via `app.retrieval.embed.normalize_text`.
 - Redact demo-grade PII before any retrieval/embedding via `app.retrieval.index.redact`.
-- Attempt semantic classification via the Category Master-first classifier
-  (E5 embeddings when available, lexical fallback otherwise).
+- Attempt semantic classification via the Category Master-first classifier and shared
+  hybrid retrieval (E5 embeddings when available, BM25 fallback otherwise).
 - Return the structured draft dict for the deterministic draft -> confirm -> policy -> ProofLock chain.
 
 Safety boundaries honoured here:
@@ -260,7 +260,7 @@ class IntakeService:
                           not classifier_result.get("auto_resolution_allowed", True)
             source_mode = classifier_result.get("retrieval_status", "E5_SEMANTIC")
         # -----------------------------------------------------------------
-        # Step 7: Fall back to lexical retrieval via the existing index
+        # Step 7: Resolve the shared retrieval context when the classifier is unavailable
         # -----------------------------------------------------------------
         else:
             from app.intake.classify import resolve_category as _resolve_category

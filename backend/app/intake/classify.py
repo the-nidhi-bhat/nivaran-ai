@@ -1,8 +1,8 @@
 """Category resolution and retrieval assistance for Smart Complaint Assistant (M2 Task 3).
 
 Responsibilities:
-- Retrieve a small lexical baseline context via `app.retrieval.query.search`
-  (honestly labelled; no semantic RAG claimed when model is absent).
+- Retrieve a small hybrid E5/BM25 context via `app.retrieval.query.search`
+  (honestly labelled; BM25 fallback never claims semantic RAG).
 - Resolve the retrieved category against the Category Master fields.
 - Return a classification result with confidence and abstention reasoning.
 - CI-safe: no model imports at module level; retrieval degrades gracefully.
@@ -18,7 +18,7 @@ Safety boundaries:
 
 from __future__ import annotations
 
-from typing import Sequence
+from pathlib import Path
 
 from app.policy import MIN_CONFIDENCE
 from app.retrieval import embed, query as retrieval_query
@@ -31,7 +31,7 @@ def retrieve_context(
     k: int = 3,
     data_dir: str | Path | None = None,
 ) -> dict:
-    """Retrieve lexical-baseline context for a citizen's raw complaint description.
+    """Retrieve shared hybrid context for a citizen's raw complaint description.
 
     Returns a dict with keys: mode, is_semantic_rag, model, retrieval_status,
     threshold, fallback_reason, results, stats.  Every status is one of:
@@ -59,8 +59,6 @@ def resolve_category(
 
     Fail-closed: no results → abstention.  Protected category → abstention.
     """
-    import json as _json
-
     results = context.get("results") or []
     mode = context.get("mode") or "lexical_fallback"
 
@@ -97,7 +95,11 @@ def resolve_category(
 
     top = results[0]
     cat_id = top.get("category_id")
-    raw_score = top.get("score") or 0.0
+    raw_score = (
+        top.get("dense_score") or 0.0
+        if "dense_score" in top
+        else top.get("score") or 0.0
+    )
 
     # Protect against missing category IDs
     if not cat_id:

@@ -109,7 +109,11 @@ def test_scoped_queue_dashboard_and_workbench_advisory(client):
     body = workbench.json()
     assert body["ai_advisory"]["workflow_authority"] == "NONE"
     assert body["policy"]["human_review_required"] is False
-    assert body["case_memory"]["retrieval_mode"] == "LEXICAL_BASELINE_NOT_VECTOR_RAG"
+    assert body["case_memory"]["retrieval_mode"] in (
+        "LEXICAL_BASELINE_NOT_VECTOR_RAG",
+        "SEMANTIC_RAG",
+    )
+    assert body["case_memory"]["ranking_method"] in ("bm25", "reciprocal_rank_fusion")
     assert "9876543210" not in workbench.text
     assert "person@example.test" not in workbench.text
     assert client.get(

@@ -20,7 +20,7 @@ Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_
 | POST | `/api/grievances/{gid}/feedback` | Owning citizen session or legacy tracking token | Backward-compatible `fixed` feedback plus `resolution=partial`; partial or disputed outcomes cannot close the case |
 | GET | `/api/officer/queue` | Authenticated officer, regional admin, or auditor | Only in-scope cases; supports `search`, `status`, `category_id`, `department_id`, `overdue`, `page`, and `limit`; protected cases remain sanitized |
 | GET | `/api/officer/dashboard` | Authenticated officer or regional admin | Scoped status, SLA, notification, and personal workload counts |
-| GET | `/api/officer/grievances/{gid}/workbench` | Authorized officer, regional admin, or delegated protected reviewer | Policy reasons, retrieval-based AI advisory, lexical Case Memory, review status, work orders, and sanitized Trust Trail |
+| GET | `/api/officer/grievances/{gid}/workbench` | Authorized officer, regional admin, or delegated protected reviewer | Policy reasons, retrieval-based AI advisory, hybrid Case Memory (BM25-only fallback when E5 is unavailable), review status, work orders, and sanitized Trust Trail |
 | POST | `/api/officer/work-orders/{order_id}/claim` | Authorized officer | Atomically claims an unassigned in-scope work order; completion is restricted to its assignee when claimed |
 | POST | `/api/admin/grievances/{gid}/assignment` | In-scope regional administrator | Assigns/reassigns an active officer or transfers department only when the receiving officer is authorized for the same case jurisdiction |
 | POST | `/api/officer/work-orders/{order_id}/complete` | Authorized officer or regional admin session | Saves a completion **assertion**, not resolution; protected cases require active review delegation |
@@ -33,7 +33,7 @@ Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_
 | POST | `/api/incident-groups/{incident_id}/status` | Authorized officer or regional administrator | Updates incident coordination status; resolving a group requires every member grievance to already be closed and never closes individual grievances |
 | GET | `/api/officer/grievances/{gid}/review` | Explicitly delegated officer or regional administrator | Returns a sanitized protected-case review context; identity-hidden descriptions remain withheld |
 | POST | `/api/officer/grievances/{gid}/review` | Authorized officer or regional administrator session | Applies a human review decision; protected cases require explicit jurisdiction-scoped delegation |
-| GET | `/api/officer/case-memory/{gid}` | Authorized officer or regional admin session | Supporting lexical retrieval for an in-scope non-protected case; auditors and protected cases are denied |
+| GET | `/api/officer/case-memory/{gid}` | Authorized officer or regional admin session | Supporting hybrid retrieval for an in-scope non-protected case; BM25-only fallback is explicitly labeled; auditors and protected cases are denied |
 | POST | `/api/agent/run` | Citizen session/tracking token or authenticated staff session, per action | Citizen actions retain owner/tracking checks; staff actions enforce role, geography, department, and workflow policy |
 | POST | `/api/agent/converse` | Authenticated account session | Advisory-only analysis. LLM inference is disabled by default; explicit local opt-in uses cached files only. External inference is blocked for grievance data. Any suggested category policy metadata is read from the Category Master. |
 | POST | `/api/agent/graph/run` | Officer or regional administrator session | Runs an advisory workflow; caller confirmation cannot replace the citizen confirm endpoint |
@@ -86,6 +86,12 @@ Evidence metadata accepts `idempotency_key`, `evidence_type` (`text`, `photo`, `
 Regional administrators may delegate protected review only to an active officer or regional administrator role they are authorized to provision. The delegation is validated against the grantor's and reviewer's explicit V2 geographic scopes, cannot be granted to oneself, and is auditable/revocable. It grants only protected review, dispute-clearance, and completion-assertion actions in that scope; it never grants auditor mutations or automatic closure. The review context omits account identity; identity-hiding complaint text is withheld.
 
 Operational requests use `Authorization: Bearer <access_token>`. `X-Demo-Admin-Key` is not an authorization mechanism; requests that rely on it are unauthenticated.
+
+## Case Memory and retrieval (M1)
+
+The officer workbench, `/api/officer/case-memory/{gid}`, citizen intake recommendations, and the authorized `get_case_status` agent action use the shared retrieval service. With the cached local `intfloat/multilingual-e5-small` model available, it combines E5 dense similarity and Unicode-aware BM25 using reciprocal-rank fusion. The current development thresholds are cosine `0.84` and BM25 `4.0`; they were checked against eight hand-authored category fixtures and two out-of-scope smoke queries only, so are not production-calibrated. If local E5 is disabled or unavailable, the service returns thresholded BM25-only results with `is_semantic_rag=false` and an explicit fallback reason; it never labels lexical retrieval as semantic.
+
+Supporting-case items expose only historical grievance ID, category/status metadata, rank `score`/`rrf_score`, nullable `dense_score` and `bm25_score`, retrieval `basis`, and a short explanation. BM25-only evidence never becomes a category-confidence value; the classifier abstains without a dense score. Complaint and resolution text are not returned. Response `stats` omit local cache paths. Category filters use Category Master IDs; case-memory operational results also apply the case's exact stored incident-location filter. An unresolved or absent case location produces no geographic matches. Protected history is excluded before indexing and again defensively at the officer route. Scores describe ranking only, not outcome quality, duplicate certainty, or policy authorization.
 
 ## Error semantics and failure rules
 

@@ -56,7 +56,7 @@ from .policy import (
     evaluate_category_policy,
     requires_human_review,
 )
-from .insights import case_memory, incident_candidates, sla_watch
+from .insights import incident_candidates, sla_watch
 from .retrieval.query import search as retrieval_search
 
 FRONTEND_PATH = Path(__file__).resolve().parents[2] / 'frontend' / 'index.html'
@@ -600,13 +600,18 @@ def create_app(db_path=None,data_dir=None):
                 'historical_grievance_id': r.get('historical_grievance_id'),
                 'category_id': r.get('category_id'),
                 'score': r.get('score'),
+                'rrf_score': r.get('rrf_score'),
+                'dense_score': r.get('dense_score'),
+                'bm25_score': r.get('bm25_score'),
                 'past_status': r.get('past_status', ''),
                 'basis': r.get('basis', ''),
+                'retrieval_explanation': r.get('retrieval_explanation'),
             })
         return {
             'mode': ctx.get('mode'),
             'is_semantic_rag': bool(ctx.get('is_semantic_rag')),
             'retrieval_status': ctx.get('retrieval_status'),
+            'ranking_method': ctx.get('ranking_method'),
             'model': ctx.get('model'),
             'threshold': ctx.get('threshold'),
             'fallback_reason': ctx.get('fallback_reason'),
@@ -2196,16 +2201,33 @@ def create_app(db_path=None,data_dir=None):
                 row = authorize_case_action(con, actor, gid, 'case_memory.read')
                 if row['sensitive'] or row['identity_hiding']:
                     raise HTTPException(403,'Protected case: do not expose through general case-memory endpoint')
-                history = [dict(r) for r in con.execute(
-                    '''SELECT grievance_id, complaint_text, category_id, broad_location_taluka,
-                              status, resolution_text, sensitive, identity_hiding
-                       FROM history_cases WHERE sensitive=0 AND identity_hiding=0'''
-                )]
-            from .insights import case_memory
+            retrieval = retrieval_search(
+                row['description_redacted'],
+                k=5,
+                data_dir=source,
+                category_id=row['category_id'],
+                allowed_locations=[row['broad_location']] if row['broad_location'] else [],
+            )
             return {
                 'grievance_id': gid,
-                'retrieval_mode': 'LEXICAL_BASELINE_NOT_VECTOR_RAG',
-                'supporting_cases': case_memory(dict(row), history),
+                'retrieval_mode': (
+                    'SEMANTIC_RAG' if retrieval['is_semantic_rag']
+                    else 'LEXICAL_BASELINE_NOT_VECTOR_RAG'
+                ),
+                'retrieval_status': retrieval['retrieval_status'],
+                'ranking_method': retrieval['ranking_method'],
+                'fallback_reason': retrieval['fallback_reason'],
+                'supporting_cases': [
+                    {
+                        key: item.get(key)
+                        for key in (
+                            'historical_grievance_id', 'category_id', 'score', 'rrf_score',
+                            'dense_score', 'bm25_score', 'past_status', 'basis',
+                            'retrieval_explanation',
+                        )
+                    }
+                    for item in retrieval['results']
+                ],
             }
 
         elif action == 'clear_dispute':
@@ -2323,7 +2345,7 @@ def create_app(db_path=None,data_dir=None):
     def officer_case_memory(gid: str, actor: Actor = Depends(get_actor)):
         # Privacy-filtered case memory: semantic retrieval when available, lexical fallback.
         validate_gid(gid)
-        data_dir = Path(os.environ.get('NIVARAN_DATA_DIR', DEFAULT_DATA_DIR))
+        data_dir = source
         with connect(app.state.db_path) as con:
             grievance = case_for_authorization(con, gid)
             if not grievance:
@@ -2339,7 +2361,13 @@ def create_app(db_path=None,data_dir=None):
             }
 
         query_text = (grievance['description_redacted'] or '').strip()
-        search_result = retrieval_search(query_text, k=5, data_dir=data_dir)
+        search_result = retrieval_search(
+            query_text,
+            k=5,
+            data_dir=data_dir,
+            category_id=grievance['category_id'],
+            allowed_locations=[grievance['broad_location']] if grievance['broad_location'] else [],
+        )
 
         # Defensive: exclude any protected/sensitive records from result exposure.
         raw_results = [r for r in (search_result.get('results') or []) if r.get('historical_grievance_id') not in protected_ids]
@@ -2351,8 +2379,12 @@ def create_app(db_path=None,data_dir=None):
                 'historical_grievance_id': r.get('historical_grievance_id'),
                 'category_id': r.get('category_id'),
                 'score': r.get('score'),
+                'rrf_score': r.get('rrf_score'),
+                'dense_score': r.get('dense_score'),
+                'bm25_score': r.get('bm25_score'),
                 'past_status': r.get('past_status', ''),
                 'basis': r.get('basis', ''),
+                'retrieval_explanation': r.get('retrieval_explanation'),
             })
 
         mode = search_result.get('mode', 'lexical_fallback')
@@ -2363,6 +2395,7 @@ def create_app(db_path=None,data_dir=None):
             'retrieval_mode': retrieval_mode,
             'mode': mode,
             'is_semantic_rag': is_semantic,
+            'ranking_method': search_result.get('ranking_method'),
             'retrieval_status': search_result.get('retrieval_status'),
             'model': search_result.get('model'),
             'threshold': search_result.get('threshold'),

@@ -23,7 +23,6 @@ from .authorization import (
     visible_case_rows,
 )
 from .db import atomic_transaction, connect
-from .insights import case_memory
 from .policy import CategoryPolicy, requires_human_review
 
 
@@ -401,15 +400,6 @@ def officer_workbench(
                    FROM categories"""
             )
         }
-        history = [] if protected else [
-            dict(item)
-            for item in con.execute(
-                """SELECT grievance_id, complaint_text, category_id,
-                          COALESCE(broad_location_taluka, '') AS broad_location_taluka,
-                          status, resolution_text,
-                          sensitive, identity_hiding FROM history_cases"""
-            )
-        ]
         dispute = con.execute(
             """SELECT action, note, created_at FROM dispute_records
                WHERE grievance_id=? ORDER BY created_at DESC LIMIT 1""",
@@ -445,26 +435,34 @@ def officer_workbench(
     if protected:
         memory = {"available": False, "reason": "PROTECTED_CASE"}
     else:
-        memory_results = case_memory(
-            {
-                "description_redacted": row["description_redacted"],
-                "category_id": row["category_id"],
-                "broad_location": row["broad_location"],
-            },
-            history,
+        from .retrieval.query import search
+
+        retrieval = search(
+            row["description_redacted"],
+            k=5,
+            data_dir=request.app.state.data_dir,
+            category_id=row["category_id"],
+            allowed_locations=[row["broad_location"]] if row["broad_location"] else [],
         )
         memory = {
             "available": True,
-            "retrieval_mode": "LEXICAL_BASELINE_NOT_VECTOR_RAG",
+            "retrieval_mode": (
+                "SEMANTIC_RAG" if retrieval["is_semantic_rag"]
+                else "LEXICAL_BASELINE_NOT_VECTOR_RAG"
+            ),
+            "retrieval_status": retrieval["retrieval_status"],
+            "ranking_method": retrieval["ranking_method"],
+            "fallback_reason": retrieval["fallback_reason"],
             "supporting_cases": [
                 {
-                    key: item[key]
+                    key: item.get(key)
                     for key in (
-                        "historical_grievance_id", "category_id", "score",
-                        "past_status", "basis",
+                        "historical_grievance_id", "category_id", "score", "rrf_score",
+                        "dense_score", "bm25_score", "past_status", "basis",
+                        "retrieval_explanation",
                     )
                 }
-                for item in memory_results
+                for item in retrieval["results"]
             ],
         }
     if protected:

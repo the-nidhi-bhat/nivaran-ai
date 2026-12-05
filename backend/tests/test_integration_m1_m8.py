@@ -101,8 +101,25 @@ def test_case_memory_has_semantic_metadata_and_safe_shape(client):
         assert 'historical_grievance_id' in sc
         assert 'score' in sc
         assert 'basis' in sc
+        assert 'retrieval_explanation' in sc
         assert 'complaint_text' not in sc
         assert 'description_private' not in sc
+
+    agent = client.post('/api/agent/run', headers=client.admin_headers, json={
+        'action': 'get_case_status',
+        'payload': {'grievance_id': gid},
+    })
+    assert agent.status_code == 200, agent.text
+    agent_data = agent.json()
+    assert agent_data['retrieval_mode'] in (
+        'LEXICAL_BASELINE_NOT_VECTOR_RAG',
+        'SEMANTIC_RAG',
+    )
+    assert agent_data['ranking_method'] in ('bm25', 'reciprocal_rank_fusion')
+    assert all(
+        'complaint_text' not in item and 'resolution_text' not in item
+        for item in agent_data['supporting_cases']
+    )
 
 
 def test_case_memory_protected_still_403(client):

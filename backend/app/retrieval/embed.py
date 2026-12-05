@@ -10,10 +10,14 @@ Design rules for this module:
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import os
 import re
 import unicodedata
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
 
 # E5 requires explicit prefixes; sentence-transformers does not add them for us.
 MODEL_NAME = os.environ.get("NIVARAN_EMBED_MODEL", "intfloat/multilingual-e5-small")
@@ -68,13 +72,54 @@ def get_encoder():
     try:
         from sentence_transformers import SentenceTransformer
 
-        _encoder = SentenceTransformer(MODEL_NAME)
+        _encoder = SentenceTransformer(
+            MODEL_NAME,
+            revision=os.environ.get("NIVARAN_EMBED_MODEL_REVISION", "main"),
+            local_files_only=True,
+            trust_remote_code=False,
+        )
     except Exception as exc:  # offline, corrupt cache, disk error -> honest fallback
         raise ModelUnavailable(f"could not load embedding model {MODEL_NAME!r}: {exc}") from exc
     return _encoder
 
 
-def encode(texts: list[str], kind: str) -> "object":
+@lru_cache(maxsize=4)
+def _model_cache_fingerprint(model_name: str, revision: str) -> str:
+    model_path = Path(model_name)
+    if model_path.is_dir():
+        snapshot = model_path
+        resolved_revision = str(model_path.resolve())
+    else:
+        try:
+            from huggingface_hub import constants
+
+            repository = Path(constants.HF_HUB_CACHE) / f"models--{model_name.replace('/', '--')}"
+            reference = repository / "refs" / revision
+            resolved_revision = reference.read_text(encoding="utf-8").strip() if reference.is_file() else revision
+            snapshot = repository / "snapshots" / resolved_revision
+        except Exception:
+            return f"{model_name}@{revision}:unresolved"
+    if not snapshot.is_dir():
+        return f"{model_name}@{revision}:missing"
+
+    digest = hashlib.sha256()
+    digest.update(f"{model_name}@{revision}:{resolved_revision}".encode("utf-8"))
+    for path in sorted(snapshot.rglob("*")):
+        if path.is_file():
+            stat = path.stat()
+            digest.update(
+                f"{path.relative_to(snapshot)}:{stat.st_size}:{stat.st_mtime_ns}".encode("utf-8")
+            )
+    return digest.hexdigest()
+
+
+def model_cache_fingerprint() -> str:
+    """Fingerprint the selected cached model snapshot without network access."""
+    revision = os.environ.get("NIVARAN_EMBED_MODEL_REVISION", "main")
+    return _model_cache_fingerprint(MODEL_NAME, revision)
+
+
+def encode(texts: list[str], kind: str) -> Any:
     """Encode texts as normalized float32 vectors. kind is 'query' or 'passage'."""
     if kind not in ("query", "passage"):
         raise ValueError(f"unknown encode kind: {kind!r}")

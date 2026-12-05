@@ -18,7 +18,7 @@ def test_real_directory_and_full_joins(tmp_path, monkeypatch):
 def test_case_memory_heuristic_and_incident_proposals(tmp_path,monkeypatch):
     # Force deterministic lexical retrieval for this test (semantic RAG may be available in env)
     import app.main as main_mod
-    def _lexical_search(query_text, k=5, data_dir=None):
+    def _lexical_search(query_text, k=5, data_dir=None, **_filters):
         from app import insights
         from app.retrieval.index import load_history
         rows, _stats = load_history(data_dir)

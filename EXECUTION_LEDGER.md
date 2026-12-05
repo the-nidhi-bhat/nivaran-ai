@@ -244,3 +244,31 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 ### Limitations
 - Stable local LLM inference and fresh multilingual quality/latency/memory measurements remain blocked by CPU-only PyTorch and the prior crash/quality evidence. The deterministic, offline intake fallback remains available.
 - This checkpoint does not claim production-grade PII removal or cloud inference safety beyond explicitly blocking external grievance inference.
+
+## 2026-12-05 (Task 4B hybrid retrieval and Case Memory checkpoint, feature/backend-v4)
+
+### Changes
+- Reused the existing 800-record synthetic history and Category Master protection flags. Added the permitted 640-ID training filter to the shared index builder; the 91 protected rows in this training slice are excluded before ranking and retrieval.
+- Added Unicode-aware BM25 and dense multilingual E5 ranking with reciprocal-rank fusion, duplicate-ID-safe citations, Category Master category filtering, exact incident-location filtering, score explanations, and metadata-only evidence.
+- The versioned embedding cache now includes the selected cached model snapshot fingerprint. E5 loads in offline-only mode without remote code; model/cache failure falls back to thresholded BM25 with an explicit lexical-only status.
+- Routed citizen intake context, officer workbench Case Memory, `/api/officer/case-memory/{gid}`, and the authorized `get_case_status` agent action through the shared retrieval service. BM25-only evidence cannot be treated as category confidence; classification abstains without a dense score.
+- Retained the existing `retrieval_mode` response values and added `ranking_method`, component scores, and explanations. No method/path was intentionally added or removed.
+
+### Development evaluation (not holdout)
+- Ran `PYTHONPATH=backend; HF_HUB_OFFLINE=1; TRANSFORMERS_OFFLINE=1; NIVARAN_USE_E5=1; OMP_NUM_THREADS=2; MKL_NUM_THREADS=2; PYTHONIOENCODING=utf-8; py -3.11 -m app.retrieval.evaluate`.
+- Genuine local `intfloat/multilingual-e5-small` inference used the CPU-only PyTorch runtime. The 640 training IDs yielded 549 indexable records; 91 protected records were excluded. The cached vector matrix was 0.8 MB.
+- Cold model load: 24.375 s; cached index load: 0.030 s; 8-fixture batch query embedding: 0.182 s (0.022731 s/fixture); mean hybrid ranking: 0.015115 s/query; process working-set increase: 1,202.3 MB.
+- On eight hand-authored English/Hindi/Marathi category fixtures: dense-only category Hit@5/MRR = 0.625/0.625; raw BM25 = 0.25/0.25; hybrid = 0.75/0.75. Hybrid category recall@5 proxy was 0.151717. These are category-relevance proxies, not duplicate truth; hybrid missed the two road/pothole fixtures.
+- With the development thresholds (cosine 0.84 and BM25 4.0), hybrid returned no results for two out-of-scope smoke queries (0/2 false positives); raw BM25 returned results for one (1/2). This is not a calibrated rejection benchmark and must not be presented as production accuracy.
+- The evaluator confirmed metadata-only outputs and did not read holdout IDs or labels. No real duplicate labels exist, so duplicate precision/recall remain unmeasured.
+
+### Verification
+- Focused run: `py -3.11 -m pytest backend\tests\test_retrieval.py backend\tests\test_intake_service.py backend\tests\test_officer_operations.py backend\tests\test_dataset_and_insights.py backend\tests\test_integration_m1_m8.py -q --tb=short` — **51 passed, 1 failed** because a pre-existing Marathi test string was malformed and no longer met the stricter retrieval threshold. Replaced that invalid input with a grammatical Marathi pipeline-leak fixture; rerun `py -3.11 -m pytest backend\tests\test_retrieval.py::test_multilingual_queries_return_semantic_results -q --tb=short` — **1 passed in 27.49s**.
+- `py_compile` for the modified retrieval, intake, operations, and main modules — **passed**.
+- Pylance diagnostics for `query.py`, `evaluate.py`, `embed.py`, and `intake/classify.py` — **no diagnostics**.
+- Route inventory comparison against Task 4A `HEAD`: **91 source method/path decorators unchanged** (matching fingerprints); current OpenAPI exposes **91 operations across 86 paths**.
+- Complete offline backend regression remains reserved for the combined 4A–4F checkpoint.
+
+### Limitations
+- The small hand-authored development fixture set is suitable only for comparing these implementations and checking abstention paths. The current thresholds are provisional; only synthetic Nanded demonstration data is represented.
+- The E5 model is a 1.2 GB-class process-memory addition on this CPU-only environment. No extra model was downloaded.

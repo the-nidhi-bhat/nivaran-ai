@@ -21,7 +21,7 @@ from pathlib import Path
 from app.db import DEFAULT_DATA_DIR, read_csv
 from app.retrieval import embed
 
-INDEX_VERSION = "v1"
+INDEX_VERSION = "v2"
 
 _PROTECTED_RESULT_FIELDS = (
     "grievance_id",
@@ -51,7 +51,7 @@ def _data_dir(data_dir=None) -> Path:
     return Path(data_dir or os.environ.get("NIVARAN_DATA_DIR") or DEFAULT_DATA_DIR)
 
 
-def load_history(data_dir=None) -> tuple[list[dict], dict]:
+def load_history(data_dir=None, include_ids: set[str] | None = None) -> tuple[list[dict], dict]:
     """Load history joined with canonical Category Master flags.
 
     Returns (rows, stats). `sensitive`/`identity_hiding` on each row are booleans derived
@@ -66,6 +66,8 @@ def load_history(data_dir=None) -> tuple[list[dict], dict]:
     flag_mismatch = 0
     unknown_category = 0
     for rec in raw:
+        if include_ids is not None and rec["grievance_id"] not in include_ids:
+            continue
         cat = categories.get(rec["category_id"])
         if cat is None:
             unknown_category += 1
@@ -104,9 +106,9 @@ def load_history(data_dir=None) -> tuple[list[dict], dict]:
     return rows, stats
 
 
-def build_corpus(data_dir=None) -> dict:
+def build_corpus(data_dir=None, include_ids: set[str] | None = None) -> dict:
     """Build the non-protected corpus (records + redacted passages). No vectors here."""
-    rows, stats = load_history(data_dir)
+    rows, stats = load_history(data_dir, include_ids=include_ids)
     protected = [r for r in rows if r["sensitive"] or r["identity_hiding"]]
     eligible = [r for r in rows if not (r["sensitive"] or r["identity_hiding"])]
     records = [{k: r[k] for k in _PROTECTED_RESULT_FIELDS} for r in eligible]
@@ -128,6 +130,7 @@ def _digest(ids: list[str], passages: list[str]) -> str:
     h = hashlib.sha256()
     h.update(INDEX_VERSION.encode())
     h.update(embed.MODEL_NAME.encode())
+    h.update(embed.model_cache_fingerprint().encode())
     for i, p in zip(ids, passages):
         h.update(i.encode("utf-8"))
         h.update(p.encode("utf-8"))
@@ -142,14 +145,18 @@ def cache_dir() -> Path:
     return path
 
 
-def load_or_build(data_dir=None, force: bool = False) -> dict:
+def load_or_build(
+    data_dir=None,
+    force: bool = False,
+    include_ids: set[str] | None = None,
+) -> dict:
     """Return {'matrix','records','stats'} with exact normalized vectors, cached on disk.
 
     Raises app.retrieval.embed.ModelUnavailable when the embedding model cannot run.
     """
     import numpy as np
 
-    corpus = build_corpus(data_dir)
+    corpus = build_corpus(data_dir, include_ids=include_ids)
     digest = corpus["stats"]["dataset_digest"]
     cache_path = cache_dir() / f"index-{digest[:24]}.npz"
     stats = dict(corpus["stats"])
@@ -175,7 +182,12 @@ def load_or_build(data_dir=None, force: bool = False) -> dict:
             )
             stats.update(_matrix_stats(matrix))
             stats["total_seconds"] = round(time.perf_counter() - started, 3)
-            return {"matrix": matrix.astype("float32"), "records": corpus["records"], "stats": stats}
+            return {
+                "matrix": matrix.astype("float32"),
+                "records": corpus["records"],
+                "passages": corpus["passages"],
+                "stats": stats,
+            }
 
     encode_started = time.perf_counter()
     matrix = embed.encode(corpus["passages"], "passage")
@@ -193,7 +205,12 @@ def load_or_build(data_dir=None, force: bool = False) -> dict:
     )
     stats.update(_matrix_stats(matrix))
     stats["total_seconds"] = round(time.perf_counter() - started, 3)
-    return {"matrix": matrix, "records": corpus["records"], "stats": stats}
+    return {
+        "matrix": matrix,
+        "records": corpus["records"],
+        "passages": corpus["passages"],
+        "stats": stats,
+    }
 
 
 def _matrix_stats(matrix) -> dict:

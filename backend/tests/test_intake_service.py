@@ -200,6 +200,32 @@ def test_protected_category_always_abstains(service, monkeypatch):
     assert out["abstention_reason"] == "SENSITIVE_HUMAN_ONLY"
 
 
+def test_bm25_score_is_not_treated_as_category_confidence():
+    from app.intake.classify import resolve_category
+
+    result = resolve_category(
+        {
+            "mode": "lexical_fallback",
+            "results": [{
+                "category_id": "C003",
+                "score": 12.5,
+                "dense_score": None,
+                "basis": "BM25 lexical fallback",
+            }],
+        },
+        protected_categories={
+            "C003": {
+                "sensitive": False,
+                "identity_hiding": False,
+                "auto_resolution_allowed": True,
+            },
+        },
+    )
+
+    assert result["candidate_confidence"] == 0.0
+    assert result["abstention_reason"] == "LOW_CONFIDENCE"
+
+
 def test_new_extraction_fields_present(service, monkeypatch):
     """New deterministic extraction fields are present in the draft output."""
     force_lexical_fallback(monkeypatch)
