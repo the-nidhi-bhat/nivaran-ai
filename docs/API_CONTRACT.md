@@ -30,8 +30,8 @@ Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_
 | POST | `/api/officer/grievances/{gid}/corrective-actions` | Authorized officer or regional admin session | Opens a human-authorized corrective action for a reopened or partially resolved case |
 | POST | `/api/officer/notifications/{notification_id}/acknowledge` | Authorized officer or regional admin session | Acknowledges an in-scope operational notification and records the outcome |
 | GET | `/api/officer/audit` | Authenticated officer, regional admin, or auditor | Audit events are filtered to cases the caller may read |
-| GET | `/api/officer/insights` | Authenticated officer, regional admin, or auditor | In-scope SLA alerts and review-only incident candidates; candidates require semantic, temporal, category, and validated-geography evidence; optional `simulate_days_ahead` is explicitly labeled |
-| POST | `/api/officer/sla/scan` | Regional administrator session | Persists deterministic alerts only for cases in the administrator's authorized scope |
+| GET | `/api/officer/insights` | Authenticated officer, regional admin, or auditor | Read-only in-scope SLA risk summaries and review-only incident candidates; candidates require semantic, temporal, category, and validated-geography evidence; optional `simulate_days_ahead` is explicitly labeled |
+| POST | `/api/officer/sla/scan` | Regional administrator session | Persists idempotent deterministic alerts only for cases in the administrator's authorized scope |
 | POST | `/api/incident-groups/{incident_id}/status` | Authorized officer or regional administrator | Updates incident coordination status; resolving a group requires every member grievance to already be closed and never closes individual grievances |
 | GET | `/api/officer/grievances/{gid}/review` | Explicitly delegated officer or regional administrator | Returns a sanitized protected-case review context; identity-hidden descriptions remain withheld |
 | POST | `/api/officer/grievances/{gid}/review` | Authorized officer or regional administrator session | Applies a human review decision; protected cases require explicit jurisdiction-scoped delegation |
@@ -100,6 +100,10 @@ Supporting-case items expose only historical grievance ID, category/status metad
 ## RootCause Radar incident candidates (M5)
 
 `GET /api/officer/insights` excludes protected cases before incident analysis and returns `incident_candidates` plus `incident_analysis` mode/status metadata. A candidate requires the same Category Master category, a matching validated locality or subdistrict within the same district, timestamps within 72 hours, and a multilingual E5 query-to-passage similarity threshold (0.86 for a locality match; 0.91 for a shared subdistrict). Missing geography, timestamp, description, or E5 availability fails closed without proposing a group. Results expose individual grievance IDs, unique candidate IDs, evidence dimensions, an explainable uncalibrated score, and urgency reasons from case state/SLA deadlines. The score is not a probability or proof of a shared cause. Candidate groups are for human review only: they never merge tickets, change individual status, or auto-close cases. The analysis is capped at 250 eligible cases per request and sets `truncated=true` when the cap is reached.
+
+## SLA Rescue baseline (M6)
+
+`GET /api/officer/insights` computes read-only SLA summaries; it does not create notifications or audit events. Alerts use the persisted configured `due_at` and are surfaced within 24 hours of deadline or after breach. `POST /api/officer/sla/scan` and the local scheduled scanner persist idempotent `sla_rescue` notifications keyed by grievance, severity, and due date. Alert fields include a deterministic 0–100 heuristic risk score, named reasons, uncertainty markers, historical per-category median/sample count, and caller-scoped workload, 90-day same-category/locality recurrence, and persisted department-transfer loop counts. Scores are not calibrated probabilities or trained predictions; operational outcomes and no-data cases remain explicitly identified.
 
 ## Error semantics and failure rules
 

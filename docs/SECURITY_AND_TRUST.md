@@ -88,6 +88,12 @@
 - Candidate scores are uncalibrated ranking aids, not probabilities or evidence of causation. Groups retain every grievance ID and require human review; merge/split and status operations remain separately authorized and never mutate member grievance states or close cases.
 - Synthetic positive/negative controls showed weak Hindi/Marathi separation for semantically related but distinct same-category complaints. The feature remains candidate triage only; duplicate precision/recall is not validated.
 
+## SLA Rescue operational safeguards (Task 4E)
+
+- SLA risk is a transparent deterministic heuristic, not trained ML or a calibrated probability. It compares current `due_at` with the historical category median and uses explicit state, scoped open-department workload, 90-day same-category/geography recurrence, and persisted transfer-loop counts. Responses expose reason codes and low-data/uncalibrated uncertainty.
+- `GET /api/officer/insights` is read-only. Alert persistence occurs only through the authorized regional-admin scan or the local scheduled scanner, and repeats are idempotent by case/severity/deadline. Protected cases are excluded before aggregation and notification creation.
+- Operational aggregates are computed over the caller-visible case set; no cross-jurisdiction counts are returned. The scheduled scan is local-only and logs failure class without complaint text, credentials, or raw exception payloads. Mock notifications are never sent externally.
+
 ## ProofLock evidence model
 
 - Work order *created* ≠ work completed.

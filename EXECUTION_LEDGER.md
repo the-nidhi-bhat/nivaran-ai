@@ -303,6 +303,18 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - `$env:PYTHONPATH='backend'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; $env:NIVARAN_LLM_PROVIDER='none'; $env:NIVARAN_USE_E5='0'; py -3.11 -m pytest backend\tests\test_authorization.py::test_scoped_collections_notifications_incidents_and_agent_bypass -q --tb=short` — **1 passed in 22.87s**.
 - Python compilation and `git diff --check` — **passed**. No endpoint was added or removed; the 91-operation inventory remains to be rechecked at the combined gate.
 
+## 2026-12-05 (Task 4E SLA Rescue heuristic checkpoint, feature/backend-v4)
+
+### Changes
+- Extended SLA alerts with an explicitly uncalibrated 0–100 deterministic risk score, LOW/MODERATE/HIGH band, named risk reasons, uncertainty markers, and historical median/sample evidence. Inputs include deadline position, current/reopened/partial state, caller-visible open department workload, recent same-category validated-locality recurrence, and persisted department-transfer loop history.
+- Kept due-date alerts within 24 hours/overdue and idempotent notification keys; existing authorized regional-admin scan and local background scanner are the only persistence paths. The scheduled scan logs failure type without complaint text instead of silently swallowing errors.
+- Removed alert persistence from `GET /api/officer/insights`; operational aggregates are derived only from cases visible to the caller, excluding protected records. Added a persisted transfer-loop + workload/recurrence fixture test and assertions for notification risk metadata.
+- Updated API/security contracts. Risk values remain transparent heuristics, not probabilities or trained predictions.
+
+### Verification
+- `$env:PYTHONPATH='backend'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; $env:NIVARAN_LLM_PROVIDER='none'; $env:NIVARAN_USE_E5='0'; py -3.11 -m pytest backend\tests\test_dispute_recovery_and_sla.py -k "sla_scan_persists or sla_insights_are_read_only or sla_alert_uses_real_due_date" -q --tb=short` — **3 passed, 6 deselected in 12.43s**.
+- Python compilation and `git diff --check` — **passed**. The complete backend regression remains pending for the combined 4A–4F checkpoint.
+
 ### Limitations
 - The small hand-authored development fixture set is suitable only for comparing these implementations and checking abstention paths. The current thresholds are provisional; only synthetic Nanded demonstration data is represented.
 - The E5 model is a 1.2 GB-class process-memory addition on this CPU-only environment. No extra model was downloaded.

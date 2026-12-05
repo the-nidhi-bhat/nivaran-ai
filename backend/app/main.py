@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import hmac
+import logging
 import os
 import sqlite3
 from pathlib import Path
@@ -65,6 +66,7 @@ from .policy import (
 from .insights import incident_analysis, sla_watch
 from .retrieval.query import search as retrieval_search
 
+logger = logging.getLogger(__name__)
 FRONTEND_PATH = Path(__file__).resolve().parents[2] / 'frontend' / 'index.html'
 
 def now() -> datetime:
@@ -272,16 +274,111 @@ def create_app(db_path=None,data_dir=None):
     raw = db_path or os.environ.get('NIVARAN_DB_PATH')
     path = str(Path(raw).resolve()) if raw else str(default_db)
     source = Path(data_dir or os.environ.get('NIVARAN_DATA_DIR',DEFAULT_DATA_DIR))
+
+    def _enrich_sla_cases(cases: list[dict]) -> list[dict]:
+        """Attach scoped workload, recurrence and transfer-history aggregates."""
+        if not cases:
+            return cases
+        by_id = {str(case['grievance_id']): case for case in cases}
+        case_ids = sorted(by_id)
+        placeholders = ','.join('?' for _ in case_ids)
+        cutoff = (now() - timedelta(days=90)).isoformat()
+        with connect(path) as con:
+            workloads = {
+                row['department_id']: row['open_case_count']
+                for row in con.execute(
+                    f"""SELECT department_id, COUNT(DISTINCT grievance_id) AS open_case_count
+                        FROM work_orders
+                        WHERE state NOT IN ('COMPLETED', 'CANCELLED')
+                          AND grievance_id IN ({placeholders})
+                        GROUP BY department_id""",
+                    case_ids,
+                )
+            }
+            recent = con.execute(
+                f"""SELECT g.grievance_id, g.category_id, g.created_at,
+                           a.district_code, a.subdistrict_code, a.locality_code
+                    FROM grievances g
+                    JOIN categories c ON c.category_id=g.category_id
+                    LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id
+                    WHERE g.status!='DRAFT' AND g.created_at>=?
+                      AND c.sensitive=0 AND c.identity_hiding=0
+                      AND g.grievance_id IN ({placeholders})""",
+                [cutoff, *case_ids],
+            ).fetchall()
+            assignment_history = con.execute(
+                f"""SELECT grievance_id, previous_department_id, department_id
+                    FROM work_order_assignment_history
+                    WHERE grievance_id IN ({placeholders})
+                    ORDER BY grievance_id, created_at, assignment_id""",
+                case_ids,
+            ).fetchall()
+
+        recurrence_totals: dict[tuple[str, str, str, str], int] = {}
+        for row in recent:
+            if not row['district_code']:
+                continue
+            level = 'locality' if row['locality_code'] else 'subdistrict'
+            location = row['locality_code'] or row['subdistrict_code']
+            if not location:
+                continue
+            key = (row['category_id'], level, row['district_code'], location)
+            recurrence_totals[key] = recurrence_totals.get(key, 0) + 1
+
+        transfer_history: dict[str, list] = {}
+        for row in assignment_history:
+            transfer_history.setdefault(row['grievance_id'], []).append(row)
+
+        for grievance_id, case in by_id.items():
+            case['department_workload'] = workloads.get(case.get('department_id'))
+            scope = case.get('geographic_scope') or {}
+            district = scope.get('district_code')
+            level = 'locality' if scope.get('locality_code') else 'subdistrict'
+            location = scope.get('locality_code') or scope.get('subdistrict_code')
+            key = (
+                str(case.get('category_id') or ''),
+                level,
+                str(district or ''),
+                str(location or ''),
+            )
+            case['recurrence_count'] = (
+                max(recurrence_totals.get(key, 0) - 1, 0)
+                if district and location else None
+            )
+
+            visited_departments: set[str] = set()
+            transfer_count = 0
+            transfer_loops = 0
+            for history in transfer_history.get(grievance_id, []):
+                previous = history['previous_department_id']
+                current = history['department_id']
+                if not previous or previous == current:
+                    continue
+                if not visited_departments:
+                    visited_departments.add(previous)
+                transfer_count += 1
+                if current in visited_departments:
+                    transfer_loops += 1
+                visited_departments.add(current)
+            case['department_transfer_count'] = transfer_count
+            case['department_transfer_loop_count'] = transfer_loops
+        return cases
+
     def _run_sla_scan(
         simulate_days_ahead: int = 0,
         grievance_ids: set[str] | None = None,
     ) -> dict:
         """Idempotent SLA escalation scan. Persists notifications/audit events once per alert key."""
         with connect(path) as con:
-            cases=[dict(r) for r in con.execute('''SELECT g.grievance_id,g.category_id,g.broad_location,g.status,g.created_at,g.due_at,
+            cases=[dict(r) for r in con.execute('''SELECT g.grievance_id,g.category_id,g.broad_location,g.department_id,g.status,g.created_at,g.due_at,
                    c.sensitive,c.identity_hiding FROM grievances g JOIN categories c ON g.category_id=c.category_id''')]
         if grievance_ids is not None:
             cases = [case for case in cases if case['grievance_id'] in grievance_ids]
+        cases = [
+            case for case in cases
+            if not case['sensitive'] and not case['identity_hiding']
+        ]
+        cases = _enrich_sla_cases(cases)
         clock=now()+timedelta(days=simulate_days_ahead)
         alerts=sla_watch(cases,as_of=clock)
         persisted=[]
@@ -302,7 +399,11 @@ def create_app(db_path=None,data_dir=None):
                         con.execute(
                             'INSERT INTO audit_events VALUES (?,?,?,?,?,?,?)',
                             (str(uuid.uuid4()), gid, 'SYSTEM_SLA', 'SLA_ESCALATION', 'SLA_PRE_BREACH',
-                             redact(f"{alert['severity']} alert persisted; hours_remaining={alert['hours_remaining']}; due_at={alert['due_at']}"),
+                             redact(
+                                 f"{alert['severity']} alert persisted; risk_score={alert['risk_score']}; "
+                                 f"risk_reasons={','.join(alert['risk_reasons'])}; "
+                                 f"hours_remaining={alert['hours_remaining']}; due_at={alert['due_at']}"
+                             ),
                              timestamp())
                         )
                         persisted.append({**alert, 'notification_id': notification_id, 'persisted': True})
@@ -348,8 +449,11 @@ def create_app(db_path=None,data_dir=None):
             while not stop.is_set():
                 try:
                     _run_sla_scan(0)
-                except Exception:
-                    pass
+                except (sqlite3.Error, OSError, RuntimeError, ValueError) as exc:
+                    logger.error(
+                        "scheduled_sla_scan_failed error_type=%s",
+                        type(exc).__name__,
+                    )
                 try:
                     await asyncio.wait_for(stop.wait(), timeout=interval)
                 except asyncio.TimeoutError:
@@ -363,7 +467,7 @@ def create_app(db_path=None,data_dir=None):
             task.cancel()
             try:
                 await task
-            except Exception:
+            except asyncio.CancelledError:
                 pass
     app = FastAPI(title='NIVARAN: Auditable Grievance Officer (Starter)', lifespan=lifespan)
     app.include_router(geography_router)
@@ -2013,7 +2117,7 @@ def create_app(db_path=None,data_dir=None):
                 **{
                     key: row[key]
                     for key in (
-                        'grievance_id', 'category_id', 'broad_location', 'status',
+                        'grievance_id', 'category_id', 'broad_location', 'department_id', 'status',
                         'created_at', 'due_at', 'sensitive', 'identity_hiding',
                         'description_redacted',
                     )
@@ -2029,9 +2133,7 @@ def create_app(db_path=None,data_dir=None):
             for row in visible
             if not row['sensitive'] and not row['identity_hiding']
         ]
-        allowed_ids = {row['grievance_id'] for row in cases}
-        if simulate_days_ahead == 0 and allowed_ids:
-            _run_sla_scan(0, allowed_ids)
+        cases = _enrich_sla_cases(cases)
         clock=now()+timedelta(days=simulate_days_ahead)
         incident_result = incident_analysis(cases)
         return {

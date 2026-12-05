@@ -362,6 +362,48 @@ def sla_watch(cases: list[dict], *, as_of: datetime|None=None, data_dir=None):
                 risk_indicators.append('overdue_vs_category_baseline')
             elif remains <= (median_days * 24 * 0.25):
                 risk_indicators.append('tight_remaining_window_vs_category_median')
+        risk_score = 0
+        risk_reasons = []
+        if remains < 0:
+            risk_score += 50
+            risk_reasons.append('DEADLINE_ELAPSED')
+        else:
+            risk_score += 35
+            risk_reasons.append('DEADLINE_WITHIN_24_HOURS')
+        if median_days is not None and remains >= 0 and remains <= median_days * 6:
+            risk_score += 15
+            risk_reasons.append('TIGHT_WINDOW_VS_HISTORICAL_MEDIAN')
+        transfer_count = case.get('department_transfer_count')
+        transfer_loops = case.get('department_transfer_loop_count')
+        if transfer_loops is not None and transfer_loops > 0:
+            risk_score += 20
+            risk_reasons.append('DEPARTMENT_TRANSFER_LOOP')
+        elif transfer_count is not None and transfer_count >= 2:
+            risk_score += 10
+            risk_reasons.append('REPEATED_DEPARTMENT_TRANSFERS')
+        workload = case.get('department_workload')
+        if workload is not None and workload >= 5:
+            risk_score += 10
+            risk_reasons.append('HIGH_OPEN_DEPARTMENT_WORKLOAD')
+        recurrence = case.get('recurrence_count')
+        if recurrence is not None and recurrence >= 1:
+            risk_score += 10
+            risk_reasons.append('REPEATED_LOCALITY_CATEGORY_REPORTS')
+        if case.get('status') in {'REOPENED', 'PARTIALLY_RESOLVED'}:
+            risk_score += 15
+            risk_reasons.append('REOPENED_OR_PARTIALLY_RESOLVED')
+        risk_score = min(risk_score, 100)
+        risk_level = 'HIGH' if risk_score >= 70 else 'MODERATE' if risk_score >= 40 else 'LOW'
+        sample_count = baseline.get('sample_count_by_category', {}).get(cat, 0)
+        uncertainty = ['HEURISTIC_NOT_CALIBRATED']
+        if sample_count < 5:
+            uncertainty.append('LOW_HISTORICAL_SAMPLE')
+        if workload is None:
+            uncertainty.append('WORKLOAD_UNAVAILABLE')
+        if recurrence is None:
+            uncertainty.append('RECURRENCE_UNAVAILABLE')
+        if transfer_count is None or transfer_loops is None:
+            uncertainty.append('TRANSFER_HISTORY_UNAVAILABLE')
         alert_key = f"sla:{case['grievance_id']}:{severity}:{due.date().isoformat()}"
         alerts.append({
             'grievance_id': case['grievance_id'],
@@ -374,10 +416,20 @@ def sla_watch(cases: list[dict], *, as_of: datetime|None=None, data_dir=None):
             'model_trained': False,
             'alert_key': alert_key,
             'risk_indicators': risk_indicators,
+            'risk_score': risk_score,
+            'risk_level': risk_level,
+            'risk_reasons': risk_reasons,
+            'uncertainty': uncertainty,
             'historical_baseline': {
                 'median_resolution_days': median_days,
-                'sample_count': baseline.get('sample_count_by_category', {}).get(cat, 0),
+                'sample_count': sample_count,
                 'model_trained': False,
+            },
+            'operational_context': {
+                'department_workload': workload,
+                'recurrence_count': recurrence,
+                'department_transfer_count': transfer_count,
+                'department_transfer_loop_count': transfer_loops,
             },
         })
     return sorted(alerts, key=lambda x: (x['hours_remaining'], x['grievance_id']))

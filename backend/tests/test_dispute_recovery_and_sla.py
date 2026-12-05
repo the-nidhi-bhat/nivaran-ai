@@ -1,9 +1,11 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import uuid
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from app.db import connect
 from backend.tests.auth_support import attach_test_case_scope, create_test_staff
 
 
@@ -162,6 +164,9 @@ def test_sla_scan_persists_pre_breach_escalation_idempotently(client):
     assert alert['severity'] == 'OVERDUE'
     assert alert['persisted'] is True
     assert alert['notification_id']
+    assert alert['risk_score'] >= 50
+    assert alert['risk_level'] in {'HIGH', 'MODERATE', 'LOW'}
+    assert alert['uncertainty']
 
     second = client.post('/api/officer/sla/scan?simulate_days_ahead=3', headers=client.admin_headers)
     assert second.status_code == 200, second.text
@@ -179,6 +184,89 @@ def test_sla_scan_persists_pre_breach_escalation_idempotently(client):
 
     audit = client.get('/api/officer/audit', headers=client.admin_headers).json()
     assert len([a for a in audit if a['grievance_id'] == gid and a['action'] == 'SLA_ESCALATION']) == 1
+
+
+def test_sla_insights_are_read_only_and_include_operational_risk_context(client, monkeypatch):
+    import app.insights as insights
+
+    monkeypatch.setattr(
+        insights,
+        '_semantic_pair_scores',
+        lambda _texts: ({}, {'available': False, 'reason': 'ModelUnavailable'}),
+    )
+    scope = {
+        'region_code': 'TEST-REGION',
+        'district_code': 'TEST-DISTRICT',
+        'subdistrict_code': 'TEST-SUBDISTRICT',
+        'locality_code': 'TEST-LOCALITY',
+    }
+    first_gid, _token, first_order = _create_confirmed(client)
+    second_gid, _token, _second_order = _create_confirmed(client)
+    attach_test_case_scope(client, first_gid, scope=scope)
+    attach_test_case_scope(client, second_gid, scope=scope)
+    due = (datetime.now(timezone.utc) + timedelta(hours=6)).isoformat()
+    with connect(client.app.state.db_path) as con:
+        con.execute('UPDATE grievances SET due_at=? WHERE grievance_id=?', (due, first_gid))
+        admin_id = con.execute(
+            "SELECT user_id FROM users WHERE role='regional_admin' ORDER BY user_id LIMIT 1"
+        ).fetchone()['user_id']
+        current_department = first_order['department_id']
+        other_department = con.execute(
+            'SELECT department_id FROM departments WHERE department_id!=? ORDER BY department_id LIMIT 1',
+            (current_department,),
+        ).fetchone()['department_id']
+        for previous, current in (
+            (current_department, other_department),
+            (other_department, current_department),
+        ):
+            con.execute(
+                """INSERT INTO work_order_assignment_history(
+                    assignment_id, work_order_id, grievance_id,
+                    previous_assignee_user_id, assignee_user_id,
+                    previous_department_id, department_id,
+                    changed_by_user_id, reason, created_at
+                ) VALUES (?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?)""",
+                (
+                    uuid.uuid4().hex,
+                    first_order['work_order_id'],
+                    first_gid,
+                    previous,
+                    current,
+                    admin_id,
+                    'Synthetic transfer-loop test fixture.',
+                    datetime.now(timezone.utc).isoformat(),
+                ),
+            )
+        before_notifications = con.execute(
+            "SELECT COUNT(*) FROM notifications WHERE channel='sla_rescue'"
+        ).fetchone()[0]
+        before_escalations = con.execute(
+            "SELECT COUNT(*) FROM audit_events WHERE action='SLA_ESCALATION'"
+        ).fetchone()[0]
+
+    response = client.get('/api/officer/insights', headers=client.admin_headers)
+    assert response.status_code == 200, response.text
+    alert = next(
+        item for item in response.json()['sla_alerts']
+        if item['grievance_id'] == first_gid
+    )
+    assert alert['severity'] == 'DUE_SOON'
+    assert 'DEPARTMENT_TRANSFER_LOOP' in alert['risk_reasons']
+    assert 'REPEATED_LOCALITY_CATEGORY_REPORTS' in alert['risk_reasons']
+    assert alert['operational_context']['department_workload'] == 2
+    assert alert['operational_context']['recurrence_count'] == 1
+    assert alert['operational_context']['department_transfer_loop_count'] == 1
+    assert alert['uncertainty'][0] == 'HEURISTIC_NOT_CALIBRATED'
+    with connect(client.app.state.db_path) as con:
+        assert con.execute(
+            "SELECT COUNT(*) FROM notifications WHERE channel='sla_rescue'"
+        ).fetchone()[0] == before_notifications
+        assert con.execute(
+            "SELECT COUNT(*) FROM audit_events WHERE action='SLA_ESCALATION'"
+        ).fetchone()[0] == before_escalations
+        assert con.execute(
+            'SELECT status FROM grievances WHERE grievance_id=?', (first_gid,)
+        ).fetchone()['status'] == 'ASSIGNED'
 
 
 def test_sla_scan_requires_admin(client):
