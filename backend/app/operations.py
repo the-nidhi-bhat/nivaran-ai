@@ -270,6 +270,7 @@ class AssignmentBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     assignee_user_id: int | None = Field(default=None, ge=1)
+    approve_return: bool = False
     department_id: str | None = Field(default=None, min_length=1, max_length=64)
     reason: str = Field(min_length=10, max_length=500)
 
@@ -627,6 +628,15 @@ def assign_work(
                 new_assignee = body.assignee_user_id
             previous_assignee = order["assigned_to_user_id"]
             previous_department = order["department_id"]
+            if new_department != previous_department and con.execute(
+                """SELECT 1 FROM work_order_assignment_history WHERE work_order_id=?
+                   AND previous_department_id=? AND previous_department_id<>department_id""",
+                (order["work_order_id"], new_department),
+            ).fetchone():
+                if not body.approve_return:
+                    return JSONResponse(status_code=409, content={"reason": "department_return_requires_review",
+                                                                 "grievance_id": grievance_id})
+                _audit(con, grievance_id, actor, "DEPARTMENT_RETURN_APPROVED", _safe_reason(body.reason))
             if new_assignee is not None:
                 target = con.execute(
                     """SELECT user_id, role, is_active, department_assignment
@@ -662,6 +672,13 @@ def assign_work(
                     new_department, actor.user_id, _safe_reason(body.reason), _now(),
                 ),
             )
+            if previous_department != new_department:
+                transfers = con.execute("""SELECT count(*) FROM work_order_assignment_history WHERE work_order_id=?
+                    AND previous_department_id<>department_id""", (order["work_order_id"],)).fetchone()[0]
+                if transfers >= request.app.state.handoff_review_threshold:
+                    con.execute("""INSERT INTO notifications(notification_id,grievance_id,channel,event_key,state,created_at)
+                        VALUES(?,?,'sla_rescue',?,'PENDING',?) ON CONFLICT(grievance_id,channel,event_key) DO NOTHING""",
+                        (str(uuid.uuid4()), grievance_id, "department-handoff-review:" + order["work_order_id"], _now()))
             _audit(con, grievance_id, actor, "WORK_ORDER_REASSIGNED", body.reason)
     return {
         "grievance_id": grievance_id,

@@ -613,10 +613,10 @@ def login(payload: LoginBody, request: Request, response: Response) -> dict:
     with closing(connect(request.app.state.db_path)) as con:
         with atomic_transaction(con):
             current = con.execute(
-                "SELECT is_active FROM users WHERE user_id=?",
+                "SELECT is_active,password_hash FROM users WHERE user_id=?",
                 (row["user_id"],),
             ).fetchone()
-            if current is None or not current["is_active"]:
+            if current is None or not current["is_active"] or current["password_hash"] != row["password_hash"]:
                 raise HTTPException(401, "Invalid credentials")
             token, expires_at = _create_session(con, row["user_id"])
             con.execute(
