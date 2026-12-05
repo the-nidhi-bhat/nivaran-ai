@@ -606,6 +606,13 @@ def assign_work(
                 new_assignee = body.assignee_user_id
             previous_assignee = order["assigned_to_user_id"]
             previous_department = order["department_id"]
+            if new_department != previous_department and con.execute(
+                """SELECT 1 FROM work_order_assignment_history WHERE work_order_id=?
+                   AND previous_department_id=? AND previous_department_id<>department_id""",
+                (order["work_order_id"], new_department),
+            ).fetchone():
+                raise HTTPException(409, {"reason": "department_return_requires_review",
+                                          "grievance_id": grievance_id})
             if new_assignee is not None:
                 target = con.execute(
                     """SELECT user_id, role, is_active, department_assignment

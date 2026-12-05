@@ -23,7 +23,7 @@ from typing import Literal
 import tempfile
 import wave
 
-from . import prooflock_deadlines, private_evidence, setu, saathi, trust_certificates, account_lifecycle
+from . import prooflock_deadlines, private_evidence, setu, saathi, trust_certificates, account_lifecycle, research_workflows
 from .db import connect, init_db, DEFAULT_DATA_DIR, atomic_transaction
 from .auth import ensure_auth_schema, router as auth_router
 from .authorization import (
@@ -331,6 +331,7 @@ def create_app(db_path=None,data_dir=None):
         ensure_governance_schema(path)
         trust_certificates.configure(path)
         account_lifecycle.configure(path)
+        research_workflows.configure(path)
         saathi.configure(path)
         setu.configure(path)
         app.state.private_evidence_path = private_evidence.configure(path)
@@ -373,6 +374,7 @@ def create_app(db_path=None,data_dir=None):
     app.include_router(private_evidence.router)
     app.include_router(setu.router)
     app.include_router(saathi.router)
+    app.include_router(research_workflows.router)
     app.include_router(account_lifecycle.router)
     app.include_router(trust_certificates.router)
     app.include_router(governance_router)
