@@ -128,3 +128,22 @@ def test_repeat_failure_requires_fresh_category_evidence_and_escalates(tmp_path,
         with closing(connect(path)) as con:
             assert con.execute("SELECT count(*) FROM audit_events WHERE action='REPEATED_RESOLUTION_FAILURE'").fetchone()[0] == 1
             assert con.execute("SELECT count(*) FROM dispute_records WHERE grievance_id=?", (gid,)).fetchone()[0] == 2
+
+
+def test_corrective_review_creates_fresh_order_from_created_work(tmp_path):
+    from app.operations import ensure_review_work_order_record
+
+    path = str(tmp_path / "fresh-corrective.db")
+    with TestClient(main.create_app(path)) as client:
+        owner = register(client, "fresh-corrective-owner")
+        gid = make_draft(client, owner, description="Synthetic corrective work fixture.", location=BELAGAVI)["grievance_id"]
+        with closing(connect(path)) as con:
+            con.execute(
+                "INSERT OR IGNORE INTO work_orders(work_order_id,grievance_id,department_id,state,idempotency_key,created_at)"
+                " VALUES(?,?,?,?,?,?)",
+                ("WO-CREATED-FIXTURE", gid, "D001", "CREATED", "review-approve:" + gid, "2026-12-05T00:00:00+00:00"),
+            )
+            con.commit()
+            first, corrective = ensure_review_work_order_record(con, gid, "D001", True)
+            assert corrective is True
+            assert first["work_order_id"] != "WO-CREATED-FIXTURE"

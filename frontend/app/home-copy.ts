@@ -15,7 +15,7 @@ export const words = {
   explore: ['Explore how NIVARAN works','निवारण कैसे काम करता है','निवारण कसे काम करते'],
   map: ['Case pathway','शिकायत का मार्ग','तक्रारीचा मार्ग'],
   example: ['Illustrative workflow','उदाहरण प्रक्रिया','प्रक्रियेचे उदाहरण'],
-  trust: ['AI assistance is planned. Rules govern actions. Citizens verify outcomes.','एआई सहायता की योजना है। नियम कार्रवाई तय करते हैं। नागरिक परिणाम की पुष्टि करते हैं।','एआय मदत नियोजित आहे. नियमांनुसार कारवाई होते. नागरिक परिणामाची खात्री करतात.'],
+  trust: ['Local AI assists analysis. Deterministic rules authorize actions. Citizens verify outcomes.','स्थानीय एआई विश्लेषण में मदद करता है। निर्धारित नियम कार्रवाई अधिकृत करते हैं। नागरिक परिणाम की पुष्टि करते हैं।','स्थानिक एआय विश्लेषणात मदत करते. निश्चित नियम कारवाई अधिकृत करतात. नागरिक परिणामाची खात्री करतात.'],
   demo: ['Demonstration platform using synthetic grievance data. Not connected to a live government grievance service.','यह डेमो काल्पनिक शिकायतों का उपयोग करता है। यह किसी सरकारी शिकायत सेवा से जुड़ा नहीं है।','हे प्रात्यक्षिक काल्पनिक तक्रारींवर आधारित आहे. याचा सरकारी तक्रार सेवेशी संबंध नाही.'],
   services: ['Citizen services','नागरिक सेवाएं','नागरिक सेवा'],
   easy: ['Easy Mode','आसान मोड','सोपे पर्याय'],
@@ -34,7 +34,7 @@ export const words = {
 
 export const nodes = [
   [['Citizen','नागरिक','नागरिक'],['Describe the issue in your own words.','समस्या अपने शब्दों में बताएं।','तुमच्या शब्दांत समस्या सांगा.']],
-  [['Understanding','समझ','आकलन'],['Today you enter the details. AI extraction is planned.','अभी आप विवरण भरते हैं। एआई से जानकारी निकालना नियोजित है।','सध्या तुम्ही तपशील भरता. एआयद्वारे तपशील काढणे नियोजित आहे.']],
+  [['Understanding','समझ','आकलन'],['The system extracts bounded advisory fields and asks for missing information.','सिस्टम सीमित सलाहकारी विवरण निकालता है और कमी हुई जानकारी पूछता है।','प्रणाली मर्यादित सल्लागार तपशील काढते आणि आवश्यक माहिती विचारते.']],
   [['Policy gate','नियम जांच','नियम तपासणी'],['Category rules determine which actions are permitted.','श्रेणी के नियम बताते हैं कि कौन सी कार्रवाई अनुमत है।','वर्गवारीचे नियम कोणती कारवाई करता येईल ते ठरवतात.']],
   [['Officer action','अधिकारी की कार्रवाई','अधिकाऱ्याची कारवाई'],['An authorized officer records work on the case.','अधिकृत अधिकारी कार्रवाई दर्ज करता है।','अधिकृत अधिकारी केलेल्या कामाची नोंद करतो.']],
   [['Evidence','कार्रवाई का रिकॉर्ड','कामाची नोंद'],['The officer records a completion claim for review.','अधिकारी समीक्षा के लिए काम पूरा होने का दावा दर्ज करता है।','तपासणीसाठी अधिकारी काम पूर्ण झाल्याची नोंद करतो.']],
@@ -62,13 +62,13 @@ export const scenarios = [
 ] satisfies {name:Text;title:Text;path:Text[];reason:Text}[];
 
 export const capabilities = [
-  [['Multilingual intake','बहुभाषी शिकायत','बहुभाषिक तक्रार'], ['Type in your language or preview a recording locally. Speech-to-text is planned.','अपनी भाषा में लिखें या स्थानीय रिकॉर्डिंग सुनें। आवाज़ से पाठ बनाना नियोजित है।','तुमच्या भाषेत लिहा किंवा स्थानिक ध्वनिमुद्रण ऐका. आवाजाचे लेखन नियोजित आहे.'],['Complaint form · Local recording','शिकायत फ़ॉर्म · स्थानीय रिकॉर्डिंग','तक्रार अर्ज · स्थानिक ध्वनिमुद्रण']],
+  [['Multilingual intake','बहुभाषी शिकायत','बहुभाषिक तक्रार'], ['Type in English, Hindi or Marathi and receive editable advisory recommendations.','English, हिन्दी या मराठी में लिखें और संपादन योग्य सलाहकारी सुझाव प्राप्त करें।','English, हिन्दी किंवा मराठीमध्ये लिहा आणि संपादित करता येणारे सल्लागार शिफारसी मिळवा.'],['Complaint form · Editable draft','शिकायत फ़ॉर्म · संपादनीय मसौदा','तक्रार अर्ज · संपादता येणारा मसुदा']],
   [['Policy gate','नियम जांच','नियम तपासणी'],nodes[2][1],scenarios[1].path[2]],
-  [['Case Memory','केस मेमोरी','केस मेमरी'],['Officers can compare permitted cases with historical text matches. Vector retrieval is planned.','अधिकारी अनुमत मामलों के पुराने पाठ मिलान देख सकते हैं। वेक्टर खोज नियोजित है।','अधिकारी पात्र प्रकरणांसाठी जुन्या मजकुरातील जुळणारे संदर्भ पाहतात. व्हेक्टर शोध नियोजित आहे.'],['Historical matches · Advisory','पुराने मिलान · सलाह','जुने संदर्भ · सल्ला']],
+  [['Case Memory','केस मेमोरी','केस मेमरी'],['Officers can retrieve protected-aware hybrid E5/BM25 evidence for permitted cases.','अधिकारी अनुमत मामलों के लिए संरक्षण-जागरूक हाइब्रिड E5/BM25 साक्ष्य प्राप्त कर सकते हैं।','अधिकारी मंजूर प्रकरणांसाठी संरक्षण-जागरूक हायब्रिड E5/BM25 पुरावे मिळवू शकतात.'],['Hybrid retrieval · Advisory','हाइब्रिड खोज · सलाह','हायब्रिड शोध · सल्ला']],
   [['RootCause Radar','रूटकॉज़ रडार','रूटकॉज रडार'],['Category and locality suggest related complaints. Each keeps its own reference.','श्रेणी व इलाके से संबंधित शिकायतों के सुझाव मिलते हैं। हर नंबर अलग रहता है।','वर्गवारी व परिसरानुसार संबंधित तक्रारी सुचवल्या जातात. प्रत्येकाचा क्रमांक स्वतंत्र राहतो.'],['Candidate group · Separate cases','संभावित समूह · अलग मामले','संभाव्य गट · स्वतंत्र प्रकरणे']],
   [['SLA Rescue','एसएलए रेस्क्यू','एसएलए रेस्क्यू'],scenarios[2].reason,scenarios[2].path[1]],
   [['ProofLock','प्रूफ़लॉक','प्रूफलॉक'],nodes[5][1],scenarios[0].path[2]],
   [['Setu offline drafts','सेतु ऑफ़लाइन मसौदे','सेतू ऑफलाइन मसुदे'],['Save eligible text on this device and review online. A saved draft is still unsubmitted.','अनुमत पाठ इस डिवाइस पर सहेजें और ऑनलाइन जांचें। सहेजा गया मसौदा भेजा नहीं गया है।','पात्र मजकूर या उपकरणावर जतन करा व ऑनलाइन तपासा. जतन केलेला मसुदा अद्याप दाखल झालेला नसतो.'],['Local draft · Resume online','स्थानीय मसौदा · ऑनलाइन जारी रखें','स्थानिक मसुदा · ऑनलाइन पुढे जा']],
-  [['Saathi assisted filing','साथी की सहायता','साथीची मदत'],['A trusted person can help with permission. Verified helper roles are planned.','अनुमति से भरोसेमंद व्यक्ति मदद कर सकता है। सत्यापित सहायक भूमिकाएं नियोजित हैं।','परवानगीने विश्वासू व्यक्ती मदत करू शकते. पडताळलेल्या मदतनीस भूमिका नियोजित आहेत.'],['Citizen consent · Review','नागरिक की सहमति · समीक्षा','नागरिकाची संमती · तपासणी']],
+  [['Saathi assisted filing','साथी की सहायता','साथीची मदत'],['A consenting helper can draft with the citizen and must stop before final confirmation.','अनुमति प्राप्त सहायक नागरिक के साथ मसौदा बना सकता है और अंतिम पुष्टि से पहले रोकता है।','संमती असलेला मदतनीस नागरिकासोबत मसुदा बनवू शकतो आणि अंतिम पुष्टीनंतर थांबतो.'],['Citizen consent · Helper boundary','नागरिक की सहमति · सहायक सीमा','नागरिकाची संमती · मदतनीस सीमा']],
   [['Trust Trail','ट्रस्ट ट्रेल','ट्रस्ट ट्रेल'],['Authorized views show recorded events, actors and policy reasons.','अधिकृत दृश्य में घटनाएं, कार्रवाई करने वाले और नियम के कारण दिखाई देते हैं।','अधिकृत दृश्यात घटना, कृती करणारे व नियमांची कारणे दिसतात.'],['Audit timeline · Recorded action','ऑडिट क्रम · दर्ज कार्रवाई','लेखापरीक्षण क्रम · नोंदलेली कारवाई']],
 ] satisfies [Text, Text, Text][];

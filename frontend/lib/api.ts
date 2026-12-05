@@ -47,7 +47,7 @@ export function adminRequest(method:string,path:string,body?:unknown,key?:string
     method,
     headers: {
       'Content-Type': 'application/json',
-      ...(key ? { 'X-Demo-Admin-Key': key } : {}),
+      ...(key ? { 'Authorization': `Bearer ${key}` } : {}),
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   };
@@ -56,13 +56,13 @@ export async function createIncidentGroup(incident_id:string,rationale:string,ke
   return request<IncidentGroup>('/api/incident-groups',adminRequest('POST','/api/incident-groups',{incident_id,rationale},key));
 }
 export async function getIncidentGroup(incident_id:string,key:string):Promise<IncidentGroupDetail>{
-  return request<IncidentGroupDetail>(`/api/incident-groups/${encodeURIComponent(incident_id)}`,{headers:{'X-Demo-Admin-Key':key},cache:'no-store'});
+  return request<IncidentGroupDetail>(`/api/incident-groups/${encodeURIComponent(incident_id)}`,{headers:{Authorization:`Bearer ${key}`},cache:'no-store'});
 }
 export async function addIncidentMember(incident_id:string,grievance_id:string,key:string):Promise<{incident_id:string;grievance_id:string;added:boolean}>{
   return request<{incident_id:string;grievance_id:string;added:boolean}>('/api/incident-members',adminRequest('POST','/api/incident-members',{incident_id,grievance_id},key));
 }
 export async function listIncidentMembers(incident_id:string,key:string):Promise<{incident_id:string;members:IncidentMember[]}>{
-  return request<{incident_id:string;members:IncidentMember[]}>(`/api/incident-members/${encodeURIComponent(incident_id)}`,{headers:{'X-Demo-Admin-Key':key},cache:'no-store'});
+  return request<{incident_id:string;members:IncidentMember[]}>(`/api/incident-members/${encodeURIComponent(incident_id)}`,{headers:{Authorization:`Bearer ${key}`},cache:'no-store'});
 }
 export type ApprovedIncidentGroup={
   incident_id:string;status:string;rationale:string;category_id:string;broad_location:string;
@@ -93,13 +93,13 @@ export async function createNotification(grievance_id:string,channel:string,stat
 export async function listNotifications(key:string,channel?:string,state?:string):Promise<{notifications:Notification[]}>{
   const qs=[];if(channel)qs.push(`channel=${encodeURIComponent(channel)}`);if(state)qs.push(`state=${encodeURIComponent(state)}`);
   const qsStr=qs.length?'?'+qs.join('&'):'';
-  return request<{notifications:Notification[]}>(`/api/notifications${qsStr}`,{headers:{'X-Demo-Admin-Key':key},cache:'no-store'});
+  return request<{notifications:Notification[]}>(`/api/notifications${qsStr}`,{headers:{Authorization:`Bearer ${key}`},cache:'no-store'});
 }
 export async function agentRun(action:string,payload?:Record<string,unknown>,citizen_token?:string,key?:string):Promise<AgentActionResult>{
   return request<AgentActionResult>('/api/agent/run',adminRequest('POST','/api/agent/run',{action,payload,citizen_token},key));
 }
 export async function getCaseMemory(grievance_id:string,key:string):Promise<CaseMemoryResult>{
-  return request<CaseMemoryResult>(`/api/officer/case-memory/${encodeURIComponent(grievance_id)}`,{headers:{'X-Demo-Admin-Key':key},cache:'no-store'});
+  return request<CaseMemoryResult>(`/api/officer/case-memory/${encodeURIComponent(grievance_id)}`,{headers:{Authorization:`Bearer ${key}`},cache:'no-store'});
 }
 
 export async function officerReviewDecision(grievance_id:string, decision:'approve'|'reject'|'escalate', reviewer:string, reason:string, key:string):Promise<Record<string,unknown>>{

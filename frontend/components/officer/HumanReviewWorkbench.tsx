@@ -144,7 +144,7 @@ export default function HumanReviewWorkbench({
   let body:ReactNode;
   if(!adminKey.trim()){
     body=<div className="o-state" role="status"><ShieldAlert size={19} aria-hidden="true"/>
-      <p className="micro">Enter the demo officer key and load the dashboard to review grievances awaiting human review.</p></div>;
+      <p className="micro">Sign in with an authorized officer session to review grievances awaiting human review.</p></div>;
   }else if(queueDenied){
     body=<div className="o-state o-state--denied" role="status"><ShieldAlert size={19} aria-hidden="true"/>
       <div><strong>Human review access denied (403).</strong><p className="micro">Check your demo officer key and try again.</p></div></div>;

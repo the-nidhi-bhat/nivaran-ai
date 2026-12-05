@@ -1,6 +1,6 @@
 'use client';
 import {useOfficerCopy} from '@/components/officer/officer-copy';
-import {useCallback,useMemo,useRef,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {ShieldCheck,ShieldAlert,RefreshCw,KeyRound,Users,FileCheck2,AlarmClock,Network,LayoutDashboard,ListChecks,FileSearch,History,BrainCircuit,ClipboardList} from 'lucide-react';
 import {request,jsonRequest,ApiError,type AuditEvent,type OfficerQueue,type Insights,type CaseMemoryResult,type Department} from '@/lib/api';
 import AuditTimeline from '@/components/officer/AuditTimeline';
@@ -93,11 +93,11 @@ export default function Officer(){
   const[completing,setCompleting]=useState(false);
   const completingRef=useRef(false);
 
-  const headers=()=>({'X-Demo-Admin-Key':key});
+  const headers=()=>({'Authorization':`Bearer ${key}`});
 
   function changeKey(v:string){
     setKey(v);
-    clearSession();
+    if(!v.trim()) clearSession();
   }
 
   const clearSession=useCallback(()=>{
@@ -114,6 +114,14 @@ export default function Officer(){
     setBusy(false);
   },[]);
 
+  useEffect(()=>{
+    setKey(sessionStorage.getItem('nivaran_access_token') || '');
+  },[]);
+
+  useEffect(()=>{
+    if(key.trim()) void refresh();
+  },[key]);
+
   const denySession=useCallback((gen:number)=>{
     if(gen!==generation.current)return;
     clearSession();
@@ -125,9 +133,8 @@ export default function Officer(){
   const handlePanelDenial=useCallback(()=>denySession(session),[denySession,session]);
 
   async function loadQueue(){
-    if(session!==generation.current)return;
+    if(!key)return;
     const gen=generation.current;
-    if(!key){setQueue(null);setQueueError(null);setQueueDenied(false);setQueueLoading(false);return;}
     setQueueLoading(true);setQueueError(null);setQueueDenied(false);
     try{
       const q=await request<OfficerQueue>('/api/officer/queue',{headers:headers()});
@@ -173,9 +180,8 @@ export default function Officer(){
   }
 
   async function loadAudit(){
-    if(session!==generation.current)return;
-    const gen=generation.current;
     if(!key){setAudit(null);setAuditError(null);setAuditDenied(false);setAuditLoading(false);return;}
+    const gen=generation.current;
     if(auditInFlight.current===gen)return;
     auditInFlight.current=gen;
     setAuditLoading(true);setAuditError(null);setAuditDenied(false);
@@ -230,7 +236,10 @@ export default function Officer(){
           setMemoryDenied(true);
           setMemoryError(e.message);
         }
-        else denySession(gen);
+        else {
+          setMemoryDenied(true);
+          setMemoryError(e.message || 'Case Memory access denied.');
+        }
         return;
       }
       setMemoryError(String(e));
@@ -293,7 +302,7 @@ export default function Officer(){
         return;
       }
       const r=await request<{status:string;grievance_status?:string}>(`/api/officer/work-orders/${encodeURIComponent(orderId)}/complete`,
-        {...jsonRequest('POST',{completion_note:body}),headers:{'X-Demo-Admin-Key':key,'Content-Type':'application/json'}});
+        {...jsonRequest('POST',{completion_note:body}),headers:{'Authorization':`Bearer ${key}`,'Content-Type':'application/json'}});
       if(gen!==generation.current)return;
       setResultMessage(`${t("Work order")} · ${statusLabel(r.status)}. ${r.grievance_status ? statusLabel(r.grievance_status) : ""}. ${t("Citizen confirmation is required.")}`);
       setNote('');
@@ -328,7 +337,7 @@ export default function Officer(){
   return <main className="wrap page officer-page" lang={locale}>
     <header className="officer-head" id="overview">
       <div>
-        <span className="officer-eyebrow"><ShieldCheck size={16} aria-hidden="true"/> {t("Nanded district · Local demo")}</span>
+        <span className="officer-eyebrow"><ShieldCheck size={16} aria-hidden="true"/> Synthetic district · Server-authorized session</span>
         <h1>{t("Officer workspace")}</h1>
         <p>{t("Review grievances, monitor deadlines and record completed work.")}</p>
       </div>
@@ -347,18 +356,15 @@ export default function Officer(){
       <div className="officer-main">
         <section className="card o-card o-command" aria-labelledby="cmd-heading">
           <div className="o-card-head">
-            <div className="icon-heading"><KeyRound size={20} aria-hidden="true"/><h2 id="cmd-heading">{t("Demo access")}</h2></div>
-            <span className="o-flag o-flag--navy">{t("Key stays in memory only")}</span>
+            <div className="icon-heading"><KeyRound size={20} aria-hidden="true"/><h2 id="cmd-heading">{t("Authenticated staff access")}</h2></div>
+            <span className="o-flag o-flag--navy">{t("Bearer session stays in memory only")}</span>
           </div>
-          <form className="o-command-row" onSubmit={e=>{e.preventDefault();if(!busy&&key.trim())void refresh();}}>
-            <label className="field o-field"><span>{t("Local demo officer key")}</span>
-              <input type="password" value={key} onChange={e=>changeKey(e.target.value)} placeholder="NIVARAN_DEMO_ADMIN_KEY" autoComplete="off" spellCheck={false}/>
-            </label>
-            <button type="submit" className="button primary" disabled={busy||!key.trim()}>
-              <RefreshCw size={17} aria-hidden="true"/> {busy?t("Loading…"):t("Load dashboard")}
-            </button>
-          </form>
-          <p className="micro">{t("Use the local demo key with synthetic cases only. Changing it clears loaded records.")}</p>
+          <div className="o-command-row">
+            <p className="micro">{key ? t("Signed-in officer session restored.") : t("Sign in to load this workspace.")}</p>
+            {key
+              ? <button type="button" className="button primary" disabled={busy} onClick={()=>void refresh()}><RefreshCw size={17}/> {busy?t("Loading…"):t("Refresh dashboard")}</button>
+              : <a className="button primary" href="/login">Sign in</a>}
+          </div>
         </section>
 
         <div className="metric-grid">

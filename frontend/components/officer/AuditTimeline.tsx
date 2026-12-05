@@ -76,7 +76,7 @@ export default function AuditTimeline({events,loading,error,unauthorized,canRefr
     body=<div className="audit-state audit-state--denied" role="status">
       <ShieldAlert size={20} aria-hidden="true"/>
       <div><strong>{t("Audit access denied (403).")}</strong>
-      <p className="micro">{t("Check your demo officer key and try again.")}</p>
+      <p className="micro">{t("Check your authenticated bearer session and try again.")}</p>
       <button type="button" className="button secondary small" onClick={onRetry} disabled={!canRefresh}>{t("Retry")}</button></div>
     </div>;
   }else if(error){

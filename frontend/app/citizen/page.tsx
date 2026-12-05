@@ -208,7 +208,25 @@ export default function Citizen() {
       let rsec = requestSecret || crypto.randomUUID();
       if (!requestId) setRequestId(rid);
       if (!requestSecret) setRequestSecret(rsec);
-      const body = {description:description.trim(), category_id:category, broad_location:location.trim(), request_id: rid, request_secret: rsec};
+      const normalizedLocation = location.trim();
+      const locationLower = normalizedLocation.toLowerCase();
+      const incidentScope =
+        locationLower.includes('belagavi') || locationLower.includes('belgaum') || locationLower.includes('gokak')
+          ? {
+              district_code: '527',
+              ...(locationLower.includes('gokak') ? {subdistrict_code: '5436'} : {}),
+            }
+          : locationLower.includes('nanded')
+            ? {district_code: '485'}
+            : {};
+      const body = {
+        description:description.trim(),
+        category_id:category,
+        broad_location:normalizedLocation,
+        ...incidentScope,
+        request_id: rid,
+        request_secret: rsec,
+      };
       let current: DraftResponse;
       try {
         current = await request<DraftResponse>('/api/grievances', {

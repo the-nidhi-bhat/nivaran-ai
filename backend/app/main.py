@@ -565,7 +565,8 @@ def create_app(db_path=None,data_dir=None):
         return response
     allowed = os.getenv('NIVARAN_CORS_ORIGINS','http://localhost:3000,http://127.0.0.1:3000').split(',')
     app.add_middleware(CORSMiddleware, allow_origins=allowed,allow_credentials=False,
-                       allow_methods=['GET','POST','PATCH','DELETE','OPTIONS'],allow_headers=['Content-Type','Authorization','X-Citizen-Token','X-Auth-Bootstrap-Token'])
+                       allow_methods=['GET','POST','PATCH','DELETE','OPTIONS'],
+                       allow_headers=['Content-Type','Authorization','X-Citizen-Token','X-Demo-Admin-Key','X-Auth-Bootstrap-Token'])
 
     def has_open_dispute(con, gid: str) -> bool:
         events = con.execute(
@@ -607,12 +608,9 @@ def create_app(db_path=None,data_dir=None):
         return False
 
     def has_unresolved_citizen_report(con, gid: str) -> bool:
-        latest_disputed = con.execute("""SELECT 1 FROM dispute_records WHERE grievance_id=?
-            AND action IN ('DISPUTE','PARTIAL_RESOLUTION') AND json_valid(evidence_json)
-            AND json_extract(evidence_json,'$.work_order_id')=(
-                SELECT work_order_id FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1)
-            LIMIT 1""",(gid,gid)).fetchone()
-        return bool(latest_disputed) or has_open_dispute(con, gid) or has_pending_partial_resolution(con, gid)
+        # Audit events are the transition authority. A later CLEAR_DISPUTE or
+        # AUTO_CLOSE event overrides an older dispute-record row.
+        return has_open_dispute(con, gid) or has_pending_partial_resolution(con, gid)
 
     def case_for_authorization(con, gid: str):
         return con.execute(
@@ -2336,6 +2334,19 @@ def create_app(db_path=None,data_dir=None):
                         'AWAITING_CITIZEN', 'PARTIALLY_RESOLVED',
                     ):
                         raise HTTPException(409, f"Cannot approve review from status {row['status']}")
+                    if row['status'] == 'REOPENED' and has_open_dispute(con, gid):
+                        cleared_at = timestamp()
+                        con.execute(
+                            "INSERT INTO audit_events VALUES (?,?,?,?,?,?,?)",
+                            (str(uuid.uuid4()), gid, f'USER:{actor.user_id}', 'CLEAR_DISPUTE',
+                             'HUMAN_DISPUTE_CLEARANCE', 'Human-authorized dispute clearance', cleared_at),
+                        )
+                        con.execute(
+                            "INSERT INTO dispute_records(dispute_id,grievance_id,actor,action,note,evidence_json,created_at)"
+                            " VALUES(?,?,?,?,?,?,?)",
+                            (str(uuid.uuid4()), gid, f'USER:{actor.user_id}', 'CLEAR_DISPUTE',
+                             'Human-authorized dispute clearance', '{}', cleared_at),
+                        )
                     # Create the routing order, or a fresh corrective order after
                     # a citizen dispute was cleared. Prior evidence is preserved.
                     existing_wo, corrective = ensure_review_work_order(
@@ -2757,7 +2768,7 @@ def create_app(db_path=None,data_dir=None):
                         'SELECT action, created_at FROM audit_events WHERE grievance_id=? ORDER BY created_at',
                         (gid,)
                     ).fetchall()
-                    has_open_dispute = False
+                    open_dispute = False
                     for ev in events:
                         if ev['action'] == 'DISPUTE':
                             cleared = any(
@@ -2765,8 +2776,8 @@ def create_app(db_path=None,data_dir=None):
                                 for e in events
                             )
                             if not cleared:
-                                has_open_dispute = True
-                    if not has_open_dispute:
+                                open_dispute = True
+                    if not open_dispute:
                         had_dispute = any(e['action'] == 'DISPUTE' for e in events)
                         if not had_dispute:
                             raise HTTPException(404, 'No open dispute found for this grievance')
@@ -2796,6 +2807,19 @@ def create_app(db_path=None,data_dir=None):
                     row = authorize_case_action(con, actor, gid, 'review')
                     if row['status'] in ('CLOSED', 'DRAFT'):
                         raise HTTPException(409, f"Cannot approve review from status {row['status']}")
+                    if row['status'] == 'REOPENED' and has_open_dispute(con, gid):
+                        cleared_at = timestamp()
+                        con.execute(
+                            "INSERT INTO audit_events VALUES (?,?,?,?,?,?,?)",
+                            (str(uuid.uuid4()), gid, f'USER:{actor.user_id}', 'CLEAR_DISPUTE',
+                             'HUMAN_DISPUTE_CLEARANCE', 'Human-authorized dispute clearance', cleared_at),
+                        )
+                        con.execute(
+                            "INSERT INTO dispute_records(dispute_id,grievance_id,actor,action,note,evidence_json,created_at)"
+                            " VALUES(?,?,?,?,?,?,?)",
+                            (str(uuid.uuid4()), gid, f'USER:{actor.user_id}', 'CLEAR_DISPUTE',
+                             'Human-authorized dispute clearance', '{}', cleared_at),
+                        )
                     existing_wo, corrective = ensure_review_work_order(
                         con, gid, row['responsible_department_id'],
                         corrective_required=row['status'] == 'REOPENED',

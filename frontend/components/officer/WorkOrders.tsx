@@ -42,7 +42,7 @@ export default function WorkOrders({orders,loading,loaded,error,unauthorized,can
   }else if(error){
     list=<div className="o-state o-state--error" role="status"><div><strong>{t("Work orders could not be loaded.")}</strong><p className="micro">{error}</p><button type="button" className="button secondary small" onClick={onRetry} disabled={!canLoad}>{t("Retry")}</button></div></div>;
   }else if(!loaded){
-    list=<div className="o-state" role="status"><Inbox size={19} aria-hidden="true"/><p className="micro">{t("Enter the demo officer key and load the dashboard to view work orders.")}</p></div>;
+    list=<div className="o-state" role="status"><Inbox size={19} aria-hidden="true"/><p className="micro">{t("Sign in with an authorized officer session to view work orders.")}</p></div>;
   }else if(orders.length===0){
     list=<div className="o-state" role="status"><Inbox size={19} aria-hidden="true"/><p className="micro">{t("No work orders yet. They are created when a routine case is confirmed and routed.")}</p></div>;
   }else{

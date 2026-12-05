@@ -141,7 +141,7 @@ export default function NotificationsPanel({adminKey,onAccessDenied,grievanceId}
   let body:ReactNode;
   if(!canUse){
     body=<div className="o-state" role="status"><ShieldAlert size={19} aria-hidden="true"/>
-      <p className="micro">Enter the demo officer key and load the dashboard to view notification outbox records.</p></div>;
+      <p className="micro">Sign in with an authorized officer session to view notification outbox records.</p></div>;
   }else if(error&&notifications.length===0){
     body=error.kind==='unauthorized'
       ?<div className="o-state o-state--denied" role="status"><ShieldAlert size={19} aria-hidden="true"/>

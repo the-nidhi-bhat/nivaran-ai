@@ -2,8 +2,9 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import type { Category, DraftResponse, OfficerQueue } from "../lib/api";
 
 export const backend = process.env.BACKEND_URL!;
-export const adminKey = process.env.NIVARAN_DEMO_ADMIN_KEY;
-export const adminHeaders = () => ({ "X-Demo-Admin-Key": adminKey! });
+export const adminToken = process.env.NIVARAN_OFFICER_BEARER_TOKEN || "";
+export const adminKey = adminToken;
+export const adminHeaders = () => ({ Authorization: `Bearer ${adminToken}` });
 
 export function responseFor(page: Page, path: string, method = "GET") {
   return page.waitForResponse(response =>

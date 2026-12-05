@@ -105,7 +105,7 @@ test.describe("NIVARAN Officer Command Center - Browser Integration", () => {
       expect.objectContaining({ action: "DISPUTE" }),
     ]));
     const updatedQueue = await request.get(`${BACKEND}/api/officer/queue`, {
-      headers: { "X-Demo-Admin-Key": ADMIN_KEY! },
+      headers: { Authorization: `Bearer ${ADMIN_KEY!}` },
     });
     expect(updatedQueue.status()).toBe(200);
     expect((await updatedQueue.json()).work_orders).toEqual(expect.arrayContaining([

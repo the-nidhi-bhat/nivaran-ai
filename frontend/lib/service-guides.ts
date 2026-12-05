@@ -91,21 +91,21 @@ export const guides = {
       ],
       [
         "technology",
-        "Inside the prototype",
-        "प्रोटोटाइप की तकनीक",
-        "प्रात्यक्षिकातील तंत्रज्ञान",
-        "This portal uses Next.js, FastAPI and SQLite. The demo records confirmed complaints, policy decisions and officer actions. Its Case Memory uses word matching.",
-        "यह पोर्टल Next.js, FastAPI और SQLite पर चलता है। डेमो में पुष्ट शिकायतें, नियमों के फैसले और अधिकारियों की कार्रवाई दर्ज होती है। पुराने मामले शब्दों से खोजे जाते हैं।",
-        "हे पोर्टल Next.js, FastAPI आणि SQLite वापरते. डेमोमध्ये पुष्टी केलेल्या तक्रारी, नियमांनुसार घेतलेले निर्णय आणि अधिकाऱ्यांच्या कृती नोंदवल्या जातात. जुनी प्रकरणे शब्दांवरून शोधली जातात."
+        "Inside the implementation",
+        "कार्यान्वयन की तकनीक",
+        "अंमलबजावणीतील तंत्रज्ञान",
+        "This portal uses Next.js, FastAPI and SQLite. The demo persists confirmed complaints, deterministic policy decisions, work orders and audit events. Shared Case Memory combines multilingual E5 and BM25 retrieval.",
+        "यह पोर्टल Next.js, FastAPI और SQLite पर चलता है। डेमो पुष्टि हुई शिकायतें, नियमों के फैसले, कार्यादेश और ऑडिट घटनाएं सहेजता है। साझा केस मेमोरी बहुभाषी E5 और BM25 खोज जोड़ती है।",
+        "हे पोर्टल Next.js, FastAPI आणि SQLite वापरते. डेमो पुष्टी झालेल्या तक्रारी, नियमांनुसार निर्णय, कार्यादेश आणि ऑडिट नोंदी साठवते. साझा केस मेमरी बहुभाषिक E5 आणि BM25 शोध एकत्र करते."
       ],
       [
         "ai-services",
         "AI services and the citizen form",
         "AI सेवाएँ और नागरिक फ़ॉर्म",
         "AI सेवा आणि नागरिकांचा फॉर्म",
-        "The separate AI implementation includes E5 embedding retrieval with a lexical fallback, structured intake, LangGraph orchestration and local speech transcription. The citizen form currently supports typed reports and local recording preview. Category suggestions, follow-up questions and transcription still need citizen API connections.",
-        "अलग AI कार्यान्वयन में E5 एम्बेडिंग से खोज, विकल्प के रूप में शब्द खोज, शिकायत विश्लेषण, LangGraph और स्थानीय वाणी से लेखन शामिल हैं। इस फ़ॉर्म में शिकायत लिख सकते हैं और अपनी रिकॉर्डिंग सुन सकते हैं। श्रेणी सुझाव, अतिरिक्त सवाल और वाणी से लेखन के लिए अभी नागरिक API जुड़ना बाकी है।",
-        "स्वतंत्र AI अंमलबजावणीत E5 एम्बेडिंगवर आधारित शोध, पर्यायी शब्दशोध, तक्रारीचे विश्लेषण, LangGraph आणि स्थानिक आवाजाचे लेखन आहे. या फॉर्ममध्ये तक्रार लिहिता येते आणि रेकॉर्डिंग ऐकता येते. वर्ग सुचवणे, पुढील प्रश्न आणि आवाजाचे लेखन यांसाठी नागरिक API जोडणे बाकी आहे."
+        "The integrated implementation includes multilingual hybrid retrieval, structured intake, LangGraph orchestration, grounded advisory output and cached local model/ASR support. Every model result is advisory: deterministic Category Master policy and explicit citizen confirmation remain authoritative.",
+        "एकीकृत कार्यान्वयन में बहुभाषी हाइब्रिड खोज, संरचित शिकायत विश्लेषण, LangGraph और कैश्ड स्थानीय मॉडल/ASR समर्थन है। हर मॉडल परिणाम सलाहकारी है; श्रेणी मास्टर के नियम और नागरिक की स्पष्ट पुष्टि ही अधिकार रखते हैं।",
+        "एकत्रित अंमलबजावणीत बहुभाषिक हायब्रिड शोध, संरचित तक्रार विश्लेषण, LangGraph आणि कॅश केलेला स्थानिक मॉडेल/ASR समर्थन आहे. प्रत्येक मॉडेल निकाल सल्लागार आहे; Category Master नियम आणि नागरिकाची स्पष्ट पुष्टीच अधिकार टिकवतात."
       ],
       [
         "integration-contracts",
@@ -158,9 +158,9 @@ export const guides = {
         "3. Inspect the action",
         "३. कार्रवाई देखें",
         "३. कारवाई पाहा",
-        "An officer uses the local demo key to record work completion. The timeline records the action and rule. A completion note is the officer’s account of the work.",
-        "अधिकारी डेमो कुंजी से काम पूरा होने की जानकारी दर्ज करते हैं। समयरेखा में कार्रवाई और नियम दिखते हैं। टिप्पणी अधिकारी का विवरण है।",
-        "स्थानिक डेमो कळ वापरून अधिकारी काम पूर्ण झाल्याची नोंद करतात. कालरेषेत कृती आणि नियम दिसतात. टिप्पणी हा अधिकाऱ्याचा अहवाल आहे."
+        "An authorized officer uses a bearer session to record work completion. The timeline records the action and rule. Citizen verification is still required before eligible closure.",
+        "अधिकृत अधिकारी बेयरर सत्र से काम पूरा होने की जानकारी दर्ज करता है। समयरेखा में कार्रवाई और नियम दिखते हैं। पात्र समापन से पहले नागरिक पुष्टि अभी आवश्यक है।",
+        "अधिकृत अधिकारी बेअरर सत्र वापरून काम पूर्ण झाल्याची नोंद करतो. कालरेषेत कृती आणि नियम दिसतात. पात्र समापनाआधी नागरिकाची पुष्टी अजून आवश्यक आहे."
       ],
       [
         "verdict",

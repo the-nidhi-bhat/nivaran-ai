@@ -164,7 +164,7 @@ export default function IncidentEvidenceCard({adminKey,onAccessDenied,grievanceI
     <p className="micro">Group related complaints into an incident for shared review. Linking records evidence only—individual grievances keep their own references, statuses and decisions, and nothing is merged, closed or deleted.</p>
 
     {!canUse&&<div className="o-state" role="status"><ShieldAlert size={19} aria-hidden="true"/>
-      <p className="micro">Enter the demo officer key and load the dashboard to create or inspect incident groups.</p></div>}
+      <p className="micro">Sign in with an authorized officer session to create or inspect incident groups.</p></div>}
 
     <div className="o-form" style={{marginTop:'14px'}}>
       <form onSubmit={handleCreate}>

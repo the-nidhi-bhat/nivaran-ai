@@ -108,17 +108,19 @@ def ensure_review_work_order_record(
     corrective_required: bool,
 ):
     latest = con.execute(
-        """SELECT work_order_id, state FROM work_orders
+        """SELECT work_order_id, state, idempotency_key FROM work_orders
            WHERE grievance_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1""",
         (grievance_id,),
     ).fetchone()
-    if latest and not (corrective_required and latest["state"] == "COMPLETED"):
+    if latest and not corrective_required:
         return latest, False
     if latest:
         count = con.execute(
             "SELECT COUNT(*) FROM work_orders WHERE grievance_id=?",
             (grievance_id,),
         ).fetchone()[0]
+        if latest["idempotency_key"].startswith("corrective-route:"):
+            return latest, False
         idempotency_key = f"corrective-route:{grievance_id}:{count}"
         corrective = True
     else:

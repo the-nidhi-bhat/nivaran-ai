@@ -45,13 +45,13 @@ export default function CaseQueue({cases,loading,loaded,error,unauthorized,canLo
       <div className="o-skeleton" aria-hidden="true"/><div className="o-skeleton" aria-hidden="true"/><div className="o-skeleton" aria-hidden="true"/></div>;
   }else if(unauthorized){
     body=<div className="o-state o-state--denied" role="status"><ShieldAlert size={19} aria-hidden="true"/>
-      <div><strong>{t("Queue access denied (403).")}</strong><p className="micro">{t("Check your demo officer key and try again.")}</p>
+      <div><strong>{t("Queue access denied (403).")}</strong><p className="micro">{t("Check your authenticated bearer session and try again.")}</p>
       <button type="button" className="button secondary small" onClick={onRetry} disabled={!canLoad}>{t("Retry")}</button></div></div>;
   }else if(error){
     body=<div className="o-state o-state--error" role="status"><div><strong>{t("Case queue could not be loaded.")}</strong><p className="micro">{error}</p>
       <button type="button" className="button secondary small" onClick={onRetry} disabled={!canLoad}>{t("Retry")}</button></div></div>;
   }else if(!loaded){
-    body=<div className="o-state" role="status"><Inbox size={19} aria-hidden="true"/><p className="micro">{t("Enter the demo officer key and load the dashboard to view the queue.")}</p></div>;
+    body=<div className="o-state" role="status"><Inbox size={19} aria-hidden="true"/><p className="micro">{t("Sign in with an authorized officer session to view the queue.")}</p></div>;
   }else if(cases.length===0){
     body=<div className="o-state" role="status"><Inbox size={19} aria-hidden="true"/><p className="micro">{t("No server drafts or confirmed grievances yet.")}</p></div>;
   }else if(visible.length===0){
