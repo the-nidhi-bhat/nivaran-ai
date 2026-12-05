@@ -1,4 +1,5 @@
 ﻿import io
+import sqlite3
 import wave
 import pytest
 from fastapi.testclient import TestClient
@@ -28,7 +29,8 @@ def make_wav_bytes(duration_s=0.5, sr=16000):
     return buf.getvalue()
 
 
-def test_intake_draft_returns_structured_recommendation_no_submit(client):
+def test_intake_draft_returns_structured_recommendation_no_submit(client, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     r = client.post('/api/intake/draft', json={
         'description': 'Water pipe leaking near main road for three days',
         'broad_location': 'Hadgaon',
@@ -57,6 +59,9 @@ def test_intake_draft_returns_structured_recommendation_no_submit(client):
     assert 'request_secret' not in str(graph)
     # no grievance created
     assert 'grievance_id' not in data
+    with sqlite3.connect(client.app.state.db_path) as db:
+        for table in ('grievances', 'work_orders', 'notifications', 'closure_contracts'):
+            assert db.execute(f'SELECT COUNT(*) FROM {table}').fetchone() == (0,), table
 
 
 def test_intake_clarify_applies_clarification(client):
@@ -131,6 +136,13 @@ def test_agent_graph_run_returns_safe_structure(client):
     assert 'thread_id' in data
     # without confirmation event, should not claim resumed filing
     assert data.get('resumed') in (False, None)
+    request = {
+        'description': 'Water pipe leaking in Hadgaon',
+        'confirmation_event': {'confirmed': True, 'authenticated': True, 'actor': 'citizen'},
+    }
+    assert client.post('/api/agent/graph/run', headers=ADMIN, json=request).status_code == 403
+    with sqlite3.connect(client.app.state.db_path) as db:
+        assert db.execute('SELECT COUNT(*) FROM grievances').fetchone() == (0,)
 
 
 def test_voice_transcribe_requires_consent(client):

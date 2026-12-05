@@ -33,10 +33,12 @@ Safety boundaries honoured here:
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
 from typing import Sequence
 
 from app.policy import MIN_CONFIDENCE
+from app.db import DEFAULT_DATA_DIR
 from app.retrieval import embed, query
 from app.retrieval.index import redact
 
@@ -106,7 +108,7 @@ class IntakeService:
     """Builds recommendation-only structured complaint drafts (semantic-enhanced lexical)."""
 
     def __init__(self, *, data_dir: str | Path | None = None, k: int = 3) -> None:
-        self._data_dir = data_dir
+        self._data_dir = Path(data_dir or os.environ.get("NIVARAN_DATA_DIR") or DEFAULT_DATA_DIR)
         self._k = k if k >= 1 else 1
 
     # -----------------------------------------------------------------

@@ -44,6 +44,14 @@ Officer demo requests send `X-Demo-Admin-Key` header with a locally set value fr
 
 ## Error semantics and failure rules
 
+### Confirmation boundary on operational routes
+
+| Route | Before citizen confirmation |
+|---|---|
+| `POST /api/intake/draft` and `POST /api/intake/clarify` | Return a recommendation. An ambiguous complaint can require further clarification. |
+| `POST /api/agent/graph/run` | An admin can preview the workflow. An HTTP confirmation event with `confirmed: true` returns 403. The citizen confirms their server draft through its token-verified confirm route. |
+| `POST /api/incident-members` and `POST /api/notifications` | A request targeting a server draft returns 409, including for a demo administrator. |
+
 - 403: missing/wrong private credential, or protected-case general memory search forbidden.
 - 404: unknown case/work order.
 - 409: duplicate confirm, already completed work, invalid current state.

@@ -1,0 +1,386 @@
+﻿"""Bounded, indexed geographic query helpers for NIVARAN V4 preparation.
+
+All queries are paginated and never return full national tables. Designed for
+SQLite; stable contract for FastAPI integration.
+"""
+from __future__ import annotations
+
+import sqlite3
+from typing import Any
+
+DEFAULT_LIMIT = 25
+MAX_LIMIT = 100
+
+
+def _connect(db_path: str) -> sqlite3.Connection:
+    c = sqlite3.connect(db_path)
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA foreign_keys=ON")
+    return c
+
+
+def _clamp_limit(limit: int | None) -> int:
+    if limit is None:
+        return DEFAULT_LIMIT
+    return max(1, min(int(limit), MAX_LIMIT))
+
+
+def _page(offset: int | None, limit: int | None) -> tuple[int, int]:
+    off = max(0, int(offset or 0))
+    lim = _clamp_limit(limit)
+    return off, lim
+
+
+def ensure_search_indexes(db_path: str) -> list[str]:
+    """Create idempotent indexes for search/query patterns."""
+    stmts = [
+        "CREATE INDEX IF NOT EXISTS idx_regions_name_en_nocase ON regions(name_en COLLATE NOCASE)",
+        "CREATE INDEX IF NOT EXISTS idx_districts_name_en_nocase ON districts(name_en COLLATE NOCASE)",
+        "CREATE INDEX IF NOT EXISTS idx_districts_region_ref ON districts(region_ref)",
+        "CREATE INDEX IF NOT EXISTS idx_subdistricts_name_en_nocase ON subdistricts(name_en COLLATE NOCASE)",
+        "CREATE INDEX IF NOT EXISTS idx_subdistricts_district_ref ON subdistricts(district_ref)",
+        "CREATE INDEX IF NOT EXISTS idx_localities_name_en_nocase ON localities(name_en COLLATE NOCASE)",
+        "CREATE INDEX IF NOT EXISTS idx_localities_district_ref ON localities(district_ref)",
+        "CREATE INDEX IF NOT EXISTS idx_localities_subdistrict_ref ON localities(subdistrict_ref)",
+        "CREATE INDEX IF NOT EXISTS idx_localities_area_type ON localities(area_type)",
+        "CREATE INDEX IF NOT EXISTS idx_pri_name_en_nocase ON pri_local_bodies(name_en COLLATE NOCASE)",
+        "CREATE INDEX IF NOT EXISTS idx_pri_region_ref ON pri_local_bodies(region_ref)",
+        "CREATE INDEX IF NOT EXISTS idx_pri_district_ref ON pri_local_bodies(district_ref)",
+        "CREATE INDEX IF NOT EXISTS idx_wards_locality_geo_id ON ulb_wards(locality_geo_id)",
+        "CREATE INDEX IF NOT EXISTS idx_wards_name_nocase ON ulb_wards(ward_name COLLATE NOCASE)",
+        "CREATE INDEX IF NOT EXISTS idx_pincode_pincode ON pincode_mappings(pincode)",
+        "CREATE INDEX IF NOT EXISTS idx_pincode_entity ON pincode_mappings(entity_type, entity_code)",
+        "CREATE INDEX IF NOT EXISTS idx_alias_alias ON geo_aliases(alias COLLATE NOCASE)",
+        "CREATE INDEX IF NOT EXISTS idx_ldm_locality ON locality_district_mappings(locality_geo_id)",
+        "CREATE INDEX IF NOT EXISTS idx_ldm_district ON locality_district_mappings(district_geo_id)",
+        "CREATE INDEX IF NOT EXISTS idx_ldm_quarantined ON locality_district_mappings(quarantined)",
+    ]
+    created = []
+    with _connect(db_path) as c:
+        for s in stmts:
+            c.execute(s)
+            created.append(s.split("idx_")[1].split(" ")[0])
+    return created
+
+
+def list_regions(db_path: str, q: str | None = None, limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict[str, Any]:
+    off, lim = _page(offset, limit)
+    with _connect(db_path) as c:
+        where, params = "WHERE active=1", []
+        if q:
+            where += " AND name_en LIKE ? COLLATE NOCASE"
+            params.append(f"%{q.strip()}%")
+        total = c.execute(f"SELECT COUNT(*) FROM regions {where}", params).fetchone()[0]
+        rows = c.execute(
+            f"SELECT geo_id, region_type, iso_code, name_en, name_local, official_code, country_ref FROM regions {where} ORDER BY name_en LIMIT ? OFFSET ?",
+            [*params, lim, off],
+        ).fetchall()
+    return {"items": [dict(r) for r in rows], "total": total, "limit": lim, "offset": off}
+
+
+def list_districts(db_path: str, region_geo_id: int | None = None, q: str | None = None, limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict[str, Any]:
+    off, lim = _page(offset, limit)
+    with _connect(db_path) as c:
+        conds, params = ["active=1"], []
+        if region_geo_id is not None:
+            conds.append("region_ref=?")
+            params.append(int(region_geo_id))
+        if q:
+            conds.append("name_en LIKE ? COLLATE NOCASE")
+            params.append(f"%{q.strip()}%")
+        where = "WHERE " + " AND ".join(conds)
+        total = c.execute(f"SELECT COUNT(*) FROM districts {where}", params).fetchone()[0]
+        rows = c.execute(
+            f"SELECT geo_id, district_code, region_ref, name_en, name_local, official_code FROM districts {where} ORDER BY name_en LIMIT ? OFFSET ?",
+            [*params, lim, off],
+        ).fetchall()
+    return {"items": [dict(r) for r in rows], "total": total, "limit": lim, "offset": off}
+
+
+def list_subdistricts(db_path: str, district_geo_id: int | None = None, q: str | None = None, limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict[str, Any]:
+    off, lim = _page(offset, limit)
+    with _connect(db_path) as c:
+        conds, params = ["active=1"], []
+        if district_geo_id is not None:
+            conds.append("district_ref=?")
+            params.append(int(district_geo_id))
+        if q:
+            conds.append("name_en LIKE ? COLLATE NOCASE")
+            params.append(f"%{q.strip()}%")
+        where = "WHERE " + " AND ".join(conds)
+        total = c.execute(f"SELECT COUNT(*) FROM subdistricts {where}", params).fetchone()[0]
+        rows = c.execute(
+            f"SELECT geo_id, subdistrict_code, district_code, district_ref, name_en, name_local, official_code FROM subdistricts {where} ORDER BY name_en LIMIT ? OFFSET ?",
+            [*params, lim, off],
+        ).fetchall()
+    return {"items": [dict(r) for r in rows], "total": total, "limit": lim, "offset": off}
+
+
+def list_localities(db_path: str, district_geo_id: int | None = None, subdistrict_geo_id: int | None = None, area_type: str | None = None, q: str | None = None, limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict[str, Any]:
+    off, lim = _page(offset, limit)
+    with _connect(db_path) as c:
+        conds, params = ["active=1"], []
+        if district_geo_id is not None:
+            conds.append("district_ref=?")
+            params.append(int(district_geo_id))
+        if subdistrict_geo_id is not None:
+            conds.append("subdistrict_ref=?")
+            params.append(int(subdistrict_geo_id))
+        if area_type:
+            conds.append("area_type=?")
+            params.append(area_type)
+        if q:
+            conds.append("name_en LIKE ? COLLATE NOCASE")
+            params.append(f"%{q.strip()}%")
+        where = "WHERE " + " AND ".join(conds)
+        total = c.execute(f"SELECT COUNT(*) FROM localities {where}", params).fetchone()[0]
+        rows = c.execute(
+            f"SELECT geo_id, locality_code, district_ref, subdistrict_ref, name_en, name_local, area_type FROM localities {where} ORDER BY name_en LIMIT ? OFFSET ?",
+            [*params, lim, off],
+        ).fetchall()
+    return {"items": [dict(r) for r in rows], "total": total, "limit": lim, "offset": off}
+
+
+def search_geography(db_path: str, q: str, entity_types: list[str] | None = None, region_geo_id: int | None = None, district_geo_id: int | None = None, limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict[str, Any]:
+    """Bounded cross-entity autocomplete. Never scans unbounded; always LIMITed."""
+    off, lim = _page(offset, limit)
+    term = (q or "").strip()
+    if not term:
+        return {"items": [], "total": 0, "limit": lim, "offset": off, "query": q}
+    allowed = set(entity_types or ["region", "district", "subdistrict", "locality", "pri"])
+    items: list[dict[str, Any]] = []
+    with _connect(db_path) as c:
+        like = f"%{term}%"
+        if "region" in allowed:
+            rows = c.execute("SELECT geo_id, name_en, name_local, 'region' as entity_type, official_code as code, NULL as parent_ref FROM regions WHERE active=1 AND name_en LIKE ? COLLATE NOCASE ORDER BY name_en LIMIT ?", [like, lim]).fetchall()
+            items.extend(dict(r) for r in rows)
+        if "district" in allowed:
+            cond = "active=1 AND name_en LIKE ? COLLATE NOCASE"
+            params: list[Any] = [like]
+            if region_geo_id is not None:
+                cond += " AND region_ref=?"; params.append(int(region_geo_id))
+            rows = c.execute(f"SELECT geo_id, name_en, name_local, 'district' as entity_type, district_code as code, region_ref as parent_ref FROM districts WHERE {cond} ORDER BY name_en LIMIT ?", [*params, lim]).fetchall()
+            items.extend(dict(r) for r in rows)
+        if "subdistrict" in allowed:
+            cond = "active=1 AND name_en LIKE ? COLLATE NOCASE"
+            params = [like]
+            if district_geo_id is not None:
+                cond += " AND district_ref=?"; params.append(int(district_geo_id))
+            rows = c.execute(f"SELECT geo_id, name_en, name_local, 'subdistrict' as entity_type, subdistrict_code as code, district_ref as parent_ref FROM subdistricts WHERE {cond} ORDER BY name_en LIMIT ?", [*params, lim]).fetchall()
+            items.extend(dict(r) for r in rows)
+        if "locality" in allowed:
+            cond = "active=1 AND name_en LIKE ? COLLATE NOCASE"
+            params = [like]
+            if district_geo_id is not None:
+                cond += " AND district_ref=?"; params.append(int(district_geo_id))
+            rows = c.execute(f"SELECT geo_id, name_en, name_local, 'locality' as entity_type, locality_code as code, district_ref as parent_ref, area_type FROM localities WHERE {cond} ORDER BY name_en LIMIT ?", [*params, lim]).fetchall()
+            items.extend(dict(r) for r in rows)
+        if "municipality" in allowed:
+            cond = "active=1 AND area_type LIKE 'ULB_%' AND name_en LIKE ? COLLATE NOCASE"
+            params = [like]
+            if district_geo_id is not None:
+                cond += " AND district_ref=?"; params.append(int(district_geo_id))
+            rows = c.execute(f"SELECT geo_id, name_en, name_local, 'municipality' as entity_type, locality_code as code, district_ref as parent_ref, area_type FROM localities WHERE {cond} ORDER BY name_en LIMIT ?", [*params, lim]).fetchall()
+            items.extend(dict(r) for r in rows)
+        if "pri" in allowed:
+            cond = "active=1 AND name_en LIKE ? COLLATE NOCASE"
+            params = [like]
+            if region_geo_id is not None:
+                cond += " AND region_ref=?"; params.append(int(region_geo_id))
+            if district_geo_id is not None:
+                cond += " AND district_ref=?"; params.append(int(district_geo_id))
+            rows = c.execute(f"SELECT NULL as geo_id, name_en, name_local, 'pri' as entity_type, pri_code as code, region_ref as parent_ref, pri_level, pri_type_name FROM pri_local_bodies WHERE {cond} ORDER BY name_en LIMIT ?", [*params, lim]).fetchall()
+            items.extend(dict(r) for r in rows)
+        if "ward" in allowed:
+            cond = "active=1 AND ward_name LIKE ? COLLATE NOCASE"
+            params = [like]
+            if district_geo_id is not None:
+                cond += " AND locality_geo_id IN (SELECT geo_id FROM localities WHERE district_ref=? AND active=1)"
+                params.append(int(district_geo_id))
+            rows = c.execute(f"SELECT NULL as geo_id, ward_name as name_en, NULL as name_local, 'ward' as entity_type, ward_code as code, locality_geo_id as parent_ref, ward_number, local_body_code FROM ulb_wards WHERE {cond} ORDER BY ward_name LIMIT ?", [*params, lim]).fetchall()
+            items.extend(dict(r) for r in rows)
+        if "pincode" in allowed and term.isdigit():
+            rows = c.execute("SELECT NULL as geo_id, pincode as name_en, NULL as name_local, 'pincode' as entity_type, pincode as code, NULL as parent_ref, entity_type as pincode_entity_type, entity_code FROM pincode_mappings WHERE pincode LIKE ? ORDER BY pincode LIMIT ?", [f"{term}%", lim]).fetchall()
+            # dedupe pincode rows by code
+            seen=set()
+            deduped=[]
+            for r in rows:
+                d=dict(r)
+                if d['code'] in seen: continue
+                seen.add(d['code'])
+                deduped.append(d)
+            items.extend(deduped)
+    # stable ordering: exact/prefix first, then alpha, then paginate combined
+    t = term.lower()
+    def score(it):
+        n = (it.get("name_en") or "").lower()
+        return (0 if n == t else 1 if n.startswith(t) else 2, n)
+    items.sort(key=score)
+    total = len(items)
+    paged = items[off:off + lim]
+    return {"items": paged, "total": total, "limit": lim, "offset": off, "query": q}
+
+
+def resolve_location(db_path: str, q: str, region_geo_id: int | None = None, district_geo_id: int | None = None, limit: int = 10) -> dict[str, Any]:
+    """Disambiguation helper: returns candidates with hierarchy context."""
+    res = search_geography(db_path, q=q, region_geo_id=region_geo_id, district_geo_id=district_geo_id, limit=limit)
+    candidates = res["items"]
+    return {
+        "query": q,
+        "ambiguous": len(candidates) > 1,
+        "match_count": len(candidates),
+        "candidates": candidates,
+        "resolution": "exact" if len(candidates) == 1 else "ambiguous" if len(candidates) > 1 else "not_found",
+    }
+
+
+def list_municipalities(db_path: str, region_geo_id: int | None = None, district_geo_id: int | None = None, q: str | None = None, limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict[str, Any]:
+    """List ULB/municipality localities. area_type starts with ULB_."""
+    off, lim = _page(offset, limit)
+    with _connect(db_path) as c:
+        conds, params = ["active=1", "area_type LIKE 'ULB_%'"], []
+        if district_geo_id is not None:
+            conds.append("district_ref=?"); params.append(int(district_geo_id))
+        if region_geo_id is not None:
+            conds.append("district_ref IN (SELECT geo_id FROM districts WHERE region_ref=? AND active=1)")
+            params.append(int(region_geo_id))
+        if q:
+            conds.append("name_en LIKE ? COLLATE NOCASE"); params.append(f"%{q.strip()}%")
+        where = "WHERE " + " AND ".join(conds)
+        total = c.execute(f"SELECT COUNT(*) FROM localities {where}", params).fetchone()[0]
+        rows = c.execute(
+            f"SELECT geo_id, locality_code, district_ref, name_en, name_local, area_type FROM localities {where} ORDER BY name_en LIMIT ? OFFSET ?",
+            [*params, lim, off],
+        ).fetchall()
+    return {"items": [dict(r) for r in rows], "total": total, "limit": lim, "offset": off}
+
+
+def list_panchayats(db_path: str, region_geo_id: int | None = None, district_geo_id: int | None = None, pri_level: str | None = None, q: str | None = None, limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict[str, Any]:
+    off, lim = _page(offset, limit)
+    with _connect(db_path) as c:
+        conds, params = ["active=1"], []
+        if region_geo_id is not None:
+            conds.append("region_ref=?"); params.append(int(region_geo_id))
+        if district_geo_id is not None:
+            conds.append("district_ref=?"); params.append(int(district_geo_id))
+        if pri_level:
+            conds.append("pri_level=?"); params.append(pri_level)
+        if q:
+            conds.append("name_en LIKE ? COLLATE NOCASE"); params.append(f"%{q.strip()}%")
+        where = "WHERE " + " AND ".join(conds)
+        total = c.execute(f"SELECT COUNT(*) FROM pri_local_bodies {where}", params).fetchone()[0]
+        rows = c.execute(
+            f"SELECT pri_code, lgd_code, name_en, name_local, pri_type_name, pri_level, district_ref, region_ref, state_code FROM pri_local_bodies {where} ORDER BY name_en LIMIT ? OFFSET ?",
+            [*params, lim, off],
+        ).fetchall()
+    return {"items": [dict(r) for r in rows], "total": total, "limit": lim, "offset": off}
+
+
+def list_wards(db_path: str, locality_geo_id: int | None = None, q: str | None = None, limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict[str, Any]:
+    off, lim = _page(offset, limit)
+    with _connect(db_path) as c:
+        conds, params = ["active=1"], []
+        if locality_geo_id is not None:
+            conds.append("locality_geo_id=?"); params.append(int(locality_geo_id))
+        if q:
+            conds.append("ward_name LIKE ? COLLATE NOCASE"); params.append(f"%{q.strip()}%")
+        where = "WHERE " + " AND ".join(conds)
+        total = c.execute(f"SELECT COUNT(*) FROM ulb_wards {where}", params).fetchone()[0]
+        rows = c.execute(
+            f"SELECT ward_code, ward_number, ward_name, local_body_code, locality_geo_id, state_code, region_ref, source_id FROM ulb_wards {where} ORDER BY CAST(ward_number AS INTEGER), ward_name LIMIT ? OFFSET ?",
+            [*params, lim, off],
+        ).fetchall()
+    return {"items": [dict(r) for r in rows], "total": total, "limit": lim, "offset": off}
+
+
+def lookup_pincode(db_path: str, pincode: str, limit: int = DEFAULT_LIMIT, offset: int = 0) -> dict[str, Any]:
+    off, lim = _page(offset, limit)
+    pin = (pincode or "").strip()
+    with _connect(db_path) as c:
+        total = c.execute("SELECT COUNT(*) FROM pincode_mappings WHERE pincode=?", [pin]).fetchone()[0]
+        rows = c.execute(
+            "SELECT pincode, entity_type, entity_code, state_code, district_code, source_id FROM pincode_mappings WHERE pincode=? ORDER BY entity_type, entity_code LIMIT ? OFFSET ?",
+            [pin, lim, off],
+        ).fetchall()
+        items = []
+        for r in rows:
+            d = dict(r)
+            # best-effort locality resolution for VILLAGE/ULB entities
+            loc_code = None
+            if d.get("entity_type") == "VILLAGE":
+                loc_code = f"VILLAGE:{d.get('entity_code')}"
+            elif d.get("entity_type") == "ULB":
+                loc_code = f"ULB:{d.get('entity_code')}"
+            d["resolved_locality_code"] = loc_code
+            if loc_code:
+                lr = c.execute("SELECT geo_id, name_en, district_ref, area_type FROM localities WHERE locality_code=?", [loc_code]).fetchone()
+                d["resolved_locality"] = dict(lr) if lr else None
+            else:
+                d["resolved_locality"] = None
+            items.append(d)
+    return {"items": items, "total": total, "limit": lim, "offset": off, "pincode": pin}
+
+
+def resolve_admin_relationships(db_path: str, locality_geo_id: int, include_quarantined: bool = False) -> dict[str, Any]:
+    """Return district mappings for a locality, marking quarantined/unresolved relationships."""
+    with _connect(db_path) as c:
+        loc = c.execute("SELECT geo_id, locality_code, name_en, district_ref, subdistrict_ref, area_type FROM localities WHERE geo_id=?", [int(locality_geo_id)]).fetchone()
+        if not loc:
+            return {"found": False, "locality_geo_id": locality_geo_id, "mappings": []}
+        q = "SELECT m.*, d.name_en as district_name, d.region_ref, r.name_en as region_name FROM locality_district_mappings m JOIN districts d ON d.geo_id=m.district_geo_id JOIN regions r ON r.geo_id=d.region_ref WHERE m.locality_geo_id=?"
+        params: list[Any] = [int(locality_geo_id)]
+        if not include_quarantined:
+            q += " AND COALESCE(m.quarantined,0)=0"
+        q += " ORDER BY m.relationship_type, d.name_en"
+        rows = c.execute(q, params).fetchall()
+        mappings = []
+        for r in rows:
+            m = dict(r)
+            m["routing_eligible"] = (int(m.get("quarantined") or 0) == 0)
+            mappings.append(m)
+    return {"found": True, "locality": dict(loc), "mappings": mappings, "has_quarantined": any(int(m.get("quarantined") or 0) == 1 for m in mappings)}
+
+
+def check_jurisdiction_eligibility(db_path: str, incident_region_geo_id: int | None = None, incident_district_geo_id: int | None = None, locality_geo_id: int | None = None) -> dict[str, Any]:
+    """Deterministic eligibility check; never routes through quarantined/unresolved relationships."""
+    reasons: list[str] = []
+    eligible = True
+    resolved_region = incident_region_geo_id
+    with _connect(db_path) as c:
+        if locality_geo_id is not None:
+            loc = c.execute("SELECT geo_id, district_ref, area_type, name_en FROM localities WHERE geo_id=?", [int(locality_geo_id)]).fetchone()
+            if not loc:
+                return {"eligible": False, "reason": "LOCALITY_NOT_FOUND", "reasons": ["LOCALITY_NOT_FOUND"]}
+            if loc["district_ref"] is None:
+                eligible = False
+                reasons.append("UNRESOLVED_DISTRICT_REF")
+            if incident_district_geo_id is None and loc["district_ref"] is not None:
+                incident_district_geo_id = int(loc["district_ref"])
+            # quarantined mapping check
+            qrows = c.execute("SELECT quarantined, quarantine_reason, relationship_type FROM locality_district_mappings WHERE locality_geo_id=?", [int(locality_geo_id)]).fetchall()
+            if qrows and all(int(r["quarantined"] or 0) == 1 for r in qrows):
+                eligible = False
+                reasons.append("ALL_MAPPINGS_QUARANTINED")
+        if incident_district_geo_id is not None:
+            d = c.execute("SELECT geo_id, region_ref, name_en FROM districts WHERE geo_id=? AND active=1", [int(incident_district_geo_id)]).fetchone()
+            if not d:
+                eligible = False
+                reasons.append("DISTRICT_NOT_FOUND")
+            else:
+                resolved_region = int(d["region_ref"])
+        if resolved_region is not None:
+            r = c.execute("SELECT geo_id, name_en FROM regions WHERE geo_id=? AND active=1", [int(resolved_region)]).fetchone()
+            if not r:
+                eligible = False
+                reasons.append("REGION_NOT_FOUND")
+        else:
+            eligible = False
+            reasons.append("REGION_UNRESOLVED")
+    return {
+        "eligible": eligible and len(reasons) == 0,
+        "reasons": reasons,
+        "incident_region_geo_id": resolved_region,
+        "incident_district_geo_id": incident_district_geo_id,
+        "locality_geo_id": locality_geo_id,
+        "routing_safe": eligible and len(reasons) == 0,
+    }

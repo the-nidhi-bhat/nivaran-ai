@@ -1,0 +1,685 @@
+"""Geographic API endpoints for NIVARAN AI - Nationwide location services.
+
+Provides bounded, paginated APIs for administrative hierarchy resolution,
+geographic search, and incident-location validation.
+
+Uses the authoritative Session 2 V2 geographic reference database
+with read-only SQLite connections (PRAGMA query_only=ON).
+
+Database: NATIONAL_DB_PATH environment variable
+or fallback to known location relative to this module.
+
+All endpoints enforce read-only access. No data modification operations.
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from typing import Any
+
+from fastapi import APIRouter, Path, HTTPException
+
+router = APIRouter(prefix="/geography", tags=["geography"])
+
+# Database path: NATIONAL_DB_PATH env var, or fallback to known location
+_DATABASE_PATH = os.getenv(
+    "NATIONAL_DB_PATH",
+    r"C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai-v4-preparation\data\handoff\nivaran_geographic_handoff_v2.db",
+)
+
+# Cached connection factory
+_db_connection: sqlite3.Connection | None = None
+
+
+def _get_db() -> sqlite3.Connection:
+    """Open a read-only connection to the V2 geographic reference database."""
+    global _db_connection
+    if _db_connection is None:
+        db_path = _DATABASE_PATH
+        if not os.path.exists(db_path):
+            raise HTTPException(status_code=503, detail=f"Geographic database not found: {db_path}")
+        conn = sqlite3.connect(db_path)
+        conn.execute("PRAGMA query_only=ON")
+        conn.execute("PRAGMA read_uncommitted=ON")
+        conn.execute("PRAGMA journal_mode=WAL")
+        _db_connection = conn
+    return _db_connection
+
+
+def _exec_query(sql: str, params: tuple = ()) -> list[dict[str, Any]]:
+    """Execute a read-only query and return results as dict lists."""
+    conn = _get_db()
+    cur = conn.execute(sql, params)
+    columns = [desc[0] for desc in cur.description] if cur.description else []
+    return [dict(zip(columns, row)) for row in cur.fetchall()]
+
+
+# ── Regions / States and Union Territories ────────────────────────────────────────────
+
+# Cached list of regions (states/UTs)
+_regions: list[dict[str, Any]] | None = None
+
+
+def _load_regions() -> list[dict[str, Any]]:
+    """Load all regions (states/UTs) from the V2 database."""
+    global _regions
+    if _regions is None:
+        _regions = _exec_query("SELECT * FROM regions ORDER BY name_en")
+    return _regions
+
+
+@router.get("/regions", summary="List all states and Union Territories")
+def list_regions() -> dict[str, list[dict[str, Any]]]:
+    """Return all regions (states/UTs) from the reference database."""
+    return {"regions": _load_regions()}
+
+
+@router.get("/regions/{region_code}", summary="Get region details")
+def get_region(region_code: str) -> dict[str, Any]:
+    """Return details for a specific region/state/UT."""
+    regions = _load_regions()
+    for r in regions:
+        # Use official_code as the region code, fall back to iso_code
+        code = str(r.get("official_code") or r.get("iso_code") or r.get("geo_id"))
+        if code == str(region_code):
+            return r
+    raise HTTPException(status_code=404, detail=f"Region not found: {region_code}")
+
+
+# ── Districts ─────────────────────────────────────────────────────────────────────────
+
+@router.get("/districts", summary="List all districts")
+def list_districts() -> dict[str, list[dict[str, Any]]]:
+    """Return all districts from the reference database with region reference."""
+    rows = _exec_query(
+        "SELECT d.geo_id, d.district_code, d.name_en, d.name_local, "
+        "r.name_en AS region_name, r.region_type "
+        "FROM districts d "
+        "LEFT JOIN regions r ON d.region_ref = r.geo_id "
+        "ORDER BY d.name_en"
+    )
+    return {"districts": rows}
+
+
+@router.get("/districts/{district_code}", summary="Get district details")
+def get_district(district_code: str) -> dict[str, Any]:
+    """Return details for a specific district."""
+    rows = _exec_query(
+        "SELECT d.geo_id, d.district_code, d.name_en, d.name_local, "
+        "r.name_en AS region_name, r.region_type "
+        "FROM districts d "
+        "LEFT JOIN regions r ON d.region_ref = r.geo_id "
+        "WHERE d.district_code = ?",
+        (district_code,),
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"District not found: {district_code}")
+    return rows[0]
+
+
+@router.get("/states/{state_code}/districts", summary="List districts by state")
+def list_districts_by_state(state_code: str) -> dict[str, list[dict[str, Any]]]:
+    """Return all districts within a specific state/region."""
+    rows = _exec_query(
+        "SELECT d.geo_id, d.district_code, d.name_en, d.name_local, "
+        "r.name_en AS region_name, r.region_type "
+        "FROM districts d "
+        "LEFT JOIN regions r ON d.region_ref = r.geo_id "
+        "WHERE d.region_ref = ? "
+        "ORDER BY d.name_en",
+        (state_code,),
+    )
+    return {"districts": rows}
+
+
+# ── Subdistricts / Talukas ──────────────────────────────────────────────────────────
+
+@router.get("/subdistricts", summary="List all subdistricts")
+def list_subdistricts() -> dict[str, list[dict[str, Any]]]:
+    """Return all subdistricts from the reference database."""
+    rows = _exec_query(
+        "SELECT s.subdistrict_code, s.district_code, s.name_en, s.name_local, "
+        "d.name_en AS district_name "
+        "FROM subdistricts s "
+        "LEFT JOIN districts d ON s.district_code = d.district_code "
+        "ORDER BY s.name_en"
+    )
+    return {"subdistricts": rows}
+
+
+@router.get("/subdistricts/{subdistrict_code}", summary="Get subdistrict details")
+def get_subdistrict(subdistrict_code: str) -> dict[str, Any]:
+    """Return details for a specific subdistrict."""
+    rows = _exec_query(
+        "SELECT s.subdistrict_code, s.district_code, s.name_en, s.name_local, "
+        "d.name_en AS district_name "
+        "FROM subdistricts s "
+        "LEFT JOIN districts d ON s.district_code = d.district_code "
+        "WHERE s.subdistrict_code = ?",
+        (subdistrict_code,),
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"Subdistrict not found: {subdistrict_code}")
+    return rows[0]
+
+
+@router.get("/states/{state_code}/subdistricts", summary="List subdistricts by state")
+def list_subdistricts_by_state(state_code: str) -> dict[str, list[dict[str, Any]]]:
+    """Return all subdistricts within a specific state."""
+    rows = _exec_query(
+        "SELECT s.subdistrict_code, s.district_code, s.name_en, s.name_local, "
+        "d.name_en AS district_name "
+        "FROM subdistricts s "
+        "LEFT JOIN districts d ON s.district_code = d.district_code "
+        "WHERE d.region_ref = ? "
+        "ORDER BY s.name_en",
+        (state_code,),
+    )
+    return {"subdistricts": rows}
+
+
+# ── Localities ───────────────────────────────────────────────────────────────────────
+
+@router.get("/localities", summary="List localities")
+def list_localities(page: int = 1, limit: int = 50) -> dict[str, Any]:
+    """Return a paginated sample of localities from the reference database."""
+    limit = min(limit, 1000)
+    offset = (page - 1) * limit
+
+    rows = _exec_query(
+        "SELECT geo_id, locality_code, name_en, name_local, district_ref "
+        "FROM localities "
+        "ORDER BY name_en "
+        "LIMIT ? OFFSET ?",
+        (limit, offset),
+    )
+    count_row = _exec_query("SELECT COUNT(*) AS cnt FROM localities")
+    total = count_row[0]["cnt"] if count_row else 0
+
+    return {
+        "localities": rows,
+        "pagination": {
+            "page": page,
+            "limit": limit,
+            "total": total,
+            "pages": (total + limit - 1) // limit if total > 0 else 0,
+        },
+    }
+
+
+@router.get("/localities/{locality_code}", summary="Get locality details")
+def get_locality(locality_code: str) -> dict[str, Any]:
+    """Return details for a specific locality."""
+    rows = _exec_query(
+        "SELECT geo_id, locality_code, name_en, name_local, district_ref "
+        "FROM localities "
+        "WHERE locality_code = ?",
+        (locality_code,),
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"Locality not found: {locality_code}")
+    return rows[0]
+
+
+@router.get("/states/{state_code}/localities", summary="List localities by state")
+def list_localities_by_state(state_code: str) -> dict[str, list[dict[str, Any]]]:
+    """Return localities within a specific state."""
+    rows = _exec_query(
+        "SELECT geo_id, locality_code, name_en, name_local, district_ref "
+        "FROM localities "
+        "WHERE district_ref IN "
+        "(SELECT geo_id FROM districts WHERE region_ref = ?) "
+        "ORDER BY name_en",
+        (state_code,),
+    )
+    return {"localities": rows}
+
+
+# ── PIN-code mappings ───────────────────────────────────────────────────────────────
+
+@router.get("/pin-mappings", summary="List PIN-code mappings (paginated)")
+def list_pin_mappings(
+    pincode: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Return PIN-code mappings from the reference database."""
+    where = ""
+    params = ()
+    if pincode:
+        where = "WHERE pincode LIKE ?"
+        params = (f"{pincode}%",)
+
+    rows = _exec_query(
+        f"SELECT pincode, entity_type, entity_code "
+        f"FROM pincode_mappings {where} "
+        "ORDER BY pincode "
+        f"LIMIT ? OFFSET 0",
+        params + (limit,),
+    )
+    count_row = _exec_query(f"SELECT COUNT(*) AS cnt FROM pincode_mappings {where}", params)
+    total = count_row[0]["cnt"] if count_row else 0
+
+    return {
+        "pincode_mappings": rows,
+        "pagination": {
+            "limit": limit,
+            "total": total,
+            "returned": len(rows),
+        },
+    }
+
+
+@router.get("/pin-mappings/{pincode}", summary="Get PIN mapping details")
+def get_pin_mapping(pincode: str) -> dict[str, Any]:
+    """Return details for a specific PIN code."""
+    rows = _exec_query(
+        "SELECT pincode, entity_type, entity_code "
+        "FROM pincode_mappings "
+        "WHERE pincode = ?",
+        (pincode,),
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"PIN code not found: {pincode}")
+    return rows[0]
+
+
+# ── Urban Wards ─────────────────────────────────────────────────────────────────────
+
+@router.get("/ulb-wards", summary="List urban wards")
+def list_ulb_wards(
+    ward_code: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Return urban wards from the reference database."""
+    where = ""
+    params = ()
+    if ward_code:
+        where = "WHERE ward_code LIKE ?"
+        params = (f"{ward_code}%",)
+
+    rows = _exec_query(
+        f"SELECT ward_code, ward_number, ward_name "
+        f"FROM ulb_wards {where} "
+        "ORDER BY ward_name "
+        f"LIMIT ?",
+        params + (limit,),
+    )
+    count_row = _exec_query(f"SELECT COUNT(*) AS cnt FROM ulb_wards {where}", params)
+    total = count_row[0]["cnt"] if count_row else 0
+
+    return {
+        "ulb_wards": rows,
+        "pagination": {
+            "limit": limit,
+            "total": total,
+            "returned": len(rows),
+        },
+    }
+
+
+@router.get("/ulb-wards/{ward_code}", summary="Get urban ward details")
+def get_ulb_ward(ward_code: str) -> dict[str, Any]:
+    """Return details for a specific urban ward."""
+    rows = _exec_query(
+        "SELECT ward_code, ward_number, ward_name "
+        "FROM ulb_wards "
+        "WHERE ward_code = ?",
+        (ward_code,),
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"Ward not found: {ward_code}")
+    return rows[0]
+
+
+# ── Gram Panchayat Bodies ──────────────────────────────────────────────────────────
+
+@router.get("/pri-bodies", summary="List Panchayati Raj bodies")
+def list_pri_bodies(
+    pri_code: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Return Pri_Local_Bodies from the reference database."""
+    where = ""
+    params = ()
+    if pri_code:
+        where = "WHERE pri_code LIKE ?"
+        params = (f"{pri_code}%",)
+
+    rows = _exec_query(
+        f"SELECT pri_code, lgd_code, name_en "
+        f"FROM pri_local_bodies {where} "
+        "ORDER BY name_en "
+        f"LIMIT ?",
+        params + (limit,),
+    )
+    count_row = _exec_query(f"SELECT COUNT(*) AS cnt FROM pri_local_bodies {where}", params)
+    total = count_row[0]["cnt"] if count_row else 0
+
+    return {
+        "pri_local_bodies": rows,
+        "pagination": {
+            "limit": limit,
+            "total": total,
+            "returned": len(rows),
+        },
+    }
+
+
+@router.get("/pri-bodies/{pri_code}", summary="Get PRI body details")
+def get_pri_body(pri_code: str) -> dict[str, Any]:
+    """Return details for a specific PRI body."""
+    rows = _exec_query(
+        "SELECT pri_code, lgd_code, name_en "
+        "FROM pri_local_bodies "
+        "WHERE pri_code = ?",
+        (pri_code,),
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"PRI body not found: {pri_code}")
+    return rows[0]
+
+
+# ── Village-to-Gram Panchayat Mappings ─────────────────────────────────────────────
+
+@router.get("/village-mappings", summary="List village-to-Gram Panchayat mappings")
+def list_village_mappings(
+    village_code: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Return Gram Panchayat-to-village mapping records."""
+    where = ""
+    params = ()
+    if village_code:
+        where = "WHERE village_code LIKE ?"
+        params = (f"{village_code}%",)
+
+    rows = _exec_query(
+        f"SELECT village_code, village_geo_id, pri_code "
+        f"FROM gp_village_mappings {where} "
+        "ORDER BY village_code "
+        f"LIMIT ?",
+        params + (limit,),
+    )
+    count_row = _exec_query(f"SELECT COUNT(*) AS cnt FROM gp_village_mappings {where}", params)
+    total = count_row[0]["cnt"] if count_row else 0
+
+    return {
+        "village_mappings": rows,
+        "pagination": {
+            "limit": limit,
+            "total": total,
+            "returned": len(rows),
+        },
+    }
+
+
+@router.get("/village-mappings/{village_code}", summary="Get village mapping details")
+def get_village_mapping(village_code: str) -> dict[str, Any]:
+    """Return details for a specific village mapping."""
+    rows = _exec_query(
+        "SELECT village_code, village_geo_id, pri_code "
+        "FROM gp_village_mappings "
+        "WHERE village_code = ?",
+        (village_code,),
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"Village mapping not found: {village_code}")
+    return rows[0]
+
+
+# ── Administrative hierarchy resolution ─────────────────────────────────────────────
+
+@router.get("/hierarchy/{location}", summary="Resolve administrative hierarchy")
+def resolve_hierarchy(location: str) -> dict[str, Any]:
+    """Resolve a location string into its administrative hierarchy components."""
+    q = location.lower().strip()
+
+    # Try to find in regions first
+    regions = _load_regions()
+    for r in regions:
+        r_name = str(r.get("name_en") or "").lower()
+        r_official = str(r.get("official_code") or "").lower()
+        if q in r_name or q in r_official:
+            return {
+                "location": location,
+                "hierarchy": {
+                    "region": {
+                        "code": str(r.get("official_code") or r.get("geo_id")),
+                        "name_en": str(r.get("name_en")),
+                        "name_local": str(r.get("name_local") or ""),
+                        "region_type": str(r.get("region_type") or ""),
+                    },
+                    "districts": [],
+                    "subdistricts": [],
+                    "localities": [],
+                },
+            }
+
+    # Try subdistricts
+    ss_rows = _exec_query(
+        "SELECT s.subdistrict_code, s.district_code, d.name_en AS district_name "
+        "FROM subdistricts s "
+        "LEFT JOIN districts d ON s.district_code = d.district_code "
+        "WHERE LOWER(s.name_en) LIKE ? OR LOWER(d.name_en) LIKE ?",
+        (f"%{q}%", f"%{q}%"),
+    )
+    if ss_rows:
+        sd = ss_rows[0]
+        # Get district region
+        dist_rows = _exec_query(
+            "SELECT r.name_en AS region_name, r.region_type "
+            "FROM districts d "
+            "LEFT JOIN regions r ON d.region_ref = r.geo_id "
+            "WHERE d.district_code = ?",
+            (sd["district_code"],),
+        )
+        region_name = dist_rows[0]["region_name"] if dist_rows else ""
+        return {
+            "location": location,
+            "hierarchy": {
+                "region": {"code": "", "name_en": region_name, "name_local": "", "region_type": ""},
+                "district": {"code": sd["district_code"], "name_en": sd["district_name"], "name_local": ""},
+                "subdistrict": {"code": sd["subdistrict_code"], "name_en": sd["name_en"], "name_local": ""},
+                "localities": [],
+            },
+        }
+
+    # Try localities
+    loc_rows = _exec_query(
+        "SELECT l.locality_code, l.district_ref, d.name_en AS district_name "
+        "FROM localities l "
+        "LEFT JOIN districts d ON l.district_ref = d.geo_id "
+        "WHERE LOWER(l.name_en) LIKE ?",
+        (f"%{q}%",),
+    )
+    if loc_rows:
+        lr = loc_rows[0]
+        # Get district region
+        dist_rows = _exec_query(
+            "SELECT r.name_en AS region_name "
+            "FROM districts d "
+            "LEFT JOIN regions r ON d.geo_id = r.geo_id "
+            "WHERE d.geo_id = ?",
+            (lr["district_ref"],),
+        )
+        region_name = dist_rows[0]["region_name"] if dist_rows else ""
+        return {
+            "location": location,
+            "hierarchy": {
+                "region": {"code": "", "name_en": region_name, "name_local": "", "region_type": ""},
+                "district": {"code": str(lr["district_ref"] or ""), "name_en": lr["district_name"] or "", "name_local": ""},
+                "subdistrict": {"code": "", "name_en": "", "name_local": ""},
+                "locality": {"code": lr["locality_code"] or "", "name_en": lr["name_en"] or "", "name_local": ""},
+            },
+        }
+
+    raise HTTPException(status_code=404, detail=f"Location not found in reference database: {location}")
+
+
+# ── Incident-location validation ────────────────────────────────────────────────────
+
+@router.post("/validate-incident-location", summary="Validate incident location")
+def validate_incident_location(
+    district_code: str = ...,
+    locality_code: str | None = ...,
+) -> dict[str, Any]:
+    """Validate that a reported incident location is within an authorized district."""
+    # Check district exists
+    district = _exec_query(
+        "SELECT district_code, name_en, geo_id, region_ref FROM districts WHERE district_code = ?",
+        (district_code,),
+    )
+    if not district:
+        return {
+            "district_code": district_code,
+            "valid": False,
+            "reason": "District not in reference database",
+            "supporting_records": 0,
+        }
+
+    # Check locality if provided
+    supporting_records = 1  # District itself is a valid reference
+    locality_info = None
+    if locality_code:
+        locality = _exec_query(
+            "SELECT locality_code, name_en, district_ref FROM localities WHERE locality_code = ?",
+            (locality_code,),
+        )
+        if locality:
+            locality_info = locality[0]
+            # Verify locality belongs to the district
+            if locality["district_ref"] != district[0]["geo_id"]:
+                return {
+                    "district_code": district_code,
+                    "locality_code": locality_code,
+                    "valid": False,
+                    "reason": "Locality not in specified district",
+                    "supporting_records": 0,
+                }
+            supporting_records = 2
+        else:
+            return {
+                "district_code": district_code,
+                "locality_code": locality_code,
+                "valid": False,
+                "reason": "Locality not in reference database",
+                "supporting_records": 0,
+            }
+
+    return {
+        "district_code": district_code,
+        "locality_code": locality_code or "",
+        "valid": True,
+        "supporting_records": supporting_records,
+        "district_name": district[0]["name_en"] if district else "",
+        "locality_name": locality_info["name_en"] if locality_info else "",
+    }
+
+
+# ── Geographic text search ─────────────────────────────────────────────────────────
+
+@router.get("/search", summary="Geographic text search")
+def geographic_search(query: str, limit: int = 20) -> dict[str, list[dict[str, Any]]]:
+    """Search for locations matching the query text across the reference database."""
+    q = query.lower().strip()
+    if not q:
+        return {"results": []}
+
+    results = []
+
+    # Search regions
+    regions = _load_regions()
+    for r in regions:
+        r_name = str(r.get("name_en") or "").lower()
+        r_official = str(r.get("official_code") or "").lower()
+        if q in r_name or q in r_official:
+            results.append(
+                {
+                    "type": "region",
+                    "code": str(r.get("official_code") or r.get("geo_id") or ""),
+                    "name_en": str(r.get("name_en") or ""),
+                    "name_local": str(r.get("name_local") or ""),
+                    "score": 1.0,
+                }
+            )
+
+    # Search districts (with region name)
+    if len(results) < limit:
+        dist_rows = _exec_query(
+            "SELECT d.district_code, d.name_en, r.name_en AS region_name, "
+            "CASE WHEN LOWER(d.name_en) LIKE ? THEN 0.9 ELSE 0.7 END AS score "
+            "FROM districts d "
+            "LEFT JOIN regions r ON d.region_ref = r.geo_id "
+            "WHERE LOWER(d.name_en) LIKE ? OR LOWER(r.name_en) LIKE ?",
+            ("%" + q + "%," + q + "%," + q + "%," + q + "%"),
+        )
+        for r in dist_rows:
+            results.append(
+                {
+                    "type": "district",
+                    "code": r["district_code"],
+                    "name_en": r["name_en"],
+                    "name_local": r.get("name_local") or "",
+                    "region_name": r.get("region_name"),
+                    "score": r["score"],
+                }
+            )
+
+    # Search subdistricts (with district and region name)
+    if len(results) < limit:
+        ss_rows = _exec_query(
+            "SELECT s.subdistrict_code, s.name_en, d.district_code, r.name_en AS region_name, "
+            "CASE WHEN LOWER(s.name_en) LIKE ? THEN 0.8 ELSE 0.6 END AS score "
+            "FROM subdistricts s "
+            "LEFT JOIN districts d ON s.district_code = d.district_code "
+            "LEFT JOIN regions r ON d.region_ref = r.geo_id "
+            "WHERE LOWER(s.name_en) LIKE ? OR LOWER(d.name_en) LIKE ? OR LOWER(r.name_en) LIKE ?",
+            ("%" + q + "%," + q + "%," + q + "%," + q + "%"),
+        )
+        for r in ss_rows:
+            results.append(
+                {
+                    "type": "subdistrict",
+                    "code": r["subdistrict_code"],
+                    "name_en": r["name_en"],
+                    "district_code": r["district_code"],
+                    "region_name": r.get("region_name"),
+                    "score": r["score"],
+                }
+            )
+
+    # Sort by score and limit
+    results.sort(key=lambda x: x.get("score", 0), reverse=True)
+    results = results[:limit]
+
+    return {"results": results}
+
+
+# ── Default export ──────────────────────────────────────────────────────────────────
+
+__all__ = [
+    "router",
+    "list_regions",
+    "get_region",
+    "list_districts",
+    "get_district",
+    "list_districts_by_state",
+    "list_subdistricts",
+    "get_subdistrict",
+    "list_subdistricts_by_state",
+    "list_localities",
+    "get_locality",
+    "list_localities_by_state",
+    "list_pin_mappings",
+    "get_pin_mapping",
+    "list_ulb_wards",
+    "get_ulb_ward",
+    "list_pri_bodies",
+    "get_pri_body",
+    "list_village_mappings",
+    "get_village_mapping",
+    "resolve_hierarchy",
+    "validate_incident_location",
+    "geographic_search",
+]

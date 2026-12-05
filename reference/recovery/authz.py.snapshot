@@ -1,0 +1,227 @@
+"""Centralized authorization layer for NIVARAN AI.
+
+Provides deny-by-default access control evaluating:
+- Authenticated actor identity and role
+- Explicit permissions
+- Resource ownership
+- Department scope
+- Geographic jurisdiction
+- Protected-case restrictions
+- Valid workflow state
+
+All authorization checks follow the principle of least privilege.
+No implicit privileges or administrator bypasses are allowed.
+"""
+
+from __future__ import annotations
+
+from enum import Enum, auto
+from typing import Optional
+
+
+class Role(Enum):
+    """User roles in the NIVARAN system."""
+    CITIZEN = auto()
+    OFFICER = auto()
+    REGIONAL_ADMIN = auto()
+    AUDITOR = auto()
+    ADMIN = auto()  # Super-user role with all permissions (explicit only)
+
+
+class Permission(Enum):
+    """Explicit permissions that can be granted."""
+    CREATE_GRIEVANCE = auto()
+    VIEW_OWN_GRIEVANCE = auto()
+    VIEW_ANY_GRIEVANCE = auto()
+    VIEW_GRIEVANCE = auto()  # Generic grievance view permission
+    EDIT_GRIEVANCE = auto()
+    CLOSE_GRIEVANCE = auto()
+    AUTO_CLOSE_GRIEVANCE = auto()
+    ASSIGN_WORK_ORDER = auto()
+    COMPLETE_WORK_ORDER = auto()
+    VIEW_WORK_ORDER = auto()
+    CREATE_WORK_ORDER = auto()
+    REOPEN_GRIEVANCE = auto()
+    VIEW_INCIDENT_GROUP = auto()
+    MANAGE_INCIDENT_MEMBERS = auto()
+    VIEW_AUDIT_LOG = auto()
+    VIEW_CASE_MEMORY = auto()
+    VIEW_ANALYTICS = auto()
+
+
+class Actor:
+    """Represents an authenticated actor in the authorization system."""
+
+    def __init__(self, user_id: int, role: Role, username: str,
+                 department: Optional[str] = None,
+                 geographic_jurisdiction: Optional[str] = None):
+        self.user_id = user_id
+        self.role = role
+        self.username = username
+        self.department = department
+        self.geographic_jurisdiction = geographic_jurisdiction
+
+    def has_permission(self, permission: Permission) -> bool:
+        """Check if this actor has a specific permission."""
+        # Admins have all permissions (only properly provisioned admins)
+        if self.role == Role.ADMIN:
+            return True
+
+        # Role-based permission checks
+        if self.role == Role.CITIZEN:
+            return self._citizen_permissions(permission)
+
+        if self.role == Role.OFFICER:
+            return self._officer_permissions(permission)
+
+        if self.role == Role.REGIONAL_ADMIN:
+            return self._regional_admin_permissions(permission)
+
+        if self.role == Role.AUDITOR:
+            return self._auditor_permissions(permission)
+
+        # Deny by default
+        return False
+
+    def _citizen_permissions(self, permission: Permission) -> bool:
+        """Citizen role permissions."""
+        if permission == Permission.CREATE_GRIEVANCE:
+            return True
+        if permission == Permission.VIEW_OWN_GRIEVANCE:
+            return True
+        return False
+
+    def _officer_permissions(self, permission: Permission) -> bool:
+        """Officer role permissions."""
+        if permission in (
+            Permission.VIEW_WORK_ORDER,
+            Permission.COMPLETE_WORK_ORDER,
+            Permission.CREATE_WORK_ORDER,
+            Permission.VIEW_GRIEVANCE,
+        ):
+            return True
+        return False
+
+    def _regional_admin_permissions(self, permission: Permission) -> bool:
+        """Regional administrator permissions."""
+        if permission in (
+            Permission.VIEW_GRIEVANCE,
+            Permission.EDIT_GRIEVANCE,
+            Permission.CREATE_WORK_ORDER,
+            Permission.COMPLETE_WORK_ORDER,
+        ):
+            return True
+        return False
+
+    def _auditor_permissions(self, permission: Permission) -> bool:
+        """Auditor role permissions - read-only."""
+        if permission == Permission.VIEW_AUDIT_LOG:
+            return True
+        if permission == Permission.VIEW_CASE_MEMORY:
+            return True
+        return False
+
+
+def create_actor(user_row: dict) -> Actor:
+    """Create an Actor from a database user row."""
+
+    role_map = {
+        'citizen': Role.CITIZEN,
+        'officer': Role.OFFICER,
+        'regional_admin': Role.REGIONAL_ADMIN,
+        'auditor': Role.AUDITOR,
+    }
+
+    role_str = user_row.get('role', 'citizen').lower()
+    role = role_map.get(role_str, Role.CITIZEN)
+
+    return Actor(
+        user_id=user_row['user_id'],
+        role=role,
+        username=user_row['username'],
+        department=user_row.get('department_assignment'),
+        geographic_jurisdiction=user_row.get('geographic_jurisdiction'),
+    )
+
+
+def check_resource_ownership(actor: Actor, resource_owner_id: int) -> bool:
+    """Check if the actor owns the resource."""
+    return actor.user_id == resource_owner_id
+
+
+def check_department_scope(actor: Actor, department_id: str) -> bool:
+    """Check if the actor has access to the specified department."""
+    if actor.role == Role.ADMIN:
+        return True
+    if actor.department == department_id:
+        return True
+    return False
+
+
+def check_geographic_jurisdiction(actor: Actor, incident_location: str,
+                                   citizen_location: Optional[str] = None) -> bool:
+    """Check if the actor has geographic jurisdiction over the incident location.
+
+    A citizen's registered location must NOT override the actual incident location.
+    """
+    # Admins have full jurisdiction
+    if actor.role == Role.ADMIN:
+        return True
+
+    # Officers and regional admins must have explicit jurisdiction
+    if actor.role in (Role.OFFICER, Role.REGIONAL_ADMIN):
+        return actor.geographic_jurisdiction is not None and \
+               actor.geographic_jurisdiction == incident_location
+
+    # Citizens: registered location does not override incident location
+    # (citizen's registered address must not determine complaint routing when incident occurred elsewhere)
+    if actor.role == Role.CITIZEN:
+        return False  # Citizens route based on incident location, not registration
+
+    return False
+
+
+def check_protected_case(actor: Actor, grievance_sensitive: bool,
+                          grievance_identity_hiding: bool) -> bool:
+    """Check if the actor can access a protected case.
+
+    Auditors must remain read-only, and protected-case restrictions
+    must remain regardless of ordinary regional access.
+    """
+    # Auditors can view but not modify protected cases
+    if actor.role == Role.AUDITOR:
+        return True  # Auditors can read protected cases
+
+    # Other roles: if the grievance has sensitive/identity_hiding flags,
+    # access is restricted
+    if grievance_sensitive or grievance_identity_hiding:
+        return False  # Access denied for non-auditors
+
+    return True
+
+
+def check_workflow_state(actor: Actor, grievance_status: str,
+                         required_status: str) -> bool:
+    """Check if the grievance is in a valid workflow state for the operation."""
+    # Define valid state transitions per role
+    valid_transitions = {
+        Role.CITIZEN: ['DRAFT', 'CONFIRMED'],
+        Role.OFFICER: ['DRAFT', 'CONFIRMED', 'ASSIGNED', 'HUMAN_REVIEW',
+                       'AWAITING_CITIZEN', 'REOPENED', 'CLOSED'],
+        Role.REGIONAL_ADMIN: ['DRAFT', 'CONFIRMED', 'ASSIGNED', 'HUMAN_REVIEW',
+                              'AWAITING_CITIZEN', 'REOPENED', 'CLOSED'],
+        Role.AUDITOR: ['DRAFT', 'CONFIRMED', 'ASSIGNED', 'HUMAN_REVIEW',
+                       'REOPENED', 'CLOSED'],
+    }
+
+    allowed_states = valid_transitions.get(actor.role, [])
+    return grievance_status in allowed_states
+
+
+class AuthorizationError(Exception):
+    """Raised when authorization fails."""
+
+    def __init__(self, message: str, status_code: int = 403):
+        self.message = message
+        self.status_code = status_code
+        super().__init__(self.message)

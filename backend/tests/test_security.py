@@ -12,6 +12,7 @@ Covers:
 9. Case-memory restrictions
 """
 
+import sqlite3
 import time
 
 import pytest
@@ -73,6 +74,10 @@ def test_confirm_invalid_token_403(client):
     g = new_grievance(client)
     r = client.post(f"/api/grievances/{g['grievance_id']}/confirm", json={"citizen_token": "wrong-token"})
     assert r.status_code == 403
+    with sqlite3.connect(client.app.state.db_path) as db:
+        assert db.execute("SELECT status FROM grievances").fetchall() == [("DRAFT",)]
+        for table in ("work_orders", "notifications", "closure_contracts"):
+            assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,), table
 
 
 def test_feedback_invalid_token_403(client):
@@ -421,6 +426,10 @@ def test_list_incident_members_admin_with_group(client):
     assert r.status_code == 201, r.text
     # Add grievance to incident group
     g = new_grievance(client)
+    payload = {'incident_id': 'INC-001', 'grievance_id': g['grievance_id']}
+    assert client.post('/api/incident-members', json=payload, headers=ADMIN_HEADERS).status_code == 409
+    assert client.get('/api/incident-members/INC-001', headers=ADMIN_HEADERS).json()['members'] == []
+    assert client.post(f"/api/grievances/{g['grievance_id']}/confirm", json={'citizen_token': g['citizen_token']}).status_code == 200
     r = client.post('/api/incident-members', json={'incident_id': 'INC-001', 'grievance_id': g['grievance_id']}, headers=ADMIN_HEADERS)
     assert r.status_code == 201, r.text
     # List incident members
@@ -432,6 +441,11 @@ def test_list_incident_members_admin_with_group(client):
 def test_create_notification_admin_valid(client):
     """Create notification with valid grievance_id and channel returns 201."""
     g = new_grievance(client)
+    payload = {'grievance_id': g['grievance_id'], 'channel': 'web'}
+    assert client.post('/api/notifications', json=payload, headers=ADMIN_HEADERS).status_code == 409
+    with sqlite3.connect(client.app.state.db_path) as db:
+        assert db.execute('SELECT COUNT(*) FROM notifications').fetchone() == (0,)
+    assert client.post(f"/api/grievances/{g['grievance_id']}/confirm", json={'citizen_token': g['citizen_token']}).status_code == 200
     r = client.post('/api/notifications', json={'grievance_id': g['grievance_id'], 'channel': 'web'}, headers=ADMIN_HEADERS)
     assert r.status_code == 201, r.text
 

@@ -1382,6 +1382,8 @@ def create_app(db_path=None,data_dir=None):
         require_admin(x_demo_admin_key)
         from .agents.langgraph_orchestration import run_graph as run_complaint_graph
         event = confirmation_event if isinstance(confirmation_event, dict) else None
+        if event and event.get('confirmed') is True:
+            raise HTTPException(403, 'Citizen confirmation requires the token-verified grievance confirm endpoint')
         result = run_complaint_graph(
             description=description,
             language=language or 'en',
@@ -1543,11 +1545,13 @@ def create_app(db_path=None,data_dir=None):
                     raise HTTPException(404,'Incident group not found')
                 # Verify grievance exists
                 grievance = con.execute(
-                    'SELECT grievance_id FROM grievances WHERE grievance_id=?', (grievance_id,)
+                    'SELECT status FROM grievances WHERE grievance_id=?', (grievance_id,)
                 ).fetchone()
                 if not grievance:
                     raise HTTPException(404,'Grievance not found')
                 # Add member (composite PK: incident_id + grievance_id)
+                if grievance['status'] == 'DRAFT':
+                    raise HTTPException(409, 'Citizen confirmation required before incident grouping')
                 con.execute(
                     'INSERT OR IGNORE INTO incident_members (incident_id, grievance_id)'
                     ' VALUES (?, ?)',
@@ -1677,11 +1681,13 @@ def create_app(db_path=None,data_dir=None):
         with connect(app.state.db_path, isolation_level=None) as con:
             with atomic_transaction(con):
                 grievance = con.execute(
-                    'SELECT grievance_id FROM grievances WHERE grievance_id=?', (grievance_id,)
+                    'SELECT status FROM grievances WHERE grievance_id=?', (grievance_id,)
                 ).fetchone()
                 if not grievance:
                     raise HTTPException(404, 'Grievance not found')
                 # Idempotent insert: same logical event returns existing
+                if grievance['status'] == 'DRAFT':
+                    raise HTTPException(409, 'Citizen confirmation required before notification')
                 existing = con.execute(
                     'SELECT notification_id, grievance_id, channel, event_key, state, created_at FROM notifications WHERE grievance_id=? AND channel=? AND event_key=?',
                     (grievance_id, channel, event_key)
