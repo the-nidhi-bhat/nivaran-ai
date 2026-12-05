@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import hmac
+import json
 import os
 import sqlite3
 from pathlib import Path
@@ -22,6 +23,7 @@ from typing import Literal
 import tempfile
 import wave
 
+from . import prooflock_deadlines
 from .db import connect, init_db, DEFAULT_DATA_DIR, atomic_transaction
 from .auth import ensure_auth_schema, router as auth_router
 from .authorization import (
@@ -177,6 +179,9 @@ class FeedbackBody(BaseModel):
     citizen_token: str | None = None
     fixed: bool | None = None
     resolution: Literal["resolved", "partial", "not_resolved"] | None = None
+    dispute_reason: Literal["incomplete_work", "issue_recurred", "wrong_location", "other"] | None = None
+    evidence_ids: list[str] = Field(default_factory=list, max_length=10)
+    work_order_id: str | None = Field(default=None, max_length=64)
     note: str = Field(default='', max_length=1000)
 
 
@@ -324,6 +329,8 @@ def create_app(db_path=None,data_dir=None):
         ensure_authorization_schema(path)
         ensure_operations_schema(path)
         ensure_governance_schema(path)
+        app.state.resolution_requirements = prooflock_deadlines.load_requirements(path)
+        app.state.verification_days = prooflock_deadlines.configure(path)
         stop = asyncio.Event()
 
         async def _sla_auto_scan_loop():
@@ -334,6 +341,9 @@ def create_app(db_path=None,data_dir=None):
             while not stop.is_set():
                 try:
                     _run_sla_scan(0)
+                    with connect(path, isolation_level=None) as con:
+                        with atomic_transaction(con):
+                            prooflock_deadlines.queue_due_reminders(con, timestamp(), persist_citizen_notification)
                 except Exception:
                     pass
                 try:
@@ -449,6 +459,7 @@ def create_app(db_path=None,data_dir=None):
             }
         if g['status'] in ('DRAFT', 'CLOSED'):
             raise HTTPException(409, f"Cannot complete work order while grievance is {g['status']}")
+        prooflock_deadlines.validate_completion(con, work, reason, app.state.resolution_requirements)
         completed_at = timestamp()
         updated = con.execute(
             '''UPDATE work_orders SET state='COMPLETED', officer_verified=1, completion_note=?, completed_at=?
@@ -468,6 +479,9 @@ def create_app(db_path=None,data_dir=None):
         con.execute(
             "UPDATE corrective_actions SET status='COMPLETED' WHERE work_order_id=? AND status='OPEN'",
             (order_id,),
+        )
+        prooflock_deadlines.record_assertion(
+            con, order_id, actor, completed_at, app.state.verification_days
         )
         # Only advance grievance if it is in a completable workflow state.
         g_status = g['status']
@@ -1544,7 +1558,32 @@ def create_app(db_path=None,data_dir=None):
                 if row['status']=='CLOSED':
                     raise HTTPException(409,'Already closed. A separate appeal workflow is needed.')
                 work=con.execute('SELECT * FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC LIMIT 1',(gid,)).fetchone()
+                if body.work_order_id and (not work or work['work_order_id'] != body.work_order_id):
+                    raise HTTPException(409, 'Feedback refers to a superseded work order')
+                if resolution == 'resolved' and (body.dispute_reason or body.evidence_ids):
+                    raise HTTPException(422, 'Dispute details require a partial or unresolved verdict')
                 if resolution in {'not_resolved', 'partial'}:
+                    refs = sorted(set(body.evidence_ids))
+                    for ref in refs:
+                        if len(ref) > 128 or not con.execute(
+                            'SELECT 1 FROM citizen_evidence WHERE grievance_id=? AND evidence_id=?',
+                            (gid, ref),
+                        ).fetchone():
+                            raise HTTPException(422, 'Invalid supporting evidence reference')
+                    metadata = json.dumps({
+                        'work_order_id': work['work_order_id'] if work else None,
+                        'dispute_reason': body.dispute_reason or 'other', 'evidence_ids': refs,
+                    }, sort_keys=True)
+                    previous = con.execute(
+                        """SELECT dispute_id,action,note,evidence_json FROM dispute_records
+                           WHERE grievance_id=? ORDER BY rowid DESC LIMIT 1""", (gid,)
+                    ).fetchone()
+                    expected_action = 'PARTIAL_RESOLUTION' if resolution == 'partial' else 'DISPUTE'
+                    if (previous and previous['action'] == expected_action and
+                            previous['evidence_json'] == metadata and previous['note'] == body.note):
+                        return {'grievance_id': gid, 'status': row['status'], 'auto_closed': False,
+                                'resolution_status': 'PARTIALLY_RESOLVED' if resolution == 'partial' else 'DISPUTED',
+                                'dispute_id': previous['dispute_id'], 'idempotent': True}
                     dispute_id = 'DSP-' + uuid.uuid4().hex[:12].upper()
                     partial = resolution == 'partial'
                     next_status = 'PARTIALLY_RESOLVED' if partial else 'REOPENED'
@@ -1562,8 +1601,24 @@ def create_app(db_path=None,data_dir=None):
                     log(con,gid,'CITIZEN',action,rule,message)
                     con.execute(
                         'INSERT INTO dispute_records (dispute_id, grievance_id, actor, action, note, evidence_json, created_at) VALUES (?,?,?,?,?,?,?)',
-                        (dispute_id, gid, 'CITIZEN', action, body.note or '', '{}', timestamp())
+                        (dispute_id, gid, 'CITIZEN', action, body.note or '', metadata, timestamp())
                     )
+                    failed_cycles = con.execute(
+                        """SELECT COUNT(DISTINCT json_extract(evidence_json,'$.work_order_id'))
+                           FROM dispute_records WHERE grievance_id=? AND action IN ('DISPUTE','PARTIAL_RESOLUTION')""",
+                        (gid,),
+                    ).fetchone()[0]
+                    if failed_cycles >= 2 and work:
+                        key = 'repeat-resolution-failure:' + work['work_order_id']
+                        inserted = con.execute(
+                            """INSERT INTO notifications(notification_id,grievance_id,channel,event_key,state,created_at)
+                               VALUES (?,?,'sla_rescue',?,'PENDING',?)
+                               ON CONFLICT(grievance_id,channel,event_key) DO NOTHING""",
+                            ('NOTIF-' + uuid.uuid4().hex, gid, key, timestamp()),
+                        ).rowcount
+                        if inserted:
+                            log(con, gid, 'POLICY_ENGINE', 'REPEATED_RESOLUTION_FAILURE',
+                                'HUMAN_ESCALATION', 'Citizen disputed multiple work-order cycles.')
                     persist_citizen_notification(con, gid, f'{action.lower()}:{dispute_id}')
                     return {
                         'grievance_id': gid,
@@ -2061,90 +2116,16 @@ def create_app(db_path=None,data_dir=None):
         elif action == 'submit_feedback':
             gid = payload.get('grievance_id')
             token = payload.get('citizen_token') or citizen_token
-            fixed = payload.get('fixed', False)
-            if not gid or token is None:
-                raise HTTPException(422,'grievance_id and citizen_token required')
-            validate_gid(gid)
-            with connect(app.state.db_path, isolation_level=None) as con:
-                with atomic_transaction(con):
-                    row = con.execute(
-                        '''SELECT g.*, c.sensitive, c.identity_hiding, c.auto_resolution_allowed,
-                                  a.owner_user_id
-                           FROM grievances g JOIN categories c ON g.category_id=c.category_id
-                           LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id
-                           WHERE g.grievance_id=?''', (gid,)
-                    ).fetchone()
-                    if not row:
-                        if actor is None:
-                            verify_token(None, token, grievance_id=gid)
-                        raise HTTPException(404,'Grievance not found')
-                    legacy_tracking = require_citizen_case(actor, row, bool(token))
-                    if legacy_tracking:
-                        verify_token(row, token, grievance_id=gid)
-                    if row['status'] == 'DRAFT':
-                        raise HTTPException(409,'Confirm complaint first')
-                    if row['status'] == 'CLOSED':
-                        raise HTTPException(409,'Already closed. A separate appeal workflow is needed.')
-                    work = con.execute(
-                        'SELECT * FROM work_orders WHERE grievance_id=? ORDER BY created_at DESC LIMIT 1', (gid,)
-                    ).fetchone()
-                    # Check audit events for an unresolved dispute.
-                    # We look for a DISPUTE audit event without a subsequent CLEAR_DISPUTE or AUTO_CLOSE event.
-                    # This makes dispute state persistent across status transitions (REOPENED → AWAITING_CITIZEN etc.).
-                    audit_rows = con.execute(
-                        'SELECT action, created_at FROM audit_events WHERE grievance_id=? ORDER BY created_at',
-                        (gid,)
-                    ).fetchall()
-                    has_open_dispute = False
-                    for audit in audit_rows:
-                        if audit['action'] == 'DISPUTE':
-                            has_clearing_after = any(
-                                a['action'] in ('CLEAR_DISPUTE', 'AUTO_CLOSE')
-                                for a in audit_rows
-                                if a['created_at'] > audit['created_at']
-                            )
-                            if not has_clearing_after:
-                                has_open_dispute = True
-                                break
-                    if not fixed:
-                        # Append-only dispute record + keep latest note
-                        dispute_id = 'DSP-' + uuid.uuid4().hex[:12].upper()
-                        new_note = (payload.get('note') or '').strip()
-                        con.execute(
-                            'UPDATE grievances SET status=?, citizen_feedback=? WHERE grievance_id=?',
-                            ('REOPENED', new_note, gid)
-                        )
-                        log(con, gid, 'CITIZEN', 'DISPUTE', 'CITIZEN_DISPUTE',
-                            'Citizen says not fixed; assigned to follow-up queue.')
-                        con.execute(
-                            'INSERT INTO dispute_records (dispute_id, grievance_id, actor, action, note, evidence_json, created_at) VALUES (?,?,?,?,?,?,?)',
-                            (dispute_id, gid, 'CITIZEN', 'DISPUTE', new_note, '{}', timestamp())
-                        )
-                        return {'grievance_id': gid, 'status': 'REOPENED', 'auto_closed': False,
-                                'reason': 'Citizen dispute triggers follow-up.', 'dispute_id': dispute_id}
-                    evidence = ClosureEvidence(
-                        work_order_completed=bool(work and work['state'] == 'COMPLETED'),
-                        officer_completion_verified=bool(work and work['officer_verified']),
-                        citizen_confirmed_fixed=True,
-                        has_unresolved_dispute=has_open_dispute,
-                    )
-                    from .policy import evaluate_auto_close
-                    decision = evaluate_auto_close(
-                        CategoryPolicy(row['category_id'], bool(row['sensitive']), bool(row['identity_hiding']), bool(row['auto_resolution_allowed'])),
-                        evidence,
-                        row['category_confidence']
-                    )
-                    if decision.allowed:
-                        con.execute(
-                            'UPDATE grievances SET status=?, closed_at=? WHERE grievance_id=?',
-                            ('CLOSED', timestamp(), gid)
-                        )
-                        log(con, gid, 'POLICY_ENGINE', 'AUTO_CLOSE', decision.rule, 'Agent-submitted auto-close')
-                        return {'grievance_id': gid, 'status': 'CLOSED', 'auto_closed': True, 'policy_rule': decision.rule}
-                    status = 'HUMAN_REVIEW' if decision.human_review else row['status']
-                    con.execute('UPDATE grievances SET status=? WHERE grievance_id=?', (status, gid))
-                    log(con, gid, 'POLICY_ENGINE', 'AUTO_CLOSE_DENIED', decision.rule, 'Agent-submitted auto-close denied')
-                    return {'grievance_id': gid, 'status': status, 'auto_closed': False, 'policy_rule': decision.rule, 'reason': decision.reason}
+            if not gid:
+                raise HTTPException(422, 'grievance_id required')
+            try:
+                verdict = FeedbackBody.model_validate({
+                    **{key: payload[key] for key in FeedbackBody.model_fields if key in payload},
+                    'citizen_token': token,
+                })
+            except ValueError:
+                raise HTTPException(422, 'Invalid feedback fields')
+            return feedback(gid, verdict, actor)
 
         elif action == 'complete_work_order':
             oid = payload.get('order_id')
