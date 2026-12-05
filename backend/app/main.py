@@ -23,7 +23,7 @@ from typing import Literal
 import tempfile
 import wave
 
-from . import prooflock_deadlines, private_evidence, setu
+from . import prooflock_deadlines, private_evidence, setu, saathi
 from .db import connect, init_db, DEFAULT_DATA_DIR, atomic_transaction
 from .auth import ensure_auth_schema, router as auth_router
 from .authorization import (
@@ -329,6 +329,7 @@ def create_app(db_path=None,data_dir=None):
         ensure_authorization_schema(path)
         ensure_operations_schema(path)
         ensure_governance_schema(path)
+        saathi.configure(path)
         setu.configure(path)
         app.state.private_evidence_path = private_evidence.configure(path)
         app.state.resolution_requirements = prooflock_deadlines.load_requirements(path)
@@ -369,6 +370,7 @@ def create_app(db_path=None,data_dir=None):
     app.include_router(operations_router)
     app.include_router(private_evidence.router)
     app.include_router(setu.router)
+    app.include_router(saathi.router)
     app.include_router(governance_router)
     allowed = os.getenv('NIVARAN_CORS_ORIGINS','http://localhost:3000,http://127.0.0.1:3000').split(',')
     app.add_middleware(CORSMiddleware, allow_origins=allowed,allow_credentials=False,
@@ -1285,6 +1287,32 @@ def create_app(db_path=None,data_dir=None):
             confirm_record(gid, TokenBody(), actor, con)
         return gid
 
+    def assisted_draft(con, consent, change):
+        from pydantic import ValidationError
+        allowed = set(DraftUpdateBody.model_fields) if change.action == "create" else {"description"}
+        if set(change.fields) - allowed:
+            raise HTTPException(422, "Fields outside consent")
+        gid = consent["gid"]
+        category = change.fields.get("category_id")
+        if gid:
+            case = con.execute("SELECT category_id,status FROM grievances WHERE grievance_id=?", (gid,)).fetchone()
+            if not case or case["status"] != "DRAFT":
+                raise HTTPException(409, "Draft no longer editable")
+            category = case["category_id"]
+        policy = con.execute("SELECT sensitive,identity_hiding FROM categories WHERE category_id=?", (category,)).fetchone()
+        if not policy or any(policy):
+            raise HTTPException(403, "This category requires direct citizen reporting")
+        owner = Actor(consent["owner"], "", "citizen", None, None, frozenset(), 0)
+        try:
+            if not gid:
+                response = draft_record(NewComplaint.model_validate(change.fields), owner, con)
+                return json.loads(response.body)["grievance_id"]
+            update_citizen_draft_record(gid, DraftUpdateBody.model_validate(change.fields), Response(), None, owner, con)
+        except ValidationError:
+            raise HTTPException(422, "Invalid draft fields")
+        return gid
+
+    app.state.assisted_draft = assisted_draft
     app.state.setu_mutate = setu_mutate
 
     @app.get('/api/citizen/grievances')
