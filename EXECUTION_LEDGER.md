@@ -356,3 +356,28 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - No labeled EN/HI/MR speech fixtures are available; WER/CER and real-speech latency remain unmeasured.
 - Stable real generative inference remains blocked by CPU-only PyTorch and the prior Windows native access violation evidence. Provider-`none` tests do not prove AI quality.
 - Public trace publishing remains blocked by missing external credentials and no authorized public URL.
+
+## 2026-12-05 (Group 4 P0 acceptance checkpoint)
+
+### Implemented and verified
+- Added an optional process-isolated local LLM worker. When `NIVARAN_LLM_WORKER_PYTHON` names the CUDA `.venv-gpu`, the API process launches one bounded offline worker for cached Qwen inference instead of loading the native model in-process.
+- Added real private evidence support for PNG, JPEG and PDF signatures, plus existing PCM WAV validation, restart-persistent versioning, SHA-256 integrity and private retrieval.
+- Targeted P0 security/lifecycle suite: 73 passed in 297.23 seconds.
+- Final unified offline regression: 260 passed in 804.99 seconds.
+- OpenAPI route inventory: 111 operations across 105 paths.
+- Phase 0 judge-pack validation, blind-input parsing and manifest verification passed. 150 blind-only predictions were generated and frozen against candidate `1c4b8e3`; sealed ground truth was not opened or scored.
+
+### Measured real AI evidence
+- `.venv-gpu`: Python 3.11.9, Torch `2.6.0+cu124`, CUDA available, RTX 3050 6 GB.
+- Cached Qwen2.5-0.5B: model load 48.147 seconds, 954 MiB reserved VRAM, peak 980 MiB, RSS 1.669 GB.
+- Raw smoke: EN 5.799 seconds, HI 3.473 seconds, MR 3.059 seconds, mixed 4.209 seconds.
+- Quality: Hindi and Marathi smoke outputs were insufficient/hallucinated. The 0.5B model is not release-certified for multilingual extraction; deterministic policy and grounding remain authoritative.
+
+### Explicit P0 blockers
+- P0.1: genuine inference exists, but release-grade multilingual accuracy is unmeasured and not sufficient by current quality evidence.
+- P0.2: public observability is blocked by missing authorized LangSmith/Langfuse credentials and an unverified public-sharing plan. No public URL or trace was fabricated.
+- P0.3: genuine labeled human audio is absent. Voice remains cache/fallback verified only; WER/CER is NOT_RUN.
+- P0.5: sealed ground truth and panel authorization were not used; independent scoring remains BLOCKED until Phase 4 unsealing.
+
+### Release verdict
+- NO-GO for mandatory P0 release completeness. GO only for the executable offline backend candidate and honest blocked-item handoff.

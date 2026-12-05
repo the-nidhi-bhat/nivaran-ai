@@ -112,3 +112,11 @@
 ## Future deployment prerequisites
 
 Threat modeling, formal identity/role management, safe consent and guardian/proxy flows, encryption at rest, audit access controls, security tests, field validation with elders/low-literacy users, registered grievance authority partnership, retention/deletion requests, disaster/recovery and verified jurisdiction data.
+
+## Group 4 P0 release security status
+
+- Real Qwen inference was verified only in a separate GPU worker process on cached weights. The worker receives bounded text, uses offline-only model loading, has no shell or remote-tool access, and has a hard subprocess timeout. Model output can be advisory and hallucinated; deterministic Category Master policy and authorization remain authoritative.
+- The observed 0.5B model output is not release-certified for Hindi/Marathi extraction. No inference quality claim may rely on provider=none or a successful JSON parse alone.
+- Private evidence supports bounded WAV, PNG, JPEG and PDF validation. Files are content-signature checked, filename constrained, quota bounded, versioned, hashed and stored outside public directories. Metadata-only evidence remains separate from binary private storage.
+- Public observability is not connected until the user supplies authorized account configuration. Local traces are allowlisted and synthetic-only sharing is mandatory. No public URL is fabricated.
+- No genuine human voice recordings or independent holdout authorization were available. WER/CER and final sealed-benchmark scoring remain explicitly not_run/blocked.

@@ -1,5 +1,21 @@
 # NIVARAN AI Fresh Regression Report
 
+## Group 4 P0 release gate (2026-12-05)
+
+| Gate | Status | Evidence |
+|---|---|---|
+| P0.1 genuine multilingual AI | PARTIAL/BLOCKED for release | RTX 3050 CUDA 12.4 inference succeeded in the isolated `.venv-gpu` at 5.799s EN, 3.473s HI, 3.059s MR and 4.209s mixed in a raw smoke run. The 0.5B model produced hallucinated Hindi/Marathi content and is not validated for accuracy; provider=none is not inference evidence. |
+| P0.2 live public observability | BLOCKED | Sanitized local Trust Trail is implemented; no LangSmith/Langfuse account, API credential or authorized public workspace is available. No public URL is claimed. |
+| P0.3 genuine multilingual voice | BLOCKED | faster-whisper 1.2.1 cache and fallback are implemented; no genuine consented labeled EN/HI/MR recordings are available, so WER/CER remains NOT_RUN. |
+| P0.4 end-to-end integration | PASS for executable backend gates | 260 tests passed; targeted 73-test security/lifecycle suite passed; isolated privacy, ProofLock, Setu, Saathi, authorization and evidence cases remain persisted. |
+| P0.5 independent evaluation | BLOCKED pending panel | Phase 0 pack validation passed; 150 blind inputs were frozen and 150 blind-only hybrid predictions were produced for candidate `1c4b8e3`; sealed ground truth was not opened or scored. |
+
+**Final unified command**: `PYTHONPATH=backend HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 NIVARAN_LLM_PROVIDER=none NIVARAN_USE_E5=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 py -3.11 -u -m pytest backend/tests --failed-first -q --tb=short`
+
+**Final result**: 260 passed in 804.99 seconds (13:24).
+
+**Route inventory**: 111 operations across 105 paths. Geographic snapshot SHA-256 remains `C09502915EC2C572B2F6E56B374778CC9FC78090D23A6BBDA12FC5C7AFDF197E`.
+
 **Generated**: `2026-12-03`
 **Branch**: `integration/ai-backend-final`
 **HEAD**: `37c8140 fix: pre-add draft columns before schema reapply for existing DBs`

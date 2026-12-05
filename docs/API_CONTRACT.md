@@ -109,7 +109,7 @@ Feedback:
 ```
 Authenticated account owners may omit `citizen_token`. `resolution` may be `resolved`, `partial`, or `not_resolved`; legacy `fixed=true/false` remains supported. `partial` records `PARTIALLY_RESOLVED`, requires a human-approved corrective workflow and a later citizen confirmation, and cannot be auto-closed. `CLOSED` means the deterministic policy accepted an explicit citizen confirmation; it is not proof of objective physical resolution.
 
-Evidence metadata accepts `idempotency_key`, `evidence_type` (`text`, `photo`, `document`, `audio`, `other`), and a bounded `caption`. The backend stores no binary media or external links. Evidence is private to the owning citizen/tracking credential.
+Evidence metadata accepts `idempotency_key`, `evidence_type` (`text`, `photo`, `document`, `audio`, `other`), and a bounded `caption`. Private binary evidence is available only through `/api/private-evidence/cases/{gid}` and `/api/private-evidence/{eid}/versions/{version}`: WAV, PNG, JPEG and PDF formats are signature and filename validated, SHA-256 hashed, quota bounded and versioned in private local storage. Public responses never expose binary content or private evidence paths.
 
 Regional administrators may delegate protected review only to an active officer or regional administrator role they are authorized to provision. The delegation is validated against the grantor's and reviewer's explicit V2 geographic scopes, cannot be granted to oneself, and is auditable/revocable. It grants only protected review, dispute-clearance, and completion-assertion actions in that scope; it never grants auditor mutations or automatic closure. The review context omits account identity; identity-hiding complaint text is withheld.
 
