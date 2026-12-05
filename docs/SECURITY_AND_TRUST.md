@@ -20,6 +20,16 @@
 - Simple regex redaction only handles some emails and phone numbers. It is not sufficient for public cloud traces, embeddings or live PII.
 - Mock email domains (`.invalid`) and webhook IDs from CSV must NEVER be sent to. All routing is local simulation.
 
+## Account authentication baseline (Task 2B)
+
+- Account passwords use Argon2id; session tokens are high-entropy bearer secrets stored only as SHA-256 digests, expire after seven days, and can be revoked by logout.
+- Login limits are persisted in SQLite and enforced per normalized account/client-IP pair and per client IP. Proxy forwarding headers are not trusted for rate-limit identity.
+- Browser clients send bearer tokens in `Authorization`; the API does not authenticate with cookies, so cookie-based CSRF is not applicable. Do not put bearer or tracking secrets in URLs, logs, or analytics. Any remotely reachable deployment requires TLS.
+- Public registration is citizen-only and rejects extra role fields. Staff provisioning requires an authenticated `regional_admin`; the first administrator requires a one-time `NIVARAN_AUTH_BOOTSTRAP_TOKEN` of at least 32 characters, with no default value.
+- Profile language is restricted to English, Hindi, or Marathi. Supplied district/subdistrict/locality identifiers are checked against the configured read-only V2 geography service and parent relationships.
+- Role metadata is for dashboard routing and staff provisioning only. `operational_authorization_enforced=false` is intentional: existing grievance/officer routes are not yet centrally role- or jurisdiction-authorized. Do not expose new protected operational data before Task 2C.
+- Authentication schema changes use a separate, repeatable additive migration. Existing grievance rows and legacy high-entropy tracking-token verification are untouched; account passwords and tracking secrets are separate credentials.
+
 ## ProofLock evidence model
 
 - Work order *created* ≠ work completed.

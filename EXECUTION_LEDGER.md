@@ -91,3 +91,31 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 ### Commit scope
 - Implementation commit `8f3b6b7836e2d94529837550948273096f62055d` contains `backend/app/geography.py`, `backend/tests/test_geography.py`, `backend/app/main.py`, `.env.example`, `docs/API_CONTRACT.md`, and the Task 2A ledger evidence. This follow-up records the commit SHA.
 - `AGENTS.md` and the untracked investigation artifacts remain uncommitted.
+
+## 2026-12-05 (Task 2B secure authentication, feature/backend-v4)
+
+### Baseline and preserved work
+- HEAD at start: `7b53c22` on `feature/backend-v4`.
+- Preserved the pre-existing uncommitted `AGENTS.md` edit and all untracked investigation/demo artifacts. They are not part of this implementation.
+- Reused the recovered auth router/table snapshots as references only; the recovered router's hard-coded database path and incomplete session handling were not activated.
+
+### Implementation
+- Added account authentication under `/api/auth`: citizen registration, login, logout, authenticated profile read/update, one-time bootstrap administrator creation, and regional-admin-only staff provisioning.
+- Added a separate, additive `auth_schema_migrations` v1 migration for users, profiles, hashed/revocable sessions, persistent login limits, and provisioning audit events. Startup migration is repeatable and does not rebuild grievance tables.
+- Passwords use Argon2id. Bearer session secrets are generated with `secrets.token_urlsafe(32)` and only SHA-256 digests are stored; sessions expire after seven days. Account tokens are distinct from legacy grievance tracking secrets.
+- Login limits are enforced atomically in SQLite: five attempts per normalized identifier/client-IP pair and 30 per IP per 15-minute window.
+- Public registration rejects extra role fields and always creates a citizen. Bootstrap requires a configured random `NIVARAN_AUTH_BOOTSTRAP_TOKEN` (minimum 32 characters) and only works before a regional administrator exists. Regional administrators may provision staff; provisioned staff must log in themselves and receive no bearer session from the provisioning response.
+- Role metadata maps all four roles to dashboard keys and informational permissions. The response explicitly states operational authorization is not enforced; no new operational data access was added before Task 2C.
+- Language preferences are constrained to `en`/`hi`/`mr`. Supplied district, subdistrict, and locality codes are validated against the existing read-only V2 geography database and parent relationships.
+- Updated `.env.example`, the canonical API contract, and security boundaries.
+
+### Verified evidence
+- Final: `.\.venv\Scripts\python.exe -m pytest backend\tests\test_auth.py backend\tests\test_database_foundation.py -q --tb=short` — **29 passed, 1 pre-existing Starlette/httpx deprecation warning, 71.73s**.
+- Focused compatibility regression: `$env:PYTHONPATH='backend'; python -m pytest backend\tests\test_auth.py backend\tests\test_api.py backend\tests\test_security.py backend\tests\test_database_foundation.py -q --tb=short` — **79 passed, 344.42s**. A final auth/database migration rerun followed the last auth response refinement.
+- HTTP tests cover registration/login, duplicate username and email, invalid credentials, Argon2id storage, rate limiting, profile retrieval/update, language/geography validation, cookie-only rejection, logout, expiry, bootstrap gating, staff authorization and provisioning, and repeated migration with preserved grievance data.
+- OpenAPI inventory: **61** method/path pairs total — all **54** pre-existing pairs retained and seven authentication pairs added. No existing grievance tracking credential logic was changed.
+- Pylance syntax check passed for `backend/app/auth.py`; Pylance diagnostics for that file are empty. The frozen V2 geography snapshot was not modified.
+- The project `.venv` initially lacked `argon2-cffi` (already declared in the existing requirements) and `python-multipart` (needed by the existing `Form` route). Both were installed locally to run venv tests; no dependency manifest was changed. A fresh venv still needs that pre-existing undeclared `python-multipart` dependency.
+
+### Remaining boundary
+- Existing officer and operational routes are not yet centrally role- or jurisdiction-authorized. This is deliberate; Task 2C must implement centralized regional authorization before role metadata is treated as operational permissions.

@@ -109,3 +109,57 @@ Errors: 404 for unknown entity codes or locations, 422 for invalid pagination or
 ## Planned additions (NOT IMPLEMENTED)
 
 `/api/intake/structure`, `/api/voice/transcribe`, `/api/agent/run`, `/api/incident-groups/review`, `/api/notifications/outbox`, `/api/observability/traces`, `/api/evidence/upload` — design these as reviewed additions. They must not silently replace current endpoints. The client adapters under `frontend/lib/` should remain compatible with this contract.
+
+## Account authentication (Task 2B)
+
+These account endpoints authenticate identities and return only the authenticated account's own profile. They do **not** authorize access to grievance, officer, audit, or other operational data; centralized regional authorization remains Task 2C. Existing tracking credentials continue to use `citizen_token` and `X-Citizen-Token`; account sessions use only the `Authorization: Bearer <access_token>` header.
+
+| Method | Endpoint | Who | Behavior |
+|---|---|---|---|
+| POST | `/api/auth/register` | Public | Creates a citizen account and an authenticated session. Role/department fields are rejected. |
+| POST | `/api/auth/login` | Public | Verifies Argon2id credentials and issues a bearer session. |
+| POST | `/api/auth/logout` | Authenticated | Revokes the presented bearer session; returns 204. |
+| GET | `/api/auth/me` | Authenticated | Returns the account's own profile and dashboard-routing metadata. |
+| PATCH | `/api/auth/me` | Authenticated | Updates only the caller's profile. |
+| POST | `/api/auth/bootstrap-admin` | Bootstrap secret | Creates the first `regional_admin` once; disabled unless configured. |
+| POST | `/api/auth/staff` | `regional_admin` session | Creates an `officer`, `regional_admin`, or `auditor`; no public staff registration or session issuance. |
+
+Registration and staff provisioning accept `username`, `email`, `password` (12–128 characters), optional `display_name`, `preferred_language` (`en`, `hi`, `mr`), and optional `district_code`, `subdistrict_code`, and `locality_code`. Public registration always assigns `citizen`. Staff provisioning additionally requires an explicit `role`; officers require a valid `department_assignment`. Duplicate username/email returns 409. Unknown or parent-mismatched geographic codes return 422; if the frozen V2 reference DB is unavailable while validating a supplied location, the request returns 503.
+
+Successful registration/login/bootstrap returns:
+```json
+{
+  "access_token": "high-entropy-session-secret",
+  "token_type": "bearer",
+  "expires_at": "UTC timestamp",
+  "user": {
+    "user_id": 1,
+    "username": "citizen01",
+    "email": "citizen@example.test",
+    "role": "citizen",
+    "is_active": true,
+    "department_assignment": null,
+    "profile": {
+      "display_name": null,
+      "preferred_language": "en",
+      "district_code": null,
+      "subdistrict_code": null,
+      "locality_code": null
+    },
+    "role_metadata": {
+      "dashboard": "citizen",
+      "permissions": ["dashboard.citizen"],
+      "permission_scope": "dashboard_routing_and_staff_provisioning_only",
+      "operational_authorization_enforced": false
+    }
+  }
+}
+```
+
+Send the access token as a bearer token. Sessions expire after seven days; logout revokes the current session. Session secrets are random and only their SHA-256 digests are stored. Login attempts are limited to five per normalized identifier/client-IP pair and 30 per client IP in a 15-minute window; excess requests return 429 with `Retry-After`. Missing/invalid credentials return 401; missing/wrong bootstrap authorization returns 403 (or 503 when bootstrap is not configured); an already provisioned initial administrator returns 409.
+
+Successful staff provisioning returns the new user's role/profile metadata and a message requiring that staff member to log in. It deliberately does not return a bearer token for the provisioned account to the administrator.
+
+The browser API uses bearer headers, not authentication cookies, so cookie-based CSRF does not apply. Clients must not send account bearer tokens in URLs or store them in logs; avoid persistent browser storage where practical because XSS can steal bearer credentials. Use TLS for any remotely reachable deployment. `NIVARAN_AUTH_BOOTSTRAP_TOKEN` must be a randomly generated value of at least 32 characters and has no default. Bootstrap can run only while no regional administrator exists. These role permissions are dashboard/staff-provisioning metadata, not permission to read or mutate operational data.
+
+Authentication tables are created by the repeatable additive `auth_schema_migrations` migration on application startup. It does not rebuild or rewrite existing grievance tables or tracking tokens. An incompatible pre-existing authentication table is rejected explicitly instead of being overwritten.

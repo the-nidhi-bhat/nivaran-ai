@@ -22,6 +22,7 @@ import tempfile
 import wave
 
 from .db import connect, init_db, DEFAULT_DATA_DIR, atomic_transaction
+from .auth import ensure_auth_schema, router as auth_router
 from .geography import router as geography_router
 from .policy import CategoryPolicy, ClosureEvidence, evaluate_auto_close, requires_human_review
 from .insights import case_memory, incident_candidates, sla_watch
@@ -249,6 +250,7 @@ def create_app(db_path=None,data_dir=None):
         import asyncio
         app.state.db_path = path
         app.state.ingest = init_db(path,source)
+        ensure_auth_schema(path)
         stop = asyncio.Event()
 
         async def _sla_auto_scan_loop():
@@ -278,9 +280,10 @@ def create_app(db_path=None,data_dir=None):
                 pass
     app = FastAPI(title='NIVARAN: Auditable Grievance Officer (Starter)', lifespan=lifespan)
     app.include_router(geography_router)
+    app.include_router(auth_router)
     allowed = os.getenv('NIVARAN_CORS_ORIGINS','http://localhost:3000,http://127.0.0.1:3000').split(',')
     app.add_middleware(CORSMiddleware, allow_origins=allowed,allow_credentials=False,
-                       allow_methods=['GET','POST','DELETE','OPTIONS'],allow_headers=['Content-Type','X-Citizen-Token','X-Demo-Admin-Key'])
+                       allow_methods=['GET','POST','PATCH','DELETE','OPTIONS'],allow_headers=['Content-Type','Authorization','X-Citizen-Token','X-Demo-Admin-Key','X-Auth-Bootstrap-Token'])
 
     def require_admin(key):
         actual = os.environ.get('NIVARAN_DEMO_ADMIN_KEY','')

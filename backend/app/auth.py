@@ -1,0 +1,704 @@
+"""Account authentication and profile APIs.
+
+Operational grievance authorization remains on the existing routes until Task
+2C. These endpoints authenticate accounts and expose only the current account's
+own profile.
+"""
+
+from __future__ import annotations
+
+from contextlib import closing, contextmanager
+from datetime import datetime, timezone
+import hashlib
+import hmac
+import os
+import re
+import secrets
+import sqlite3
+import time
+from typing import Annotated, Literal
+import uuid
+
+from argon2 import PasswordHasher, Type
+from argon2.exceptions import InvalidHashError, VerificationError
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from .db import atomic_transaction, connect
+from .geography import database as geography_database
+
+
+router = APIRouter(prefix="/api/auth", tags=["authentication"])
+
+AUTH_SCHEMA_VERSION = 1
+SESSION_TTL_SECONDS = 7 * 24 * 60 * 60
+LOGIN_WINDOW_SECONDS = 15 * 60
+LOGIN_ACCOUNT_LIMIT = 5
+LOGIN_IP_LIMIT = 30
+_USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$")
+_EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s.]+(?:\.[^@\s.]+)+$")
+_PASSWORD_HASHER = PasswordHasher(type=Type.ID)
+_DUMMY_PASSWORD_HASH: str | None = None
+
+_ROLE_METADATA = {
+    "citizen": {
+        "dashboard": "citizen",
+        "permissions": ["dashboard.citizen"],
+    },
+    "officer": {
+        "dashboard": "officer",
+        "permissions": ["dashboard.officer"],
+    },
+    "regional_admin": {
+        "dashboard": "regional_admin",
+        "permissions": ["dashboard.regional_admin", "staff.provision"],
+    },
+    "auditor": {
+        "dashboard": "auditor",
+        "permissions": ["dashboard.auditor"],
+    },
+}
+
+
+def _utc_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def ensure_auth_schema(db_path: str) -> None:
+    """Apply the additive authentication schema migration exactly once."""
+    with closing(connect(db_path)) as con:
+        with atomic_transaction(con):
+            con.execute(
+                """CREATE TABLE IF NOT EXISTS auth_schema_migrations (
+                    version INTEGER PRIMARY KEY,
+                    applied_at TEXT NOT NULL
+                )"""
+            )
+            applied = con.execute(
+                "SELECT COALESCE(MAX(version), 0) FROM auth_schema_migrations"
+            ).fetchone()[0]
+            if applied > AUTH_SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"Unsupported authentication schema version {applied}"
+                )
+            if applied == 0:
+                migration = (
+                    """CREATE TABLE IF NOT EXISTS users (
+                        user_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                        email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                        password_hash TEXT NOT NULL,
+                        role TEXT NOT NULL CHECK (
+                            role IN ('citizen', 'officer', 'regional_admin', 'auditor')
+                        ),
+                        is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+                        department_assignment TEXT,
+                        created_at TEXT NOT NULL,
+                        last_login_at TEXT
+                    )""",
+                    """CREATE TABLE IF NOT EXISTS profiles (
+                        user_id INTEGER PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+                        display_name TEXT,
+                        preferred_language TEXT NOT NULL DEFAULT 'en'
+                            CHECK (preferred_language IN ('en', 'hi', 'mr')),
+                        district_code TEXT,
+                        subdistrict_code TEXT,
+                        locality_code TEXT,
+                        updated_at TEXT NOT NULL
+                    )""",
+                    """CREATE TABLE IF NOT EXISTS sessions (
+                        session_id TEXT PRIMARY KEY,
+                        user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                        token_hash TEXT NOT NULL UNIQUE,
+                        created_at INTEGER NOT NULL,
+                        expires_at INTEGER NOT NULL,
+                        revoked_at INTEGER
+                    )""",
+                    """CREATE INDEX IF NOT EXISTS idx_sessions_user_active
+                        ON sessions(user_id, revoked_at, expires_at)""",
+                    """CREATE TABLE IF NOT EXISTS auth_login_limits (
+                        bucket_key TEXT PRIMARY KEY,
+                        attempts INTEGER NOT NULL,
+                        window_started_at INTEGER NOT NULL
+                    )""",
+                    """CREATE TABLE IF NOT EXISTS auth_audit_events (
+                        event_id TEXT PRIMARY KEY,
+                        actor_user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
+                        target_user_id INTEGER,
+                        action TEXT NOT NULL,
+                        created_at TEXT NOT NULL
+                    )""",
+                )
+                for statement in migration:
+                    con.execute(statement)
+                con.execute(
+                    "INSERT INTO auth_schema_migrations(version, applied_at) VALUES (?, ?)",
+                    (AUTH_SCHEMA_VERSION, _utc_iso()),
+                )
+
+            required_columns = {
+                "users": {
+                    "user_id", "username", "email", "password_hash", "role",
+                    "is_active", "department_assignment", "created_at", "last_login_at",
+                },
+                "profiles": {
+                    "user_id", "display_name", "preferred_language", "district_code",
+                    "subdistrict_code", "locality_code", "updated_at",
+                },
+                "sessions": {
+                    "session_id", "user_id", "token_hash", "created_at", "expires_at",
+                    "revoked_at",
+                },
+                "auth_login_limits": {"bucket_key", "attempts", "window_started_at"},
+                "auth_audit_events": {
+                    "event_id", "actor_user_id", "target_user_id", "action", "created_at",
+                },
+            }
+            for table, expected in required_columns.items():
+                actual = {
+                    row["name"] for row in con.execute(f"PRAGMA table_info({table})")
+                }
+                if not expected.issubset(actual):
+                    missing = ", ".join(sorted(expected - actual))
+                    raise RuntimeError(
+                        f"Incompatible authentication table {table}; missing: {missing}"
+                    )
+
+
+class _ProfileFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str | None = Field(default=None, max_length=100)
+    preferred_language: Literal["en", "hi", "mr"] = "en"
+    district_code: str | None = Field(default=None, max_length=32)
+    subdistrict_code: str | None = Field(default=None, max_length=32)
+    locality_code: str | None = Field(default=None, max_length=32)
+
+
+class _AccountBody(_ProfileFields):
+    username: str = Field(min_length=3, max_length=64)
+    email: str = Field(min_length=5, max_length=128)
+    password: str = Field(min_length=12, max_length=128)
+
+
+class RegisterBody(_AccountBody):
+    pass
+
+
+class LoginBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    identifier: str = Field(min_length=3, max_length=128)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class StaffProvisionBody(_AccountBody):
+    role: Literal["officer", "regional_admin", "auditor"]
+    department_assignment: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str | None = Field(default=None, max_length=100)
+    preferred_language: Literal["en", "hi", "mr"] | None = None
+    district_code: str | None = Field(default=None, max_length=32)
+    subdistrict_code: str | None = Field(default=None, max_length=32)
+    locality_code: str | None = Field(default=None, max_length=32)
+
+
+@contextmanager
+def _geography_connection():
+    dependency = geography_database()
+    try:
+        con = next(dependency)
+    except StopIteration as exc:
+        raise HTTPException(503, "Geographic reference database unavailable") from exc
+    try:
+        yield con
+    finally:
+        dependency.close()
+
+
+def _normalized_profile(payload: _ProfileFields | ProfileUpdate,
+                        existing: dict | None = None) -> dict:
+    values = {
+        "display_name": None,
+        "preferred_language": "en",
+        "district_code": None,
+        "subdistrict_code": None,
+        "locality_code": None,
+    }
+    if existing:
+        values.update(existing)
+    fields_set = getattr(payload, "model_fields_set", set())
+    for field in values:
+        if field in fields_set or not existing:
+            value = getattr(payload, field)
+            if field == "preferred_language" and value is None:
+                raise HTTPException(422, "preferred_language cannot be null")
+            values[field] = value.strip() if isinstance(value, str) else value
+    if values["display_name"] == "":
+        values["display_name"] = None
+    for field in ("district_code", "subdistrict_code", "locality_code"):
+        if values[field] == "":
+            values[field] = None
+    return values
+
+
+def _validate_geography(profile: dict) -> None:
+    district_code = profile["district_code"]
+    subdistrict_code = profile["subdistrict_code"]
+    locality_code = profile["locality_code"]
+    if not any((district_code, subdistrict_code, locality_code)):
+        return
+    if not district_code and (subdistrict_code or locality_code):
+        raise HTTPException(422, "district_code is required with lower-level geography")
+
+    with _geography_connection() as con:
+        district = con.execute(
+            "SELECT geo_id FROM districts WHERE district_code=? AND active=1",
+            (district_code,),
+        ).fetchone()
+        if district is None:
+            raise HTTPException(422, "Unknown district_code")
+        district_geo_id = district["geo_id"]
+
+        subdistrict_geo_id = None
+        if subdistrict_code:
+            subdistrict = con.execute(
+                """SELECT geo_id FROM subdistricts
+                   WHERE subdistrict_code=? AND district_ref=? AND active=1""",
+                (subdistrict_code, district_geo_id),
+            ).fetchone()
+            if subdistrict is None:
+                raise HTTPException(422, "subdistrict_code does not belong to district_code")
+            subdistrict_geo_id = subdistrict["geo_id"]
+
+        if locality_code:
+            query = (
+                "SELECT geo_id FROM localities "
+                "WHERE locality_code=? AND district_ref=? AND active=1"
+            )
+            params: tuple = (locality_code, district_geo_id)
+            if subdistrict_geo_id is not None:
+                query += " AND subdistrict_ref=?"
+                params += (subdistrict_geo_id,)
+            if con.execute(query, params).fetchone() is None:
+                raise HTTPException(
+                    422, "locality_code does not belong to the supplied geography"
+                )
+
+
+def _rate_limit_keys(identifier: str, remote_addr: str) -> tuple[tuple[str, int], ...]:
+    account_input = f"account:{identifier}\0{remote_addr}".encode()
+    ip_input = f"ip:{remote_addr}".encode()
+    return (
+        (hashlib.sha256(account_input).hexdigest(), LOGIN_ACCOUNT_LIMIT),
+        (hashlib.sha256(ip_input).hexdigest(), LOGIN_IP_LIMIT),
+    )
+
+
+def _consume_login_attempt(db_path: str, identifier: str, remote_addr: str) -> int | None:
+    """Atomically consume account/IP login budgets; return retry seconds if limited."""
+    now = int(time.time())
+    keys = _rate_limit_keys(identifier, remote_addr)
+    with closing(connect(db_path)) as con:
+        with atomic_transaction(con):
+            con.execute(
+                "DELETE FROM auth_login_limits WHERE window_started_at < ?",
+                (now - LOGIN_WINDOW_SECONDS,),
+            )
+            rows = {}
+            for key, limit in keys:
+                row = con.execute(
+                    "SELECT attempts, window_started_at FROM auth_login_limits WHERE bucket_key=?",
+                    (key,),
+                ).fetchone()
+                if row and now - row["window_started_at"] < LOGIN_WINDOW_SECONDS:
+                    rows[key] = (row["attempts"], row["window_started_at"], limit)
+                else:
+                    rows[key] = (0, now, limit)
+
+            retry_after = max(
+                (
+                    LOGIN_WINDOW_SECONDS - (now - started)
+                    for attempts, started, limit in rows.values()
+                    if attempts >= limit
+                ),
+                default=0,
+            )
+            if retry_after:
+                return retry_after
+
+            for key, (attempts, started, _) in rows.items():
+                con.execute(
+                    """INSERT INTO auth_login_limits(bucket_key, attempts, window_started_at)
+                       VALUES (?, ?, ?)
+                       ON CONFLICT(bucket_key) DO UPDATE SET
+                           attempts=excluded.attempts,
+                           window_started_at=excluded.window_started_at""",
+                    (key, attempts + 1, started),
+                )
+    return None
+
+
+def _create_session(con: sqlite3.Connection, user_id: int) -> tuple[str, int]:
+    token = secrets.token_urlsafe(32)
+    now = int(time.time())
+    expires_at = now + SESSION_TTL_SECONDS
+    con.execute(
+        """INSERT INTO sessions(session_id, user_id, token_hash, created_at, expires_at)
+           VALUES (?, ?, ?, ?, ?)""",
+        (
+            str(uuid.uuid4()),
+            user_id,
+            hashlib.sha256(token.encode("utf-8")).hexdigest(),
+            now,
+            expires_at,
+        ),
+    )
+    return token, expires_at
+
+
+def _role_metadata(role: str) -> dict:
+    return {
+        **_ROLE_METADATA[role],
+        "permissions": list(_ROLE_METADATA[role]["permissions"]),
+        "permission_scope": "dashboard_routing_and_staff_provisioning_only",
+        "operational_authorization_enforced": False,
+    }
+
+
+def _public_user(row: dict, profile: dict | None = None) -> dict:
+    return {
+        "user_id": row["user_id"],
+        "username": row["username"],
+        "email": row["email"],
+        "role": row["role"],
+        "is_active": bool(row["is_active"]),
+        "department_assignment": row.get("department_assignment"),
+        "profile": profile or {
+            "display_name": None,
+            "preferred_language": "en",
+            "district_code": None,
+            "subdistrict_code": None,
+            "locality_code": None,
+        },
+        "role_metadata": _role_metadata(row["role"]),
+    }
+
+
+def _create_user(con: sqlite3.Connection, payload: _AccountBody,
+                 role: str, department_assignment: str | None = None) -> dict:
+    profile = _normalized_profile(payload)
+    _validate_geography(profile)
+    if role == "officer" and department_assignment is None:
+        raise HTTPException(422, "department_assignment is required for officers")
+    if department_assignment is not None:
+        if con.execute(
+            "SELECT 1 FROM departments WHERE department_id=?",
+            (department_assignment,),
+        ).fetchone() is None:
+            raise HTTPException(422, "Unknown department_assignment")
+
+    username = payload.username.strip().lower()
+    email = payload.email.strip().lower()
+    if not _USERNAME_RE.fullmatch(username):
+        raise HTTPException(422, "Invalid username")
+    if not _EMAIL_RE.fullmatch(email):
+        raise HTTPException(422, "Invalid email address")
+    if con.execute(
+        "SELECT 1 FROM users WHERE username=? OR email=? LIMIT 1",
+        (username, email),
+    ).fetchone():
+        raise HTTPException(409, "Username or email already registered")
+
+    password_hash = _PASSWORD_HASHER.hash(payload.password)
+    created_at = _utc_iso()
+    try:
+        cursor = con.execute(
+            """INSERT INTO users(
+                username, email, password_hash, role, department_assignment, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?)""",
+            (username, email, password_hash, role, department_assignment, created_at),
+        )
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(409, "Username or email already registered") from exc
+
+    user_id = cursor.lastrowid
+    if user_id is None:
+        raise RuntimeError("Account insert did not return a user ID")
+    con.execute(
+        """INSERT INTO profiles(
+            user_id, display_name, preferred_language, district_code,
+            subdistrict_code, locality_code, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (
+            user_id,
+            profile["display_name"],
+            profile["preferred_language"],
+            profile["district_code"],
+            profile["subdistrict_code"],
+            profile["locality_code"],
+            created_at,
+        ),
+    )
+    row = {
+        "user_id": user_id,
+        "username": username,
+        "email": email,
+        "role": role,
+        "is_active": 1,
+        "department_assignment": department_assignment,
+    }
+    return _public_user(row, profile)
+
+
+def _set_no_store(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+
+
+def _auth_response(user: dict, token: str, expires_at: int) -> dict:
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "expires_at": datetime.fromtimestamp(expires_at, timezone.utc).isoformat(),
+        "user": user,
+    }
+
+
+def get_current_user(
+    request: Request,
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict:
+    if not authorization:
+        raise HTTPException(401, "Authentication required")
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token or " " in token:
+        raise HTTPException(401, "Invalid bearer credentials")
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    now = int(time.time())
+    with closing(connect(request.app.state.db_path)) as con:
+        row = con.execute(
+            """SELECT u.user_id, u.username, u.email, u.role, u.is_active,
+                      u.department_assignment, s.session_id
+               FROM sessions s JOIN users u ON u.user_id=s.user_id
+               WHERE s.token_hash=? AND s.revoked_at IS NULL
+                 AND s.expires_at>? AND u.is_active=1""",
+            (token_hash, now),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(401, "Invalid or expired session")
+    return dict(row)
+
+
+CurrentUser = Annotated[dict, Depends(get_current_user)]
+
+
+@router.post("/register", status_code=201)
+def register(payload: RegisterBody, request: Request, response: Response) -> dict:
+    """Create a citizen account only; caller-supplied roles are rejected."""
+    profile = _normalized_profile(payload)
+    _validate_geography(profile)
+    path = request.app.state.db_path
+    with closing(connect(path)) as con:
+        with atomic_transaction(con):
+            user = _create_user(con, payload, "citizen")
+            token, expires_at = _create_session(con, user["user_id"])
+    _set_no_store(response)
+    return _auth_response(user, token, expires_at)
+
+
+@router.post("/login")
+def login(payload: LoginBody, request: Request, response: Response) -> dict:
+    global _DUMMY_PASSWORD_HASH
+
+    identifier = payload.identifier.strip().lower()
+    retry_after = _consume_login_attempt(
+        request.app.state.db_path,
+        identifier,
+        request.client.host if request.client else "unknown",
+    )
+    if retry_after is not None:
+        raise HTTPException(
+            429,
+            "Too many login attempts; try again later",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+    with closing(connect(request.app.state.db_path)) as con:
+        row = con.execute(
+            """SELECT user_id, username, email, password_hash, role,
+                      is_active, department_assignment
+               FROM users WHERE username=? OR email=?""",
+            (identifier, identifier),
+        ).fetchone()
+
+    if row is None:
+        if _DUMMY_PASSWORD_HASH is None:
+            _DUMMY_PASSWORD_HASH = _PASSWORD_HASHER.hash(secrets.token_urlsafe(32))
+        try:
+            _PASSWORD_HASHER.verify(_DUMMY_PASSWORD_HASH, payload.password)
+        except (InvalidHashError, VerificationError):
+            pass
+        raise HTTPException(401, "Invalid credentials")
+
+    try:
+        password_valid = _PASSWORD_HASHER.verify(row["password_hash"], payload.password)
+    except (InvalidHashError, VerificationError):
+        password_valid = False
+    if not password_valid or not row["is_active"]:
+        raise HTTPException(401, "Invalid credentials")
+
+    with closing(connect(request.app.state.db_path)) as con:
+        with atomic_transaction(con):
+            current = con.execute(
+                "SELECT is_active FROM users WHERE user_id=?",
+                (row["user_id"],),
+            ).fetchone()
+            if current is None or not current["is_active"]:
+                raise HTTPException(401, "Invalid credentials")
+            token, expires_at = _create_session(con, row["user_id"])
+            con.execute(
+                "UPDATE users SET last_login_at=? WHERE user_id=?",
+                (_utc_iso(), row["user_id"]),
+            )
+            profile_row = con.execute(
+                """SELECT display_name, preferred_language, district_code,
+                          subdistrict_code, locality_code
+                   FROM profiles WHERE user_id=?""",
+                (row["user_id"],),
+            ).fetchone()
+    user_row = dict(row)
+    profile = dict(profile_row) if profile_row else None
+    _set_no_store(response)
+    return _auth_response(_public_user(user_row, profile), token, expires_at)
+
+
+@router.post("/logout", status_code=204)
+def logout(request: Request, response: Response, user: CurrentUser) -> Response:
+    with closing(connect(request.app.state.db_path)) as con:
+        with atomic_transaction(con):
+            con.execute(
+                "UPDATE sessions SET revoked_at=? WHERE session_id=? AND revoked_at IS NULL",
+                (int(time.time()), user["session_id"]),
+            )
+    _set_no_store(response)
+    response.status_code = 204
+    return response
+
+
+@router.get("/me")
+def profile(request: Request, response: Response, user: CurrentUser) -> dict:
+    with closing(connect(request.app.state.db_path)) as con:
+        profile_row = con.execute(
+            """SELECT display_name, preferred_language, district_code,
+                      subdistrict_code, locality_code
+               FROM profiles WHERE user_id=?""",
+            (user["user_id"],),
+        ).fetchone()
+    _set_no_store(response)
+    return {"user": _public_user(user, dict(profile_row) if profile_row else None)}
+
+
+@router.patch("/me")
+def update_profile(
+    payload: ProfileUpdate,
+    request: Request,
+    response: Response,
+    user: CurrentUser,
+) -> dict:
+    with closing(connect(request.app.state.db_path)) as con:
+        with atomic_transaction(con):
+            current = con.execute(
+                """SELECT display_name, preferred_language, district_code,
+                          subdistrict_code, locality_code
+                   FROM profiles WHERE user_id=?""",
+                (user["user_id"],),
+            ).fetchone()
+            if current is None:
+                raise HTTPException(404, "Profile not found")
+            updated = _normalized_profile(payload, dict(current))
+            _validate_geography(updated)
+            con.execute(
+                """UPDATE profiles SET display_name=?, preferred_language=?,
+                   district_code=?, subdistrict_code=?, locality_code=?, updated_at=?
+                   WHERE user_id=?""",
+                (
+                    updated["display_name"],
+                    updated["preferred_language"],
+                    updated["district_code"],
+                    updated["subdistrict_code"],
+                    updated["locality_code"],
+                    _utc_iso(),
+                    user["user_id"],
+                ),
+            )
+    _set_no_store(response)
+    return {"user": _public_user(user, updated)}
+
+
+@router.post("/bootstrap-admin", status_code=201)
+def bootstrap_admin(
+    payload: RegisterBody,
+    request: Request,
+    response: Response,
+    bootstrap_token: Annotated[str | None, Header(alias="X-Auth-Bootstrap-Token")] = None,
+) -> dict:
+    """Provision the first regional administrator using an explicit one-time secret."""
+    configured_token = os.environ.get("NIVARAN_AUTH_BOOTSTRAP_TOKEN", "")
+    if len(configured_token) < 32:
+        raise HTTPException(503, "Secure administrator bootstrap is not configured")
+    if not bootstrap_token or not hmac.compare_digest(bootstrap_token, configured_token):
+        raise HTTPException(403, "Administrator bootstrap authorization required")
+
+    profile_values = _normalized_profile(payload)
+    _validate_geography(profile_values)
+    with closing(connect(request.app.state.db_path)) as con:
+        with atomic_transaction(con):
+            existing = con.execute(
+                "SELECT 1 FROM users WHERE role='regional_admin' LIMIT 1"
+            ).fetchone()
+            if existing:
+                raise HTTPException(409, "Initial administrator has already been provisioned")
+            user = _create_user(con, payload, "regional_admin")
+            token, expires_at = _create_session(con, user["user_id"])
+            con.execute(
+                """INSERT INTO auth_audit_events(
+                    event_id, actor_user_id, target_user_id, action, created_at
+                ) VALUES (?, NULL, ?, 'INITIAL_ADMIN_PROVISIONED', ?)""",
+                (str(uuid.uuid4()), user["user_id"], _utc_iso()),
+            )
+    _set_no_store(response)
+    return _auth_response(user, token, expires_at)
+
+
+@router.post("/staff", status_code=201)
+def provision_staff(
+    payload: StaffProvisionBody,
+    request: Request,
+    response: Response,
+    actor: CurrentUser,
+) -> dict:
+    """Provision staff accounts only when authorized by a regional administrator."""
+    if actor["role"] != "regional_admin":
+        raise HTTPException(403, "Regional administrator authorization required")
+
+    with closing(connect(request.app.state.db_path)) as con:
+        with atomic_transaction(con):
+            user = _create_user(
+                con,
+                payload,
+                payload.role,
+                payload.department_assignment,
+            )
+            con.execute(
+                """INSERT INTO auth_audit_events(
+                    event_id, actor_user_id, target_user_id, action, created_at
+                ) VALUES (?, ?, ?, 'STAFF_PROVISIONED', ?)""",
+                (str(uuid.uuid4()), actor["user_id"], user["user_id"], _utc_iso()),
+            )
+    _set_no_store(response)
+    return {"user": user, "message": "Staff account created; the staff member must log in."}
