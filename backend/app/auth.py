@@ -792,12 +792,48 @@ def provision_staff(
             raise HTTPException(403, "Delegated staff limit exceeds the administrator's limit")
     elif payload.delegated_roles or payload.max_direct_staff:
         raise HTTPException(422, "Only regional administrators may receive delegated limits")
-    if payload.role == "officer" and actor.department_assignment:
-        if payload.department_assignment != actor.department_assignment:
+    if payload.role == "officer":
+        if not payload.department_assignment:
+            raise HTTPException(422, "Officer department assignment is required")
+        if actor.department_assignment and payload.department_assignment != actor.department_assignment:
             raise HTTPException(403, "Officer department exceeds the administrator's assignment")
 
     with closing(connect(request.app.state.db_path)) as con:
         with atomic_transaction(con):
+            if payload.role == "officer":
+                if not con.execute(
+                    "SELECT 1 FROM departments WHERE department_id=?",
+                    (payload.department_assignment,),
+                ).fetchone():
+                    raise HTTPException(422, "Unknown officer department assignment")
+                configured_areas = con.execute(
+                    """SELECT region_code, district_code, subdistrict_code, locality_code
+                       FROM department_service_areas
+                       WHERE department_id=? AND active=1""",
+                    (payload.department_assignment,),
+                ).fetchall()
+                area_management_started = con.execute(
+                    """SELECT 1 FROM department_service_areas
+                       WHERE department_id=? LIMIT 1""",
+                    (payload.department_assignment,),
+                ).fetchone() is not None
+                if area_management_started and not any(
+                    scope_contains(assignment, {
+                        key: str(area[key])
+                        for key in ("region_code", "district_code", "subdistrict_code", "locality_code")
+                        if area[key] is not None
+                    })
+                    or scope_contains({
+                        key: str(area[key])
+                        for key in ("region_code", "district_code", "subdistrict_code", "locality_code")
+                        if area[key] is not None
+                    }, assignment)
+                    for area in configured_areas
+                ):
+                    raise HTTPException(
+                        403,
+                        "Officer jurisdiction does not overlap an active department service area",
+                    )
             provisioned_count = con.execute(
                 """SELECT COUNT(*) FROM staff_provisioning
                    WHERE provisioned_by_user_id=?""",

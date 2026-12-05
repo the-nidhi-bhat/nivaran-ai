@@ -13,7 +13,7 @@ Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_
 | GET | `/api/citizen/grievances` | Authenticated citizen | Account-scoped grievance history, including multiple drafts; supports `status`, `page`, and `limit` |
 | POST | `/api/grievances` | Citizen, optionally with own account session | Creates a persisted SERVER DRAFT only; returns `grievance_id` and private `citizen_token`; unresolved geography is kept unassigned |
 | PATCH | `/api/grievances/{gid}` | Owning citizen session or legacy tracking token | Edits an owned draft; a confirmed unresolved case may update incident location only and remains in human review |
-| POST | `/api/grievances/{gid}/confirm` | Owning citizen session or legacy tracking token | Explicitly confirms a draft; applies policy; unresolved jurisdiction creates no work order or staff assignment |
+| POST | `/api/grievances/{gid}/confirm` | Owning citizen session or legacy tracking token | Explicitly confirms a draft; captures the current jurisdiction-scoped policy version and SLA snapshot; unresolved jurisdiction creates no work order or staff assignment |
 | GET | `/api/grievances/{gid}` | Owning citizen session or legacy tracking token | Returns the caller's case status, safe audit, work-order state, and ProofLock-oriented resolution status |
 | POST | `/api/grievances/{gid}/evidence` | Owning citizen session or legacy tracking token | Adds idempotent text metadata about citizen evidence; binary uploads and external URLs are not accepted |
 | GET | `/api/grievances/{gid}/evidence` | Owning citizen session or legacy tracking token | Reads evidence metadata for that case only |
@@ -41,6 +41,20 @@ Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_
 | GET/POST | `/api/notifications` | Read: owning citizen or in-scope staff; create: regional administrator | Citizen notifications are filtered to owned cases; all notifications remain local and no external sends are triggered |
 | POST | `/api/auth/staff/{target_user_id}/review-delegations` | Regional administrator | Grants an eligible officer or regional administrator protected-review authority within both parties' validated jurisdictions |
 | DELETE | `/api/auth/staff/{target_user_id}/review-delegations/{delegation_id}` | Granting regional administrator | Revokes that explicit review delegation; access stops on the next request |
+| GET | `/api/admin/dashboard` | Regional administrator | Jurisdiction-scoped case, quality, staff and incident metrics |
+| GET | `/api/admin/grievances` | Regional administrator | Filtered and paginated jurisdiction oversight; protected descriptions are withheld |
+| GET | `/api/admin/staff` | Regional administrator | Lists only directly managed staff within the administrator's jurisdiction |
+| PATCH | `/api/admin/staff/{target_user_id}` | Regional administrator | Manages direct staff activation/delegation limits; deactivation revokes sessions and deactivates delegated descendants |
+| GET | `/api/admin/departments` | Regional administrator | Lists the synthetic department catalog and this administrator's active service areas |
+| POST | `/api/admin/departments/{department_id}/service-areas` | Regional administrator | Adds a validated department service area within the administrator's jurisdiction |
+| DELETE | `/api/admin/departments/{department_id}/service-areas/{area_id}` | Creating regional administrator | Revokes an active service area; officers lose access on their next request |
+| GET | `/api/admin/categories` | Regional administrator | Reads the Category Master and only in-scope current policy overrides |
+| POST | `/api/admin/categories/{category_id}/policy-versions` | Regional administrator | Creates an audited, versioned jurisdiction-scoped SLA/priority/note override; Category Master safety flags are immutable |
+| GET | `/api/admin/incidents` | Regional administrator | Lists incident groups only when every member case is in scope; protected-member rationale is withheld |
+| GET | `/api/admin/sla-alerts` | Regional administrator | Lists SLA Rescue notifications only for authorized cases |
+| GET | `/api/admin/health` | Regional administrator or auditor | Returns sanitized database/schema and integration health; no paths or credentials |
+| GET | `/api/auditor/dashboard` | Auditor | In-scope read-only case metrics |
+| GET | `/api/auditor/audit` | Auditor | Filtered and paginated in-scope audit events; protected reasons and staff identities are redacted |
 
 ## Request / response contract
 
@@ -193,6 +207,14 @@ Send the access token as a bearer token. Sessions expire after seven days; logou
 Successful staff provisioning returns the new user's role/profile metadata and a message requiring that staff member to log in. It deliberately does not return a bearer token for the provisioned account to the administrator. `/api/auth/me` reports active protected-review delegation scopes and the informational `case.review.protected_jurisdiction` permission when present; server-side resource checks remain authoritative.
 
 The browser API uses bearer headers, not authentication cookies, so cookie-based CSRF does not apply. Clients must not send account bearer tokens in URLs or store them in logs; avoid persistent browser storage where practical because XSS can steal bearer credentials. Use TLS for any remotely reachable deployment. `NIVARAN_AUTH_BOOTSTRAP_TOKEN` must be a randomly generated value of at least 32 characters and has no default. Bootstrap can run only while no regional administrator exists. Role metadata supports dashboard routing; actual operational access is checked on every protected request.
+
+## Regional administration and auditor governance (Task 3C)
+
+Governance tables are installed by a separate repeatable additive migration. A regional administrator can create service-area boundaries only inside their validated assignment. Once a department has service-area configuration, officers in that department can access only cases inside an active configured area; a revoked or fully deactivated set of areas grants no access. Officer provisioning and administrator reassignment apply the same intersection checks.
+
+Staff management is limited to direct reports and cannot expand the acting administrator's delegated roles or staff limit. Deactivating a regional administrator also deactivates and revokes sessions for that administrator's provisioned descendants; reactivation is explicit per account. Auditors may inspect in-scope sanitized cases and audit events but cannot mutate operational or governance state.
+
+Regional policy versions may change only SLA days, default priority, and policy note. They are scoped to validated geography, versioned per category/scope, and audit logged. The sensitive, identity-hiding, auto-resolution, and responsible-department values always come from Category Master. A citizen or agent confirmation captures the effective policy version and values in an immutable per-grievance snapshot; later versions do not change existing due dates or historical policy decisions. Unresolved incident geography is never used to select a scoped override.
 
 ## Centralized regional authorization (Task 2C)
 

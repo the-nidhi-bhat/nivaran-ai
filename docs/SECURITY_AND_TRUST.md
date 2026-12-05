@@ -57,6 +57,15 @@
 - Completion evidence is redacted metadata only; no binary files or external URLs are accepted. Corrective actions, assignment changes, incident status, and notification acknowledgements are persisted in local SQLite and added to the Trust Trail. Incident status never changes individual grievance states.
 - Completion remains a work assertion, not proof of repair; only the citizen-confirmation and deterministic ProofLock path can close an eligible routine grievance. Auditors remain read-only.
 
+## Regional administration and auditor governance (Task 3C)
+
+- Regional dashboards, grievance oversight, incident groups, SLA alerts, staff lists, and policy overrides are filtered to the administrator's validated jurisdiction. Incident groups are included only when every member case is in scope; protected-member rationale is withheld.
+- Department service areas are explicit, validated geographic boundaries. Once a department has service-area configuration, officers can access only cases inside active areas; revoking every area denies access. Officer provisioning and administrator reassignment apply the same check. Geography parent identifiers are returned only when verified from the frozen V2 parent relationship.
+- Administrators may manage only direct reports and cannot expand their own delegated roles or staff limit. Deactivating a regional administrator cascades deactivation and session revocation to that administrator's provisioned descendants; each account must be explicitly reactivated.
+- Category policy overrides are validated, scoped, versioned, and audited. They can change SLA days, default priority, and policy note only; safety flags and responsible department remain sourced from Category Master. Confirmation snapshots the selected policy, and later versions never rewrite historical snapshots or due dates.
+- Auditor endpoints are read-only and jurisdiction-filtered. Audit pagination is applied in SQL; protected audit reasons and internal staff identities are redacted. Sanitized health responses omit filesystem paths, credentials, and raw runtime details.
+- These governance APIs do not claim complete nationwide authorization across future integrations; every operational access decision continues to require the existing centralized resource checks.
+
 ## ProofLock evidence model
 
 - Work order *created* ≠ work completed.

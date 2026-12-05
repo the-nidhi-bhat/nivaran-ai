@@ -39,6 +39,11 @@ from .authorization import (
     visible_case_rows,
 )
 from .geography import router as geography_router
+from .governance import (
+    ensure_governance_schema,
+    router as governance_router,
+    snapshot_category_policy,
+)
 from .operations import (
     ensure_operations_schema,
     ensure_review_work_order_record,
@@ -318,6 +323,7 @@ def create_app(db_path=None,data_dir=None):
         ensure_auth_schema(path)
         ensure_authorization_schema(path)
         ensure_operations_schema(path)
+        ensure_governance_schema(path)
         stop = asyncio.Event()
 
         async def _sla_auto_scan_loop():
@@ -349,6 +355,7 @@ def create_app(db_path=None,data_dir=None):
     app.include_router(geography_router)
     app.include_router(auth_router)
     app.include_router(operations_router)
+    app.include_router(governance_router)
     allowed = os.getenv('NIVARAN_CORS_ORIGINS','http://localhost:3000,http://127.0.0.1:3000').split(',')
     app.add_middleware(CORSMiddleware, allow_origins=allowed,allow_credentials=False,
                        allow_methods=['GET','POST','PATCH','DELETE','OPTIONS'],allow_headers=['Content-Type','Authorization','X-Citizen-Token','X-Auth-Bootstrap-Token'])
@@ -1145,7 +1152,9 @@ def create_app(db_path=None,data_dir=None):
         validate_gid(gid)
         with connect(path, isolation_level=None) as con:
             with atomic_transaction(con):
-                row=con.execute('''SELECT g.*, c.sensitive,c.identity_hiding,c.auto_resolution_allowed,c.sla_days,c.responsible_department_id
+                row=con.execute('''SELECT g.*, c.sensitive,c.identity_hiding,c.auto_resolution_allowed,
+                                           c.sla_days,c.default_priority,c.policy_note,
+                                           c.responsible_department_id
                                    ,a.owner_user_id,a.region_code,a.district_code,a.subdistrict_code,a.locality_code
                                    FROM grievances g JOIN categories c ON g.category_id=c.category_id
                                    LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id
@@ -1166,7 +1175,22 @@ def create_app(db_path=None,data_dir=None):
                     'UNRESOLVED_JURISDICTION_REVIEW'
                     if unresolved_jurisdiction else decision.rule
                 )
-                due=(now()+timedelta(days=row['sla_days'])).isoformat()
+                policy = snapshot_category_policy(
+                    con,
+                    gid,
+                    row['category_id'],
+                    case_scope_from_row(row),
+                    {
+                        'sla_days': row['sla_days'],
+                        'default_priority': row['default_priority'],
+                        'policy_note': row['policy_note'],
+                        'responsible_department_id': row['responsible_department_id'],
+                        'sensitive': row['sensitive'],
+                        'identity_hiding': row['identity_hiding'],
+                        'auto_resolution_allowed': row['auto_resolution_allowed'],
+                    },
+                )
+                due=(now()+timedelta(days=policy['sla_days'])).isoformat()
                 con.execute('UPDATE grievances SET status=?, department_id=?, confirmed_at=?,due_at=? WHERE grievance_id=?',
                             (status,row['responsible_department_id'],timestamp(),due,gid))
                 if not decision.human_review and not unresolved_jurisdiction:
@@ -1176,6 +1200,12 @@ def create_app(db_path=None,data_dir=None):
                 log(con,gid,'POLICY_ENGINE','POLICY_GATE',policy_rule,
                     'Incident jurisdiction is unresolved; explicit human review required.'
                     if unresolved_jurisdiction else decision.reason)
+                log(
+                    con, gid, 'SYSTEM_ROUTER', 'POLICY_SNAPSHOT',
+                    'SCOPED_POLICY_VERSION' if policy['policy_version_id'] else 'CATEGORY_MASTER_BASELINE',
+                    f"Confirmation captured SLA {policy['sla_days']} days; "
+                    f"policy_version_id={policy['policy_version_id'] or 'BASELINE'}.",
+                )
                 log(con,gid,'SYSTEM_ROUTER','ASSIGN_OR_ESCALATE',policy_rule,
                     'Human review requested.' if decision.human_review else (
                         'Incident jurisdiction unresolved; no staff assignment or work order created.'
@@ -1185,6 +1215,8 @@ def create_app(db_path=None,data_dir=None):
                 persist_citizen_notification(con, gid, 'case-confirmed')
             return {'grievance_id':gid,'status':status,'policy_rule':policy_rule,'due_at':due,
                     'department_id':row['responsible_department_id'],
+                    'policy_version_id':policy['policy_version_id'],
+                    'sla_days':policy['sla_days'],
                     'jurisdiction_status':'UNRESOLVED' if unresolved_jurisdiction else 'RESOLVED',
                     'review_reason': 'UNRESOLVED_JURISDICTION' if unresolved_jurisdiction else (
                         decision.rule if decision.human_review else None
@@ -1940,7 +1972,9 @@ def create_app(db_path=None,data_dir=None):
                 with atomic_transaction(con):
                     row = con.execute(
                         '''SELECT g.*, c.sensitive, c.identity_hiding, c.auto_resolution_allowed,
-                                  a.owner_user_id
+                                  c.sla_days, c.default_priority, c.policy_note,
+                                  c.responsible_department_id, a.owner_user_id,
+                                  a.region_code, a.district_code, a.subdistrict_code, a.locality_code
                            FROM grievances g JOIN categories c ON g.category_id=c.category_id
                            LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id
                            WHERE g.grievance_id=?''', (gid,)
@@ -1958,25 +1992,69 @@ def create_app(db_path=None,data_dir=None):
                         CategoryPolicy(row['category_id'], bool(row['sensitive']), bool(row['identity_hiding']), bool(row['auto_resolution_allowed'])),
                         row['category_confidence']
                     )
-                    status = 'HUMAN_REVIEW' if decision.human_review else 'ASSIGNED'
-                    due = (datetime.now(timezone.utc) + timedelta(days=row['sla_days'])).isoformat()
+                    unresolved_jurisdiction = case_scope_from_row(row) is None
+                    status = (
+                        'HUMAN_REVIEW'
+                        if decision.human_review or unresolved_jurisdiction else 'ASSIGNED'
+                    )
+                    policy = snapshot_category_policy(
+                        con,
+                        gid,
+                        row['category_id'],
+                        case_scope_from_row(row),
+                        {
+                            'sla_days': row['sla_days'],
+                            'default_priority': row['default_priority'],
+                            'policy_note': row['policy_note'],
+                            'responsible_department_id': row['responsible_department_id'],
+                            'sensitive': row['sensitive'],
+                            'identity_hiding': row['identity_hiding'],
+                            'auto_resolution_allowed': row['auto_resolution_allowed'],
+                        },
+                    )
+                    due = (
+                        datetime.now(timezone.utc) + timedelta(days=policy['sla_days'])
+                    ).isoformat()
                     con.execute(
                         'UPDATE grievances SET status=?, department_id=?, confirmed_at=?, due_at=? WHERE grievance_id=?',
-                        (status, row['responsible_department_id'], timestamp(), due, gid)
+                        (
+                            status,
+                            row['responsible_department_id'],
+                            timestamp(),
+                            due,
+                            gid,
+                        )
                     )
-                    if not decision.human_review:
+                    if not decision.human_review and not unresolved_jurisdiction:
                         con.execute(
                             'INSERT OR IGNORE INTO work_orders (work_order_id, grievance_id, department_id, state, idempotency_key, created_at)'
                             ' VALUES (?,?,?,?,?,?)',
                             (str(uuid.uuid4()), gid, row['responsible_department_id'], 'CREATED', f'agent-route:{gid}', timestamp())
                         )
-                    log(con, gid, 'AGENT', 'POLICY_GATE', decision.rule, 'Agent-requested policy gate')
+                    policy_rule = (
+                        'UNRESOLVED_JURISDICTION_REVIEW'
+                        if unresolved_jurisdiction else decision.rule
+                    )
+                    log(
+                        con, gid, 'AGENT', 'POLICY_GATE', policy_rule,
+                        'Incident jurisdiction is unresolved; explicit human review required.'
+                        if unresolved_jurisdiction else 'Agent-requested policy gate',
+                    )
+                    log(
+                        con, gid, 'AGENT', 'POLICY_SNAPSHOT',
+                        'SCOPED_POLICY_VERSION'
+                        if policy['policy_version_id'] else 'CATEGORY_MASTER_BASELINE',
+                        f"Confirmation captured SLA {policy['sla_days']} days; "
+                        f"policy_version_id={policy['policy_version_id'] or 'BASELINE'}.",
+                    )
                     return {
                         'grievance_id': gid,
                         'status': status,
-                        'policy_rule': decision.rule,
+                        'policy_rule': policy_rule,
                         'due_at': due,
                         'department_id': row['responsible_department_id'],
+                        'policy_version_id': policy['policy_version_id'],
+                        'sla_days': policy['sla_days'],
                         'agent_approved': True,
                     }
 

@@ -198,3 +198,24 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 ### Remaining limitations
 - Evidence remains metadata-only. The advisory uses the existing retrieval classifier, not a trained or authoritative AI decision.
 - Browser/frontend verification is outside this backend task.
+
+## 2026-12-05 (Task 3C Regional Admin and Auditor Governance, feature/backend-v4)
+
+### Baseline and checkpoint
+- Baseline: Task 3B checkpoint `edca7866a709b743f82c37912668d6146172f62f`.
+- Preserved the citizen portal and Officer Command Center. All 77 Task 3B HTTP operations remain.
+
+### Implementation
+- Added a repeatable, additive governance migration for department service areas, versioned category policy overlays, immutable grievance policy snapshots, and governance audit events.
+- Added jurisdiction-scoped regional dashboards, oversight, staff management, department/service-area management, category policy configuration, incident and SLA oversight, and sanitized health APIs.
+- Added auditor read-only dashboards and paginated, identity-redacted audit inspection.
+- Enforced department service-area boundaries in officer case authorization, staff provisioning, and administrator assignment. Deactivating a regional administrator cascades deactivation and session revocation to delegated descendants.
+- Applied only scoped SLA/priority/note overlays at citizen or agent confirmation. Category Master safety flags and responsible department remain authoritative; existing snapshots and due dates are not rewritten.
+- Governance-scoped district-only identifiers include their verified V2 parent without changing the existing authorization/review response shape.
+
+### Verification
+- Targeted offline regressions: `$env:PYTHONPATH='backend'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; $env:NIVARAN_LLM_PROVIDER='none'; $env:OMP_NUM_THREADS='2'; $env:MKL_NUM_THREADS='2'; python -m pytest backend\tests\test_governance.py backend\tests\test_officer_operations.py backend\tests\test_authorization.py backend\tests\test_auth.py backend\tests\test_security.py backend\tests\test_work_order_completion.py backend\tests\test_dispute_recovery_and_sla.py backend\tests\test_citizen_portal.py backend\tests\test_protected_review_delegation.py backend\tests\test_api.py backend\tests\test_database_foundation.py -q --tb=short` — **105 passed in 394.23s**.
+- Complete offline backend regression: `$env:PYTHONPATH='backend'; $env:HF_HUB_OFFLINE='1'; $env:TRANSFORMERS_OFFLINE='1'; $env:NIVARAN_LLM_PROVIDER='none'; $env:OMP_NUM_THREADS='2'; $env:MKL_NUM_THREADS='2'; python -m pytest backend\tests -q --tb=short` — **226 passed, 1 non-blocking Pydantic warning in 589.90s**.
+- OpenAPI inventory: **91 operations across 86 paths**, preserving the 77 Task 3B operations and adding 14 governance operations.
+- `git diff --check` — passed.
+- Final source/docs diff reviewed; Task 3C local commit is pending.

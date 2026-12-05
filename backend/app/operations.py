@@ -119,8 +119,10 @@ def ensure_review_work_order_record(
 
 def _scope_covers_staff(con: sqlite3.Connection, user_id: int, case_scope: dict[str, str]) -> bool:
     row = con.execute(
-        """SELECT region_code, district_code, subdistrict_code, locality_code
-           FROM user_authorization_scopes WHERE user_id=?""",
+        """SELECT s.region_code, s.district_code, s.subdistrict_code, s.locality_code,
+                  u.department_assignment
+           FROM user_authorization_scopes s JOIN users u ON u.user_id=s.user_id
+           WHERE s.user_id=?""",
         (user_id,),
     ).fetchone()
     if row is None:
@@ -130,7 +132,31 @@ def _scope_covers_staff(con: sqlite3.Connection, user_id: int, case_scope: dict[
         for key in ("region_code", "district_code", "subdistrict_code", "locality_code")
         if row[key] is not None
     }
-    return scope_contains(staff_scope, case_scope)
+    if not scope_contains(staff_scope, case_scope):
+        return False
+    department_id = row["department_assignment"]
+    if not department_id:
+        return False
+    areas = con.execute(
+        """SELECT region_code, district_code, subdistrict_code, locality_code
+           FROM department_service_areas WHERE department_id=? AND active=1""",
+        (department_id,),
+    ).fetchall()
+    managed = con.execute(
+        """SELECT 1 FROM department_service_areas WHERE department_id=? LIMIT 1""",
+        (department_id,),
+    ).fetchone() is not None
+    return not managed or any(
+        scope_contains(
+            {
+                key: str(area[key])
+                for key in ("region_code", "district_code", "subdistrict_code", "locality_code")
+                if area[key] is not None
+            },
+            case_scope,
+        )
+        for area in areas
+    )
 
 
 def ensure_operations_schema(db_path: str) -> None:

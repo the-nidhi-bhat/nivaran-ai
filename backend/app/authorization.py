@@ -136,6 +136,7 @@ def resolve_geographic_scope(
     district_code: str | None = None,
     subdistrict_code: str | None = None,
     locality_code: str | None = None,
+    include_ancestors: bool = False,
 ) -> dict[str, str] | None:
     """Resolve and validate explicit V2 identifiers, returning their full ancestry."""
     if not any((region_code, district_code, subdistrict_code, locality_code)):
@@ -215,7 +216,9 @@ def resolve_geographic_scope(
             district["region_ref"] if district else
             None
         )
-        if district_geo_id is not None and region_geo_id is None:
+        if district_geo_id is not None and region is None and (
+            include_ancestors or region_geo_id is None
+        ):
             parent = con.execute(
                 """SELECT r.geo_id, r.official_code, r.iso_code
                    FROM regions r JOIN districts d ON d.region_ref=r.geo_id
@@ -266,6 +269,8 @@ class Actor:
     provisioning_roles: frozenset[str]
     max_direct_staff: int
     protected_review_scopes: tuple[dict[str, str], ...] = ()
+    department_service_scopes: tuple[dict[str, str], ...] = ()
+    department_service_area_managed: bool = False
 
 
 def get_actor(
@@ -295,6 +300,20 @@ def get_actor(
                  AND grantor.role='regional_admin' AND grantor.is_active=1""",
             (user["user_id"],),
         ).fetchall()
+        department_rows = []
+        department_area_managed = False
+        if user.get("department_assignment"):
+            department_rows = con.execute(
+                """SELECT region_code, district_code, subdistrict_code, locality_code
+                   FROM department_service_areas
+                   WHERE department_id=? AND active=1""",
+                (user["department_assignment"],),
+            ).fetchall()
+            department_area_managed = con.execute(
+                """SELECT 1 FROM department_service_areas
+                   WHERE department_id=? LIMIT 1""",
+                (user["department_assignment"],),
+            ).fetchone() is not None
     scope = None
     roles: frozenset[str] = frozenset()
     max_staff = 0
@@ -320,6 +339,14 @@ def get_actor(
         }
         if delegated_scope and scope_contains(grantor_scope, delegated_scope):
             protected_review_scopes.append(delegated_scope)
+    department_service_scopes = tuple(
+        {
+            key: str(row[key])
+            for key in ("region_code", "district_code", "subdistrict_code", "locality_code")
+            if row[key] is not None
+        }
+        for row in department_rows
+    )
     return Actor(
         user_id=user["user_id"],
         username=user["username"],
@@ -329,6 +356,8 @@ def get_actor(
         provisioning_roles=roles,
         max_direct_staff=max_staff,
         protected_review_scopes=tuple(protected_review_scopes),
+        department_service_scopes=department_service_scopes,
+        department_service_area_managed=department_area_managed,
     )
 
 
@@ -454,6 +483,11 @@ def can_access_case(actor: Actor, row: sqlite3.Row | dict, action: str) -> bool:
             return False
     if actor.role == "officer":
         if not actor.department_assignment or row["department_id"] != actor.department_assignment:
+            return False
+        if actor.department_service_area_managed and not any(
+            scope_contains(service_scope, scope)
+            for service_scope in actor.department_service_scopes
+        ):
             return False
     if actor.role == "auditor":
         return action in {"read", "audit.read", "insights.read"}
