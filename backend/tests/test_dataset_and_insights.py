@@ -189,3 +189,12 @@ def test_sensitive_not_searchable_through_general_memory(tmp_path,monkeypatch):
             'category_id':'C017','broad_location':'Nanded'}).json()
         attach_test_case_scope(c, g['grievance_id'])
         assert c.get(f"/api/officer/case-memory/{g['grievance_id']}",headers=headers).status_code==403
+
+
+def test_incident_rejects_distinct_known_localities_in_same_subdistrict():
+    from app.insights import _validated_geo_match
+    common = {"region_code": "R", "district_code": "D", "subdistrict_code": "S"}
+    a = {"geographic_scope": dict(common, locality_code="A")}
+    b = {"geographic_scope": dict(common, locality_code="B")}
+    assert _validated_geo_match(a, b) is None
+    assert _validated_geo_match(a, a) == "validated_locality"

@@ -51,9 +51,19 @@ def _tokens(text: str) -> list[str]:
     return [word for word in words.split() if len(word) > 1 and word not in _STOPWORDS]
 
 
+# The demonstration passages are English. Expand query concepts without changing
+# stored evidence, document frequencies, location filters or the citizen's text.
+_QUERY_TERMS = {
+    "रेशन": "ration", "राशन": "ration", "rashan": "ration",
+    "शौचालय": "toilet", "shauchalay": "toilet", "साफ": "cleaned",
+    "कचरा": "litter", "kachra": "litter", "पशुवैद्य": "veterinary", "pashu": "veterinary",
+}
+
+
 def _bm25_scores(query: str, passages: list[str], *, k1: float = 1.5, b: float = 0.75) -> list[float]:
     """Return Okapi BM25 scores; tokens preserve Unicode scripts."""
     query_terms = set(_tokens(query))
+    query_terms.update(_QUERY_TERMS[t] for t in tuple(query_terms) if t in _QUERY_TERMS)
     documents = [_tokens(passage) for passage in passages]
     if not query_terms or not documents:
         return [0.0] * len(documents)
@@ -67,6 +77,9 @@ def _bm25_scores(query: str, passages: list[str], *, k1: float = 1.5, b: float =
     for document in documents:
         frequencies = Counter(document)
         score = 0.0
+        if len(query_terms) >= 3 and len(query_terms.intersection(frequencies)) < 2:
+            scores.append(score)
+            continue
         for term in query_terms:
             frequency = frequencies.get(term, 0)
             if not frequency:

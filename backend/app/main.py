@@ -961,7 +961,7 @@ def create_app(db_path=None,data_dir=None):
         result = run_graph(
             description,
             language=(language or 'en'),
-            broad_location=(broad_location or 'Nanded'),
+            broad_location=(broad_location or ''),
             clarification_response=clarification,
             db_path=path,
         )

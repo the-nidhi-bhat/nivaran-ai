@@ -484,3 +484,16 @@ def test_agent_case_scope_denial_is_traced_without_case_data(client, tmp_path, m
     assert 'grievance_id' not in denial
     assert complaint not in content
     assert '9876543210' not in content
+
+
+def test_intake_missing_location_is_not_supplied_to_graph(client, monkeypatch):
+    from app.agents import langgraph_orchestration as graph
+    observed = []
+    def observe(description, **kwargs):
+        observed.append(kwargs["broad_location"])
+        return {"editable_draft": {"normalized_description": description}}
+    monkeypatch.setattr(graph, "run_graph", observe)
+    response = client.post("/api/intake/draft", json={"description": "Water supply stopped yesterday."})
+    assert response.status_code == 200
+    assert observed == [""]
+    assert "broad_location" in response.json()["missing_fields"]

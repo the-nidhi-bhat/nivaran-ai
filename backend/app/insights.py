@@ -91,10 +91,9 @@ def _validated_geo_match(a: dict, b: dict) -> str | None:
     ):
         return None
     if (
-        scope_a.get('locality_code')
-        and scope_a.get('locality_code') == scope_b.get('locality_code')
+        scope_a.get('locality_code') and scope_b.get('locality_code')
     ):
-        return 'validated_locality'
+        return 'validated_locality' if scope_a['locality_code'] == scope_b['locality_code'] else None
     if (
         scope_a.get('subdistrict_code')
         and scope_a.get('subdistrict_code') == scope_b.get('subdistrict_code')
