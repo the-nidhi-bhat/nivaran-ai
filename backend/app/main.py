@@ -556,6 +556,12 @@ def create_app(db_path=None,data_dir=None):
         if request.url.path.startswith(("/api/auth/", "/api/setu/", "/api/saathi/")):
             return JSONResponse(status_code=422, content={"detail": "Invalid request fields"},
                                 headers={"Cache-Control": "no-store"})
+        if request.url.path.startswith(("/api/grievances", "/api/intake/", "/api/agent/")):
+            errors = [
+                {"type": item["type"], "loc": item["loc"], "msg": "Invalid request field"}
+                for item in exc.errors()
+            ]
+            return JSONResponse(status_code=422, content={"detail": errors}, headers={"Cache-Control": "no-store"})
         return await request_validation_exception_handler(request, exc)
 
     app.add_middleware(IntakeBodyLimit)

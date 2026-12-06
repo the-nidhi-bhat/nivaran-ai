@@ -126,3 +126,14 @@ def test_draft_edit_preserves_disclosure_safeguards(client):
     assert response.status_code == 422
     confirmed = client.post(f"/api/grievances/{g['grievance_id']}/confirm", json={"citizen_token": g["citizen_token"]})
     assert confirmed.json()["status"] == "HUMAN_REVIEW"
+
+
+def test_private_validation_error_omits_rejected_value(client):
+    response = client.post("/api/grievances", json={
+        "description": "synthetic private description", "category_id": "C001",
+        "broad_location": "Demo Taluka", "request_secret": "synthetic-short",
+    })
+    assert response.status_code == 422
+    assert "synthetic-short" not in response.text
+    assert response.json()["detail"][0]["loc"] == ["body", "request_secret"]
+    assert response.headers["cache-control"] == "no-store"
