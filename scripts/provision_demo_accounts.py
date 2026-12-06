@@ -39,15 +39,16 @@ def main() -> int:
         "email": "demo-citizen@example.test",
         "password": PASSWORD,
         "preferred_language": "en",
-        "district_code": "527",
-        "locality_code": "ULB:248466",
+        "district_code": "485",
+        "subdistrict_code": "4102",
+        "locality_code": "VILLAGE:544811",
     })
     admin = post(args.base_url, "/api/auth/bootstrap-admin", {
         "username": "demo-regional-admin",
         "email": "demo-admin@example.test",
         "password": PASSWORD,
         "preferred_language": "en",
-        "authorized_district_code": "527",
+        "authorized_district_code": "485",
         "delegated_roles": ["officer", "auditor"],
         "max_direct_staff": 20,
     }, extra_headers={"X-Auth-Bootstrap-Token": args.bootstrap_token})
@@ -57,15 +58,15 @@ def main() -> int:
         "email": "demo-officer@example.test",
         "password": PASSWORD,
         "role": "officer",
-        "department_assignment": "D003",
-        "authorized_district_code": "527",
+        "department_assignment": "D002",
+        "authorized_district_code": "485",
     }, admin_token)
     auditor = post(args.base_url, "/api/auth/staff", {
         "username": "demo-auditor",
         "email": "demo-auditor@example.test",
         "password": PASSWORD,
         "role": "auditor",
-        "authorized_district_code": "527",
+        "authorized_district_code": "485",
     }, admin_token)
 
     print(json.dumps({

@@ -1,0 +1,71 @@
+:root {
+  font-family: Inter, "Segoe UI", sans-serif;
+  color: #17221d;
+  background: #edf1ec;
+  font-synthesis: none;
+  --ink: #17221d;
+  --forest: #12382d;
+  --lime: #c9df58;
+  --paper: #fbfcf8;
+  --line: #ccd4cb;
+  --orange: #b65a36;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; }
+button, input, select, textarea { font: inherit; }
+button { border: 1px solid #9aa79d; background: var(--paper); color: var(--ink); padding: 0.65rem 0.85rem; border-radius: 6px; cursor: pointer; }
+button:hover { border-color: var(--forest); }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #76a98e; outline-offset: 2px; }
+.primary { background: var(--lime); border-color: #9cb33e; font-weight: 700; }
+.secondary, .danger { margin-left: 0.5rem; }
+.danger { color: #8a2f20; border-color: #c98c7c; }
+.publicHeader { height: 74px; display: flex; align-items: center; gap: 1.5rem; padding: 0 5vw; background: var(--forest); color: white; }
+.publicHeader nav { margin-left: auto; display: flex; gap: 0.25rem; }
+.publicHeader nav button { border: 0; background: transparent; color: white; }
+.publicHeader select { background: #f7faf5; }
+.brand { display: flex; align-items: center; gap: 0.65rem; }
+.brandMark { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; background: var(--lime); color: var(--forest); font-weight: 900; }
+.brand span { display: block; font-size: 0.78rem; opacity: 0.75; }
+.publicMain { max-width: 1120px; margin: 0 auto; padding: 2rem 5vw 4rem; }
+.statusStrip { display: flex; align-items: end; gap: 1rem; margin-bottom: 1rem; }
+.statusStrip label { flex: 1; }
+.statusStrip input { width: 100%; }
+.live, .down { display: inline-block; padding: 0.55rem 0.75rem; border-radius: 999px; font-weight: 700; }
+.live { background: #dfeebe; color: #315216; }.down { background: #f3d0c7; color: #7a2f20; }
+.hero { min-height: 520px; display: grid; grid-template-columns: 1.35fr 0.65fr; align-items: center; gap: 4rem; border-bottom: 1px solid var(--line); }
+.hero h1 { margin: 0.2rem 0 1rem; font-family: Georgia, serif; font-size: clamp(3.2rem, 8vw, 7rem); line-height: 0.9; max-width: 9ch; letter-spacing: -0.055em; }
+.hero p:not(.eyebrow) { max-width: 40rem; font-size: 1.15rem; line-height: 1.6; }
+.heroPanel { border-left: 6px solid var(--lime); background: #dfe7df; padding: 2rem; min-height: 250px; }
+.heroPanel strong { font-size: 1.4rem; }.heroPanel ul { line-height: 2.2; }
+.eyebrow { color: #627067; font-weight: 800; }
+.formCard { max-width: 620px; margin: 3rem auto; background: var(--paper); border: 1px solid var(--line); padding: 2rem; border-radius: 10px; }
+.formCard.wide { max-width: 760px; }
+label { display: grid; gap: 0.35rem; margin: 0.8rem 0; font-weight: 700; }
+input, select, textarea { width: 100%; border: 1px solid #abb6ac; background: white; border-radius: 5px; padding: 0.7rem; }
+textarea { resize: vertical; }
+.geoGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
+.hint { color: #5e685f; font-size: 0.9rem; }
+.notice { margin: 1rem 0; border-left: 5px solid #6d806f; padding: 0.85rem 1rem; background: #eef2ec; }
+.notice.error { border-color: #b64b34; background: #f7e8e3; }.notice.success { border-color: #78a43c; background: #edf4db; }
+.appShell { min-height: 100vh; display: grid; grid-template-columns: 240px 1fr; }
+.appShell aside { position: sticky; top: 0; height: 100vh; background: var(--forest); color: white; padding: 1.25rem; display: flex; flex-direction: column; }
+.appShell aside .brandMark { flex: none; margin-bottom: 0.45rem; }.brandText { margin-bottom: 1.5rem; }.brandText strong, .brandText span { display:block; }.brandText span {font-size:.76rem; opacity:.7;}
+.appShell aside nav { display: grid; gap: 0.2rem; }.appShell aside nav button { text-align:left; color:white; background:transparent; border:0; }.appShell aside nav button.active { background:#264a3f; border-left:4px solid var(--lime); }
+.logout { margin-top: auto; color:white; background:transparent; border-color:#668078; }
+.appShell main { padding: 1.5rem 2.5vw 3rem; min-width: 0; }
+.appShell main header { display:flex; justify-content:space-between; align-items:flex-end; border-bottom:1px solid var(--line); margin-bottom:1.25rem; padding-bottom:1rem; }
+.appShell main h1 { margin:0; font-size:2.1rem; }
+.apiBox { width:min(330px,45%); font-size:.75rem; }.apiBox input { margin-top:.25rem; }
+.cards { display:grid; grid-template-columns:repeat(4,1fr); gap:.75rem; }.cards article { background:var(--paper); border:1px solid var(--line); padding:1.1rem; min-height:100px; }.cards article span { display:block;color:#667068;text-transform:capitalize; }.cards article strong {font-size:2rem;}
+.workGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem; }.panel { background:var(--paper); border:1px solid var(--line); padding:1.25rem; border-radius:8px; min-width:0; }.span2 { grid-column:1/-1; }
+.buttonRow { display:flex; flex-wrap:wrap; align-items:end; gap:.5rem; }.buttonRow label { margin:0; flex:1; }
+.fileButton { display:inline-flex; align-items:center; border:1px solid #9aa79d; background:var(--paper); padding:.55rem .75rem; border-radius:6px; cursor:pointer; }.fileButton input { width:1px; height:1px; opacity:0; position:absolute; }
+.tableWrap { overflow:auto; }table { width:100%; border-collapse:collapse; }th,td { text-align:left; border-bottom:1px solid var(--line); padding:.65rem; }
+.jsonPanel { margin:.8rem 0 0; max-height:420px; overflow:auto; background:#16231d; color:#dceacb; padding:1rem; border-radius:6px; font-size:.82rem; white-space:pre-wrap; }
+.empty { color:#69736b; border:1px dashed var(--line); padding:1rem; }
+@media (max-width: 850px) {
+  .publicHeader { height:auto; min-height:74px; flex-wrap:wrap; padding:.75rem 1rem; }.publicHeader nav { order:3; width:100%; margin:0; overflow:auto; }
+  .hero { grid-template-columns:1fr; gap:1rem; padding:2.5rem 0; }.hero h1 { font-size:4rem; }
+  .appShell { grid-template-columns:1fr; }.appShell aside { position:relative; height:auto; }.appShell aside nav { grid-template-columns:repeat(2,1fr); }.logout { margin-top:1rem; }
+  .appShell main header { align-items:flex-start; gap:1rem; }.apiBox { width:45%; }.cards { grid-template-columns:repeat(2,1fr); }.workGrid { grid-template-columns:1fr; }.span2 {grid-column:auto}.geoGrid {grid-template-columns:1fr;}
+}
