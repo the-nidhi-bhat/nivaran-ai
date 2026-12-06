@@ -34,9 +34,10 @@ def login(base_url: str, identifier: str, password: str) -> dict:
 
 
 def provision_or_login(base_url: str, path: str, payload: dict,
+                       token: str | None = None,
                        extra_headers: dict[str, str] | None = None) -> dict:
     try:
-        return post(base_url, path, payload, extra_headers=extra_headers)
+        return post(base_url, path, payload, token=token, extra_headers=extra_headers)
     except RuntimeError as exc:
         if "HTTP 409" not in str(exc):
             raise
@@ -79,14 +80,14 @@ def main() -> int:
         "role": "officer",
         "department_assignment": "D002",
         "authorized_district_code": "485",
-    }, admin_token)
+    }, token=admin_token)
     auditor = provision_or_login(args.base_url, "/api/auth/staff", {
         "username": "demo-auditor",
         "email": "demo-auditor@example.test",
         "password": PASSWORD,
         "role": "auditor",
         "authorized_district_code": "485",
-    }, admin_token)
+    }, token=admin_token)
 
     print(json.dumps({
         "accounts": {
