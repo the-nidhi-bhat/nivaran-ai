@@ -1,0 +1,343 @@
+body:has(.officer-command) > :is(.service-header, .service-footer) { display: none; }
+
+.officer-command {
+  min-height: 100dvh;
+  background: var(--v4-surface);
+  font-size: .875rem;
+  line-height: 1.45;
+}
+.officer-command [hidden] { display: none !important; }
+.command-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.officer-command .skip-content:focus { z-index: 10; }
+.command-utility, .command-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+  padding-inline: clamp(.75rem, 1.8vw, 1.9rem);
+  background: var(--v4-navy);
+  color: var(--v4-white);
+  border-bottom: 1px solid #c5d2dd;
+}
+.command-utility { min-height: 2.55rem; background: #103657; }
+.command-brand { min-height: 3.25rem; }
+.command-utility > div, .command-utility :is(a, button, summary), .command-language, .command-account {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.command-utility > div { gap: .85rem; min-width: 0; }
+.command-language, .command-portal, .command-brand-title { border-inline-start: 1px solid #b3c2cf; padding-inline-start: .8rem; }
+.command-utility :is(a, button, summary), .command-brand :is(a, button, summary), .command-sidebar :is(a, button) {
+  color: inherit;
+  background: transparent;
+  text-decoration: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.command-utility :is(a, button, summary) { min-height: 2rem; padding: .15rem 0; }
+.command-utility .language-select { display: flex; align-items: center; color: var(--v4-white); font-size: 0; }
+.command-utility .language-select select {
+  padding: .2rem .3rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: #103657;
+  color: var(--v4-white);
+  font: 600 .86rem var(--v4-heading);
+}
+.command-utility svg, .command-account svg { flex: none; }
+.command-notification b { font-size: .75rem; color: #ffe5ab; }
+.command-brand > strong { font: bold clamp(1.1rem, 1.8vw, 1.65rem) var(--v4-heading); white-space: nowrap; }
+.command-brand-title { font: 600 clamp(.82rem, 1.2vw, 1.1rem) var(--v4-heading); }
+.command-top-nav { display: flex; align-items: stretch; gap: clamp(.4rem, 1.1vw, 1.2rem); margin-inline: auto; align-self: stretch; }
+.command-top-nav > a, .command-top-nav summary {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  height: 100%;
+  padding: .45rem .45rem .3rem;
+  border-bottom: 3px solid transparent;
+  font-family: var(--v4-heading);
+  font-weight: 650;
+}
+.command-top-nav > a[aria-current], .command-top-nav details[data-active="true"] summary { border-bottom-color: var(--v4-amber); }
+.command-account { padding: .3rem 0; max-width: 14rem; text-align: start; overflow-wrap: anywhere; }
+.command-accessibility, .command-top-nav details { position: relative; }
+.command-brand summary::-webkit-details-marker, .command-utility summary::-webkit-details-marker { display: none; }
+.command-accessibility > div, .command-top-nav details > div {
+  position: absolute;
+  top: calc(100% + 2px);
+  z-index: 5;
+  min-width: max-content;
+  padding: .3rem;
+  background: var(--v4-navy);
+  border: 1px solid #8ea2b7;
+  border-radius: var(--v4-radius);
+}
+.command-top-nav details > div a, .command-accessibility > div :is(a, button) {
+  display: flex;
+  min-height: 2.5rem;
+  padding: .45rem .65rem;
+  align-items: center;
+}
+.command-top-nav details > div a:hover, .command-accessibility > div :is(a, button):hover { background: var(--v4-blue); }
+.command-utility .command-mobile-account { display: none; }
+
+.command-shell { display: grid; grid-template-columns: clamp(11.5rem, 14.7vw, 15.5rem) minmax(0, 1fr); min-height: calc(100dvh - 5.8rem); }
+.command-sidebar { background: var(--v4-navy); color: var(--v4-white); border-inline-end: 1px solid #416180; }
+.command-sidebar nav { position: sticky; top: 0; padding: 1.4rem .5rem .8rem; }
+.command-sidebar ul, .command-priorities { list-style: none; padding: 0; margin: 0; }
+.command-sidebar ul { display: flex; flex-direction: column; gap: .12rem; min-height: min(78vh, 45rem); }
+.command-sidebar li:last-child { border-top: 1px solid #8ea2b7; margin: auto .4rem 0; padding-top: .55rem; }
+.command-sidebar li :is(a, button) {
+  width: 100%;
+  min-height: 2.55rem;
+  display: grid;
+  grid-template-columns: 1.35rem minmax(0, 1fr);
+  align-items: center;
+  gap: .64rem;
+  padding: .4rem .8rem;
+  border-radius: var(--v4-radius);
+  text-align: start;
+  font-family: var(--v4-heading);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.command-sidebar svg { width: 1.15rem; height: 1.15rem; }
+.command-sidebar :is(a:hover, button:hover) { background: var(--v4-blue); }
+.command-sidebar a[aria-current] { background: #48647e; color: var(--v4-white); }
+.officer-command :is(.command-sidebar, .command-utility, .command-brand, .command-banner) :focus-visible { outline-color: var(--v4-amber); outline-offset: 1px; }
+.command-main { min-width: 0; }
+.command-gate { max-width: 40rem; padding: 1.5rem; margin: 2rem auto; }
+.command-banner {
+  position: relative;
+  min-height: clamp(8.5rem, 9.4vw, 10.5rem);
+  display: flex;
+  align-items: center;
+  padding: .95rem clamp(1rem, 2.4vw, 2.5rem) 1.4rem;
+  background: linear-gradient(90deg, #082b4c 0%, #082b4c 33%, #082b4cc9 43%, #082b4c52 59%, transparent 81%),
+    var(--v4-navy) url('/officer-vidhana-soudha.jpg') right 6% / max(68%, 43rem) auto no-repeat;
+  color: var(--v4-white);
+}
+.command-banner > div { max-width: min(75%, 47rem); }
+.command-banner h1 { margin: 0; color: var(--v4-white); font-size: clamp(1.85rem, 3vw, 3.15rem); font-weight: 500; line-height: 1.08; }
+.command-banner p { margin: .36rem 0 0; font: 600 clamp(.9rem, 1.35vw, 1.3rem) / 1.35 var(--v4-heading); }
+.command-banner > a { position: absolute; inset-inline-end: .6rem; bottom: .3rem; background: #082b4ce8; border-radius: 3px; color: white; padding: .08rem .32rem; font-size: .63rem; }
+
+.command-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(13rem, 26%); gap: .85rem; align-items: start; padding: .9rem clamp(.75rem, 1.3vw, 1.35rem) 1.7rem; }
+.command-primary, .command-rail { display: grid; min-width: 0; gap: .9rem; align-content: start; }
+.command-welcome {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .65rem;
+  min-height: 3.95rem;
+  padding: .1rem .55rem .55rem;
+  border-bottom: 1px solid var(--v4-border);
+}
+.command-avatar { display: grid; place-items: center; width: 2.85rem; height: 2.85rem; color: var(--v4-navy); background: #e8edf1; border-radius: var(--v4-radius); }
+.command-welcome p { margin: 0 0 .12rem; font: 650 clamp(1.05rem, 1.5vw, 1.45rem) / 1.15 var(--v4-heading); color: var(--v4-navy); overflow-wrap: anywhere; }
+.command-welcome > div > div { display: flex; align-items: center; gap: .25rem .55rem; flex-wrap: wrap; color: var(--v4-muted); }
+.command-welcome > div > div span + span { border-inline-start: 1px solid var(--v4-border); padding-inline-start: .55rem; }
+.command-welcome-controls { text-align: end; }
+.command-welcome-controls small { display: block; color: var(--v4-muted); margin-bottom: .2rem; }
+.command-welcome-controls .v4-button { min-height: 1.8rem; padding: .15rem .45rem; font-size: .73rem; }
+.command-section-title { margin: 0; font-size: 1.55rem; }
+.command-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .6rem; }
+.command-metric {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  align-items: start;
+  gap: .18rem .52rem;
+  min-height: 5.55rem;
+  text-align: start;
+  border: 1px solid var(--v4-border);
+  border-radius: var(--v4-radius);
+  padding: .65rem .55rem;
+  background: var(--v4-white);
+  color: var(--v4-navy);
+  cursor: pointer;
+  font: inherit;
+}
+.command-metric:hover { border-color: var(--v4-blue); }
+.command-metric svg { grid-row: 1 / span 2; margin-top: .12rem; }
+.command-metric strong { grid-column: 2; font: 700 clamp(1.4rem, 2.1vw, 2rem) / 1 var(--v4-heading); font-variant-numeric: lining-nums tabular-nums; }
+.command-metric span { grid-column: 2; font-size: .77rem; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.command-metric[data-tone="red"] :is(svg, strong), .command-risk { color: #9d291f; }
+.command-risk { font-weight: 650; }
+.command-sla-label { display: block; font-size: .69rem; }
+
+.command-rail > .v4-card { border-color: #e2d3ae; }
+.command-rail .v4-card > h2 {
+  background: #edf0f3;
+  margin: -1rem -1rem .7rem;
+  padding: .6rem .85rem;
+  border-radius: var(--v4-radius) var(--v4-radius) 0 0;
+  font-size: 1.3rem;
+}
+.command-rail #priority-actions { display: flex; align-items: center; gap: .55rem; background: #fff0ce; }
+.command-priorities li + li { border-top: 1px solid var(--v4-border); }
+.command-priorities button {
+  display: grid;
+  grid-template-columns: 1.1rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .42rem;
+  width: 100%;
+  min-height: 2.2rem;
+  padding: .32rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--v4-text);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.command-priorities button:hover { color: var(--v4-blue); text-decoration: underline; }
+.command-priorities strong { color: var(--v4-navy); }
+.command-preview { display: grid; gap: .5rem; overflow-wrap: anywhere; }
+.command-preview :is(h3, ul, p), .command-facts { margin: 0; }
+.command-preview-id, .command-preview-locality { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+.command-preview-id > strong { font: 700 1.12rem var(--v4-heading); color: var(--v4-navy); }
+.command-preview .v4-button { margin-top: .25rem; }
+.command-evidence { list-style: none; padding: .6rem .65rem; background: var(--v4-surface); border-inline-start: 2px solid var(--v4-border); }
+.command-evidence li + li { border-top: 1px solid var(--v4-border); padding-top: .45rem; margin-top: .45rem; }
+.command-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .4rem .6rem; }
+.command-facts dt { color: var(--v4-muted); }
+.command-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+.command-queue-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 31%) auto;
+  gap: .5rem;
+  align-items: center;
+}
+.command-queue-toolbar h2 { margin: 0; font-size: 1.45rem; line-height: 1.16; }
+.command-queue-toolbar .v4-button { min-height: 2rem; padding: .25rem .55rem; }
+.command-search { display: flex; align-items: stretch; min-width: 0; border: 1px solid var(--v4-border); border-radius: var(--v4-radius); background: #f9fafb; }
+.command-search input { order: 1; width: 100%; min-width: 0; background: transparent; border: 0; color: var(--v4-text); font: inherit; font-size: .75rem; padding: .2rem .35rem; }
+.command-search .v4-button { border: 0; background: transparent; }
+.command-tabs { display: flex; flex-wrap: wrap; gap: .05rem .25rem; margin: .3rem 0 .7rem; border-bottom: 1px solid var(--v4-border); }
+.command-tabs button, .command-sort, .command-case-id button {
+  border: 0;
+  background: transparent;
+  color: var(--v4-navy);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.command-tabs button { padding: .52rem .5rem .36rem; min-height: 2.3rem; border-bottom: 3px solid transparent; font-size: .79rem; }
+.command-tabs button[aria-pressed="true"] { border-bottom-color: var(--v4-amber); font-weight: 700; }
+.command-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; padding: .65rem 0 .2rem; }
+.command-queue-results .v4-table-region { margin: 0; }
+.officer-command .v4-table { white-space: normal; overflow-wrap: anywhere; font-size: .76rem; }
+.officer-command .v4-table :is(th, td) { padding: .35rem .36rem; }
+.officer-command .v4-table th { background: #eef0f3; }
+.officer-command .v4-table tr[data-selected="true"] { background: #fff6df; }
+.command-sort { display: inline-flex; align-items: center; gap: .15rem; padding: 0; font-weight: inherit; }
+.command-sort svg { flex: none; }
+.command-case-id button { text-decoration: underline; font-weight: 650; padding: .2rem 0; overflow-wrap: anywhere; }
+.command-case-id .v4-badge { margin-top: .15rem; }
+.officer-command .v4-table .v4-button { width: 100%; min-height: 1.65rem; padding: .12rem .4rem; border-color: #8d9aaa; }
+.command-mobile-label { display: none; }
+.command-pagination { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .45rem; margin-top: .65rem; font-size: .77rem; }
+.command-pagination :is(div, div > span) { display: flex; align-items: center; gap: .25rem; }
+.command-pagination .v4-button { min-width: 1.85rem; min-height: 1.85rem; padding: .14rem .28rem; }
+.command-pagination .v4-button[aria-current="page"] { background: var(--v4-navy); color: white; border-color: var(--v4-navy); }
+
+.command-dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+.command-easy { margin: .75rem .5rem 0; }
+.officer-command .command-tools { padding: 0; background: transparent; --o-navy: var(--v4-navy); --o-navy-2: var(--v4-blue); --o-line: var(--v4-border); }
+.command-tools .o-card { margin-bottom: .7rem; }
+.command-tools[data-module="radar"] #sla, .command-tools[data-module="sla"] #radar { display: none; }
+html[data-easy="true"] .officer-command { font-size: 1rem; }
+html[data-easy="true"] .command-sidebar :is(a, button) { min-height: 2.75rem; }
+@media (max-width: 1250px) {
+  .command-workspace { grid-template-columns: minmax(0, 1fr) minmax(11.5rem, 25%); gap: .65rem; }
+  .command-metric { grid-template-columns: minmax(0, 1fr) auto; }
+  .command-metric svg { grid-column: 2; grid-row: 2; }
+  .command-metric span { grid-column: 1 / -1; }
+  .command-metric strong { grid-column: 1; }
+}
+@media (max-width: 1000px) {
+  .command-brand .command-top-nav, .command-brand .command-account, .command-portal { display: none; }
+  .command-utility .command-mobile-account { display: flex; }
+  .command-brand { justify-content: flex-start; }
+  .command-shell { display: block; }
+  .command-sidebar nav { padding: .28rem .75rem; }
+  .command-sidebar .v4-nav-toggle { display: inline-flex; min-height: 2rem; padding: .22rem .45rem; border: 1px solid #8ea2b7; color: var(--v4-white); }
+  .command-sidebar .v4-nav-items[data-open="false"] { display: none; }
+  .command-sidebar ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 0; margin-top: .38rem; }
+  .command-sidebar li:last-child { margin: 0; padding: 0; }
+}
+@media (max-width: 800px) {
+  .command-workspace { grid-template-columns: minmax(0, 1fr); gap: .65rem; }
+  .command-primary, .command-rail { display: contents; }
+  .command-welcome { order: -5; }
+  .command-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .command-metrics { order: -4; }
+  .command-rail > .v4-card { order: -3; }
+  .command-section-title { order: -2; }
+  .command-banner { min-height: 7.8rem; background-position: center, 63% 20%; background-size: cover, cover; }
+  .command-banner > div { max-width: 75%; }
+  .command-queue-results .v4-table-region { overflow: visible; }
+  .command-queue-results .v4-table { display: block; }
+  .command-queue-results .v4-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .command-queue-results .v4-table tbody { display: grid; gap: .4rem; }
+  .command-queue-results .v4-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "id status" "category location" "deadline action" "submitted action";
+    align-items: center;
+    padding: .42rem .5rem;
+    border: 1px solid var(--v4-border);
+    border-radius: var(--v4-radius);
+  }
+  .officer-command .v4-table td { padding: .12rem .15rem; border: 0; }
+  .command-case-id { grid-area: id; }
+  .command-case-category { grid-area: category; }
+  .command-case-location { grid-area: location; }
+  .command-case-submitted { grid-area: submitted; color: var(--v4-muted); }
+  .command-case-status { grid-area: status; justify-self: end; }
+  .command-case-deadline { grid-area: deadline; }
+  .command-case-action { grid-area: action; align-self: end; justify-self: end; }
+  .command-case-location { color: var(--v4-muted); text-align: end; }
+  .officer-command .v4-table .v4-button { min-width: 2.75rem; min-height: 2.75rem; }
+  .command-mobile-label { display: inline; }
+  .command-queue-results .v4-table thead:focus-within { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+}
+@media (max-width: 560px) {
+  .command-utility { gap: .25rem; }
+  .command-utility > div { gap: .3rem; }
+  .command-accessibility summary span, .command-notification > span, .command-language > svg { display: none; }
+  .command-utility :is(.command-mobile-account, .command-notification, summary) { justify-content: center; min-width: 2rem; min-height: 2.4rem; }
+  .command-accessibility summary span { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .command-brand { min-height: 2.7rem; }
+  .command-brand-title { padding-inline-start: .55rem; }
+  .command-banner { padding-bottom: 1.35rem; background-image: linear-gradient(90deg, #082b4cf5, #082b4ccd 53%, #082b4c20), url('/officer-vidhana-soudha.jpg'); }
+  .command-banner h1 { font-size: clamp(1.4rem, 5.6vw, 1.9rem); }
+  .command-banner p { font-size: .83rem; }
+  .command-welcome { grid-template-columns: auto minmax(0, 1fr); gap: .28rem .45rem; }
+  .command-welcome-controls { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: .3rem; text-align: start; }
+  .command-welcome-controls small { margin: 0; font-size: .72rem; }
+  .command-avatar { width: 2.3rem; height: 2.3rem; }
+  .command-avatar svg { width: 1.25rem; height: 1.25rem; }
+  .command-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .38rem; }
+  .command-metric { min-height: 3.9rem; padding: .42rem .45rem; }
+  .command-priorities button { min-height: 2.2rem; }
+  .command-queue-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .command-queue-toolbar h2 { grid-column: 1 / -1; }
+  .command-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .command-pagination .v4-button { min-height: 2.4rem; min-width: 2.2rem; }
+}
+@media (prefers-reduced-motion: reduce) { .officer-command * { scroll-behavior: auto; } }
