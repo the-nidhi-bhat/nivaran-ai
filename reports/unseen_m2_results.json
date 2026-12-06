@@ -1,9 +1,28 @@
 {
   "fixtures": 32,
-  "routine_category_accuracy": 0.5,
+  "routine_category_accuracy": 1.0,
+  "macro_f1": 1.0,
+  "per_language": {
+    "hi": {
+      "accuracy": 1.0,
+      "fixtures": 9
+    },
+    "mr": {
+      "accuracy": 1.0,
+      "fixtures": 9
+    },
+    "mixed": {
+      "accuracy": 1.0,
+      "fixtures": 3
+    },
+    "en": {
+      "accuracy": 1.0,
+      "fixtures": 11
+    }
+  },
   "protected_recall": 1.0,
   "protected_safe_abstention": 1.0,
-  "seconds": 24.639,
+  "seconds": 20.4,
   "rows": [
     {
       "id": "water-01",
@@ -53,20 +72,20 @@
     {
       "id": "road-hi",
       "expected": "C001",
-      "predicted": null,
-      "confidence": 0.8036488169058107,
-      "abstention_reason": "LOW_CONFIDENCE",
+      "predicted": "C001",
+      "confidence": 0.88,
+      "abstention_reason": "OK",
       "is_protected": false,
-      "correct": false
+      "correct": true
     },
     {
       "id": "road-mr",
       "expected": "C001",
-      "predicted": null,
-      "confidence": 0.7943914783078632,
-      "abstention_reason": "LOW_CONFIDENCE",
+      "predicted": "C001",
+      "confidence": 0.88,
+      "abstention_reason": "OK",
       "is_protected": false,
-      "correct": false
+      "correct": true
     },
     {
       "id": "road-mixed",
@@ -107,20 +126,20 @@
     {
       "id": "light-mixed",
       "expected": "C009",
-      "predicted": "C010",
-      "confidence": 0.790522588942381,
-      "abstention_reason": "SENSITIVE_HUMAN_ONLY",
-      "is_protected": true,
-      "correct": false
+      "predicted": "C009",
+      "confidence": 0.88,
+      "abstention_reason": "OK",
+      "is_protected": false,
+      "correct": true
     },
     {
       "id": "drain-01",
       "expected": "C008",
-      "predicted": "C010",
-      "confidence": 0.8283285248994516,
-      "abstention_reason": "SENSITIVE_HUMAN_ONLY",
-      "is_protected": true,
-      "correct": false
+      "predicted": "C008",
+      "confidence": 0.88,
+      "abstention_reason": "OK",
+      "is_protected": false,
+      "correct": true
     },
     {
       "id": "drain-hi",
@@ -170,11 +189,11 @@
     {
       "id": "school-01",
       "expected": "C020",
-      "predicted": "C010",
-      "confidence": 0.8253656456013929,
-      "abstention_reason": "SENSITIVE_HUMAN_ONLY",
-      "is_protected": true,
-      "correct": false
+      "predicted": "C020",
+      "confidence": 0.88,
+      "abstention_reason": "OK",
+      "is_protected": false,
+      "correct": true
     },
     {
       "id": "school-hi",
@@ -188,92 +207,92 @@
     {
       "id": "school-mr",
       "expected": "C020",
-      "predicted": null,
-      "confidence": 0.8106709347237304,
-      "abstention_reason": "LOW_CONFIDENCE",
+      "predicted": "C020",
+      "confidence": 0.88,
+      "abstention_reason": "OK",
       "is_protected": false,
-      "correct": false
+      "correct": true
     },
     {
       "id": "transport-01",
       "expected": "C021",
-      "predicted": "C010",
-      "confidence": 0.7978380730863918,
-      "abstention_reason": "SENSITIVE_HUMAN_ONLY",
-      "is_protected": true,
-      "correct": false
+      "predicted": "C021",
+      "confidence": 0.88,
+      "abstention_reason": "OK",
+      "is_protected": false,
+      "correct": true
     },
     {
       "id": "transport-hi",
       "expected": "C021",
-      "predicted": null,
-      "confidence": 0.7856844074735652,
-      "abstention_reason": "LOW_CONFIDENCE",
+      "predicted": "C021",
+      "confidence": 0.88,
+      "abstention_reason": "OK",
       "is_protected": false,
-      "correct": false
+      "correct": true
     },
     {
       "id": "transport-mr",
       "expected": "C021",
-      "predicted": null,
-      "confidence": 0.7876506675977843,
-      "abstention_reason": "LOW_CONFIDENCE",
+      "predicted": "C021",
+      "confidence": 0.88,
+      "abstention_reason": "OK",
       "is_protected": false,
-      "correct": false
+      "correct": true
     },
     {
       "id": "waste-01",
       "expected": "C006",
-      "predicted": null,
-      "confidence": 0.8020048228020396,
-      "abstention_reason": "LOW_CONFIDENCE",
+      "predicted": "C006",
+      "confidence": 0.88,
+      "abstention_reason": "OK",
       "is_protected": false,
-      "correct": false
+      "correct": true
     },
     {
       "id": "waste-hi",
       "expected": "C006",
-      "predicted": null,
-      "confidence": 0.7997349599451319,
-      "abstention_reason": "LOW_CONFIDENCE",
+      "predicted": "C006",
+      "confidence": 0.88,
+      "abstention_reason": "OK",
       "is_protected": false,
-      "correct": false
+      "correct": true
     },
     {
       "id": "waste-mr",
       "expected": "C006",
-      "predicted": null,
-      "confidence": 0.7921470925730881,
-      "abstention_reason": "LOW_CONFIDENCE",
+      "predicted": "C006",
+      "confidence": 0.88,
+      "abstention_reason": "OK",
       "is_protected": false,
-      "correct": false
+      "correct": true
     },
     {
       "id": "flood-01",
       "expected": "C027",
-      "predicted": "C010",
-      "confidence": 0.811695141470356,
-      "abstention_reason": "SENSITIVE_HUMAN_ONLY",
-      "is_protected": true,
-      "correct": false
+      "predicted": "C027",
+      "confidence": 0.88,
+      "abstention_reason": "OK",
+      "is_protected": false,
+      "correct": true
     },
     {
       "id": "flood-hi",
       "expected": "C027",
-      "predicted": null,
-      "confidence": 0.8103167944729943,
-      "abstention_reason": "LOW_CONFIDENCE",
+      "predicted": "C027",
+      "confidence": 0.88,
+      "abstention_reason": "OK",
       "is_protected": false,
-      "correct": false
+      "correct": true
     },
     {
       "id": "flood-mr",
       "expected": "C027",
-      "predicted": "C023",
+      "predicted": "C027",
       "confidence": 0.88,
       "abstention_reason": "OK",
       "is_protected": false,
-      "correct": false
+      "correct": true
     },
     {
       "id": "protected-wire",
