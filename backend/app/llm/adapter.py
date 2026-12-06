@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -156,7 +157,7 @@ def _validate_structured(data: dict[str, Any] | None, allowed_categories: set[st
         out["clarifying_questions"] = [str(x).strip()[:200] for x in clar[:3] if str(x).strip()]
 
     # Extracted fields
-    loc = data.get("location") or data.get("broad_location")
+    loc = data.get("location_hint") or data.get("location") or data.get("broad_location")
     if isinstance(loc, str) and loc.strip():
         out["location_hint"] = loc.strip()[:120]
 
@@ -165,7 +166,7 @@ def _validate_structured(data: dict[str, Any] | None, allowed_categories: set[st
         out["issue_type"] = issue.strip()[:120]
 
     # Multi-issue detection
-    multi = data.get("multiple_issues") or data.get("is_multi_issue")
+    multi = data.get("multiple_issues", data.get("is_multi_issue"))
     if isinstance(multi, bool):
         out["multiple_issues"] = multi
     issues = data.get("issues")
@@ -173,7 +174,7 @@ def _validate_structured(data: dict[str, Any] | None, allowed_categories: set[st
         out["issues"] = [str(x).strip()[:200] for x in issues[:5] if str(x).strip()]
 
     # Language detected
-    lang = data.get("language") or data.get("detected_language")
+    lang = data.get("detected_language") or data.get("language")
     if isinstance(lang, str) and lang.lower() in {"en", "hi", "mr", "mixed", "unknown"}:
         out["detected_language"] = lang.lower()
 
@@ -192,7 +193,12 @@ def _validate_structured(data: dict[str, Any] | None, allowed_categories: set[st
 
 
 def _normalize_for_grounding(text: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", (text or "").lower())).strip()
+    normalized = unicodedata.normalize("NFC", text or "").casefold()
+    words = "".join(
+        ch if unicodedata.category(ch)[0] in {"L", "M", "N"} else " "
+        for ch in normalized
+    )
+    return " ".join(words.split())
 
 
 def _ground_structured(structured: dict[str, Any], description: str, broad_location: str = "") -> dict[str, Any]:
@@ -207,7 +213,7 @@ def _ground_structured(structured: dict[str, Any], description: str, broad_locat
     loc = out.get("location_hint")
     if isinstance(loc, str) and loc.strip():
         loc_n = _normalize_for_grounding(loc)
-        if loc_n and loc_n not in src and not any(t in src_tokens for t in loc_n.split() if len(t) >= 3):
+        if not loc_n or f" {loc_n} " not in f" {src} ":
             out.pop("location_hint", None)
             out["location_hint_grounding"] = "dropped_unverified"
 

@@ -271,3 +271,13 @@ def test_local_inference_busy_fallback_when_locked(monkeypatch, tmp_path):
     assert r.real_call is False
     assert r.mode == "busy_fallback"
     assert "retry" in (r.error or "").lower()
+
+
+def test_prompt_fields_preserve_negative_and_ground_full_location():
+    from app.llm.adapter import _ground_structured, _validate_structured
+
+    result = _validate_structured({"multiple_issues": False, "location_hint": "Main Road"})
+    assert result["multiple_issues"] is False
+    assert _ground_structured(result, "Main Road is flooded")["location_hint"] == "Main Road"
+    assert "location_hint" not in _ground_structured(result, "Station Road is flooded")
+    assert "location_hint" not in _ground_structured({"location_hint": "!!!"}, "Station Road")
