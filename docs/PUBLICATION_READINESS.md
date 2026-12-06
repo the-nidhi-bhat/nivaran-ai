@@ -6,6 +6,14 @@
 - QA: `qa/nivaran-v4-functional`
 - Repository: `https://github.com/the-nidhi-bhat/nivaran-ai`
 
+## Verified publication
+
+- Backend remote SHA: `7dba09da0f97c84202c6a27708888d30bf1ee3c4`
+- QA remote SHA: `5fee053f67d63746a80224db62b6b85944e6c530`
+- Backend branch URL: `https://github.com/the-nidhi-bhat/nivaran-ai/tree/integration/nivaran-v4-unified`
+- QA branch URL: `https://github.com/the-nidhi-bhat/nivaran-ai/tree/qa/nivaran-v4-functional`
+- Publication status: Successfully pushed; no main merge or force-push.
+
 ## 11-item release report
 
 | Item | Status | Evidence |
