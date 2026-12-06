@@ -314,3 +314,25 @@ def test_oversized_local_advisory_declines_before_generation(monkeypatch):
     monkeypatch.setattr(adapter, "generate", lambda _: pytest.fail("oversized input reached worker"))
     result = adapter.analyze_grievance("x" * 1501)
     assert (result.real_call, result.mode) == (False, "input_limit_fallback")
+
+
+@pytest.mark.parametrize("model,expected", [("candidate", True), ("other", False)])
+def test_native_worker_requires_matching_completion_metadata(monkeypatch, model, expected):
+    from unittest.mock import MagicMock
+
+    monkeypatch.setenv("NIVARAN_LLM_RUNTIME", "llama_cpp")
+    monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "local")
+    monkeypatch.setenv("NIVARAN_LLM_MODEL", "candidate")
+    monkeypatch.setenv("NIVARAN_LLAMA_SERVER_KEY", "x" * 32)
+    connection = MagicMock()
+    constructor = MagicMock(return_value=connection)
+    monkeypatch.setattr("app.llm.adapter.http.client.HTTPConnection", constructor)
+    response = connection.getresponse.return_value
+    response.status = 200
+    response.read.return_value = json.dumps({"model": model, "usage": {"completion_tokens": 8},
+        "choices": [{"message": {"content": '{"priority":"LOW"}'}}]}).encode()
+    result = LLMAdapter().generate("Synthetic local control")
+    assert result.real_call is expected
+    assert result.ok is expected
+    constructor.assert_called_once_with("127.0.0.1", 12947, timeout=30)
+    connection.close.assert_called_once()
