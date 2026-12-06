@@ -10,6 +10,25 @@ This matrix documents all API endpoints, their contracts, authentication require
 **Python**: 3.11 with `PYTHONPATH=backend`, `HF_HUB_OFFLINE=1`
 **Schema**: v5 migration complete
 
+> **Historical snapshot:** the branch, commit, generation date, and offline
+> verification metadata above describe the original matrix snapshot, not the
+> current integration branch. The current backend also exposes the routes below;
+> they were missing from the historical endpoint tables.
+
+### Current routes missing from the historical snapshot
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/` | none | Legacy static fallback page; not an API workflow |
+| POST | `/api/incident-groups` | bearer officer or regional administrator | Creates an empty coordination group; grievances remain separate |
+| POST | `/api/incident-members` | bearer officer or regional administrator | Adds an in-scope, non-draft grievance to a group without merging it |
+| GET | `/api/incident-members/{incident_id}` | bearer officer, regional administrator, or auditor | Lists members visible within caller scope; protected descriptions are masked |
+| DELETE | `/api/incident-members/{incident_id}/{grievance_id}` | bearer officer or regional administrator | Removes only membership; grievance and audit history remain |
+| GET | `/api/saathi/consent-text` | none | Returns versioned consent text; does not grant consent |
+
+Generated OpenAPI currently omits bearer `securitySchemes`, root security, and
+per-operation security metadata. Runtime handlers still enforce bearer sessions.
+
 ---
 
 ## Endpoint Contracts

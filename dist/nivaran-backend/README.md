@@ -24,8 +24,8 @@ The three organizer-supplied CSVs are **not all-India grievance data**. They con
 | NIVARAN Setu | **BASIC** | Cached PWA shell for production builds and IndexedDB **text draft** save/resume; manual confirmation after reconnection; no encrypted offline audio |
 | NIVARAN Saathi | **UI-ONLY** | Assistance and consent affordances; verified helper roles pending |
 | Three-language access | **PARTIAL** | English/Hindi/Marathi core strings and language picker; end-to-end translation QA needed |
-| Multilingual voice and speech | **PARTIAL** | Consent-based `/api/voice/transcribe` uses cached local faster-whisper with editable output and manual fallback; no genuine labeled recordings for WER/CER |
-| LangGraph / external observability | **PARTIAL** | Durable backend LangGraph workflow and optional sanitized local traces; Langfuse/LangSmith and public trace publishing are not connected |
+| Multilingual voice and speech | **PARTIAL** | Consent-based `/api/voice/transcribe` uses cached local faster-whisper with editable output and manual fallback; human WER/CER remains unmeasured pending consented recordings or a successful licensed sample run |
+| LangGraph / external observability | **PARTIAL** | Durable LangGraph workflow, sanitized local traces, and optional Langfuse export are implemented; no Langfuse account is configured, no public trace is verified, and multi-request lifecycle correlation remains incomplete |
 | Image proof analysis / nationwide deployment | **NOT CONNECTED** | Research and future design, never presented as verified capability |
 
 **Three mandatory demo scenarios:** (1) routine case with allowed workflow and ProofLock, (2) protected sensitive case forced to human review, (3) duplicate/likely-SLA-breach scenario with individual ticket IDs. Observability live link must be added before final submission. Consult the event portal for exact selection-stage requirements.
@@ -73,6 +73,19 @@ python -m uvicorn app.main:app --app-dir backend --reload
 - Legacy fallback web demo: `http://127.0.0.1:8000/`
 
 The bootstrap token is a one-time secret for provisioning the initial regional administrator through `POST /api/auth/bootstrap-admin`. It has no default and must not be committed or logged. See [the API contract](docs/API_CONTRACT.md) for the request format and scoped staff provisioning rules.
+
+## Geographic reference asset
+
+The frozen geographic SQLite database is a separate external asset, not part of
+the backend package or Git repository. The expected handoff file is
+408,752,128 bytes; this size refers to the geographic database, **not** to the
+standalone backend package. Configure its absolute path through
+`NATIONAL_DB_PATH` before starting the backend. The backend opens this reference
+database read-only; do not copy it into the source tree or package archive.
+
+```powershell
+$env:NATIONAL_DB_PATH = 'C:\path\to\nivaran_geographic_handoff_v2.db'
+```
 
 ## Start the Next.js frontend (second terminal)
 
@@ -125,4 +138,4 @@ The **private `NIVARAN-TEAM-VAULT` Obsidian repo remains separate**. It contains
 
 ## What has not been verified
 
-Python tests are verified locally when run in the current environment. A complete Next.js installation, browser interaction, actual multilingual voice, learned SLA prediction, semantic embedding retrieval, live LangGraph orchestration, and live Langfuse trace links all require separate verification before they can be claimed. See `docs/TEST_REPORT.md` for the exact checked status when this ZIP was built.
+The backend regression suite passed 266 tests in the isolated local Python 3.11 environment. Genuine human-speech WER/CER, account-authorized Langfuse ingestion and signed-out public trace access, full production-frontend browser acceptance, calibrated SLA prediction, and a complete multi-request public trace remain unverified. Langfuse setup and local-only voice recording instructions are in `docs/LANGFUSE_SETUP.md` and `docs/HUMAN_VOICE_PROTOCOL.md`. See `docs/TEST_REPORT.md` for the exact checked status when this ZIP was built.

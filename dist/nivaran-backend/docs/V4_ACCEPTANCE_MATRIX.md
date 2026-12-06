@@ -60,7 +60,7 @@ Status key:
 | 45 | Session revocation | ✅ | Logout/list/revoke/password change |
 | 46 | Private evidence | ✅ | Versioned hash/metadata private storage |
 | 47 | Data retention controls | 🟠 | Local safeguards exist; full production retention policy remains owner action |
-| 48 | Public geographic hierarchy | 🟡 | `/geography/*` implementation; asset absent here |
+| 48 | Public geographic hierarchy | 🟡 | `/geography/*` uses external read-only V2 asset through `NATIONAL_DB_PATH`; handoff database verified locally outside Git |
 | 49 | Geographic authorization | ✅ | Frozen snapshot logic and scoped tests |
 | 50 | Backup/restoration | ✅ | Database reliability tests |
 | 51 | API contract/OpenAPI | ✅ | 111 operations across 105 paths |
@@ -94,4 +94,4 @@ M7 Observability/Trust Trail 🟡, M8 Voice 🟡.
 1. **Public judge URL:** missing authorized zero-cost account/destination.
 2. **WER/CER:** missing consented or licensed labeled human EN/HI/MR audio.
 3. **Sealed benchmark score:** no authorized ground-truth access.
-4. **Full V2 asset:** 408 MB database is absent from this worktree and separately required.
+4. **V2 asset provisioning:** the 408,752,128-byte database is external to Git and the standalone package. The local handoff asset and read-only package route were verified; each deployment operator must provide the asset and configure `NATIONAL_DB_PATH`.

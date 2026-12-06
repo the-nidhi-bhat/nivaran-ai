@@ -22,13 +22,43 @@
 
 ## Account authentication baseline (Task 2B)
 
-- Account passwords use Argon2id; session tokens are high-entropy bearer secrets stored only as SHA-256 digests, expire after seven days, and can be revoked by logout.
+- Account passwords use Argon2id; session tokens are high-entropy bearer secrets stored only as SHA-256 digests and expire after seven days. Password changes and account recovery revoke all active sessions; individual sessions can also be listed and revoked.
 - Login limits are persisted in SQLite and enforced per normalized account/client-IP pair and per client IP. Proxy forwarding headers are not trusted for rate-limit identity.
 - Browser clients send bearer tokens in `Authorization`; the API does not authenticate with cookies, so cookie-based CSRF is not applicable. Do not put bearer or tracking secrets in URLs, logs, or analytics. Any remotely reachable deployment requires TLS.
 - Public registration is citizen-only and rejects extra role fields. Staff provisioning requires an authenticated `regional_admin`; the first administrator requires a one-time `NIVARAN_AUTH_BOOTSTRAP_TOKEN` of at least 32 characters, with no default value.
 - Profile language is restricted to English, Hindi, or Marathi. Supplied district/subdistrict/locality identifiers are checked against the configured read-only V2 geography service and parent relationships.
 - Role metadata supports dashboard routing. Operational authorization is enforced server-side for the current protected routes; frontend integration and production identity/security review remain outstanding.
 - Authentication schema changes use a separate, repeatable additive migration. Existing grievance rows and legacy high-entropy tracking-token verification are untouched; account passwords and tracking secrets are separate credentials.
+
+### Credential rotation and session revocation
+
+- **Provisioning warning:** this integration branch's legacy
+  `scripts/provision_demo_accounts.py` still contains shared demo credentials
+  and must not be run. The corrected per-account-secret provisioner exists only
+  in the separate security candidate and is not integrated or verified here.
+- **Known current password:** send `POST /api/auth/password` with the current
+  bearer token and `{"password":"<current>","new_password":"<new>"}`.
+  Passwords must be 12–128 characters. The response is
+  `{"login_required":true}`; all of that account's sessions, including the
+  presented one, are revoked. Sign in again with the new password.
+- **Revoke a single device/session:** authenticate, call
+  `GET /api/auth/sessions`, then `DELETE /api/auth/sessions/{sid}` for each
+  session to revoke. Session IDs are account-scoped; another account's session
+  cannot be revoked.
+- **Lost password:** if a recovery code was enrolled, submit it with the new
+  password to `POST /api/auth/recover`. Recovery codes are single-use and expire
+  after 30 days. Staff recovery also requires explicit approval from an
+  authorized regional administrator; that approval expires after 15 minutes.
+  Recovery changes the password and revokes all active sessions. An account
+  without an enrolled recovery code requires the operator's separately
+  controlled recovery process; do not edit password hashes ad hoc.
+- **Langfuse project keys:** create a replacement pair in the dedicated
+  synthetic project, update the backend process environment out-of-band, restart
+  and verify a private synthetic application event in the project UI, then
+  revoke the old pair. Never send keys through chat or commit them.
+- **Bootstrap token:** it is a one-time initial-admin provisioning secret, not
+  an ongoing login credential. Remove it from the process environment after
+  successful bootstrap. Do not expose it in logs or source control.
 
 ## Centralized operational authorization (Task 2C)
 
@@ -98,7 +128,7 @@
 
 - `/api/voice/transcribe` requires explicit consent, enforces upload size/duration limits, writes audio only to a temporary file, and attempts cleanup on every exit. The local `faster-whisper` loader resolves cached snapshots only (`local_files_only=true`) and passes a resolved local path to inference; absent or incomplete model files produce a manual-entry fallback, never an invented transcript.
 - ASR output is returned only as editable text requiring citizen review. It does not create, confirm, categorize-authoritatively, or route a grievance. No external speech provider is configured. No genuine labeled English/Hindi/Marathi recordings are present, so WER/CER and language-specific accuracy remain unmeasured.
-- Optional `NIVARAN_TRACE_DIR` writes local allowlisted metadata only. Instrumented events include retrieval/model/workflow/policy/auth/tool/incident/SLA/voice outcomes and safe timing/status fields. Raw complaint text, ASR transcripts/audio, account or tracking credentials, protected identities, and private chain-of-thought are not trace fields. External observability and public trace publishing remain unconfigured release gates; no public trace URL is claimed.
+- Optional `NIVARAN_TRACE_DIR` writes local allowlisted metadata only. Optional Langfuse export is implemented but requires dedicated project keys configured by an operator; it is not configured in the default environment. Instrumented events include retrieval/model/workflow/policy/auth/tool/incident/SLA/voice outcomes and safe timing/status fields. Raw complaint text, ASR transcripts/audio, account or tracking credentials, protected identities, and private chain-of-thought are not trace fields. Normal application traces are private; only an explicitly marked synthetic smoke observation can be made public. End-to-end multi-request correlation and signed-out public trace verification remain incomplete; no public trace URL is claimed.
 
 ## ProofLock evidence model
 
@@ -118,5 +148,5 @@ Threat modeling, formal identity/role management, safe consent and guardian/prox
 - Real Qwen inference was verified only in a separate GPU worker process on cached weights. The worker receives bounded text, uses offline-only model loading, has no shell or remote-tool access, and has a hard subprocess timeout. Model output can be advisory and hallucinated; deterministic Category Master policy and authorization remain authoritative.
 - The observed 0.5B model output is not release-certified for Hindi/Marathi extraction. No inference quality claim may rely on provider=none or a successful JSON parse alone.
 - Private evidence supports bounded WAV, PNG, JPEG and PDF validation. Files are content-signature checked, filename constrained, quota bounded, versioned, hashed and stored outside public directories. Metadata-only evidence remains separate from binary private storage.
-- Public observability is not connected until the user supplies authorized account configuration. Local traces are allowlisted and synthetic-only sharing is mandatory. No public URL is fabricated.
+- Langfuse account authorization and export are optional and require operator-managed project keys. Local traces are allowlisted and synthetic-only sharing is mandatory. No public URL is fabricated.
 - No genuine human voice recordings or independent holdout authorization were available. WER/CER and final sealed-benchmark scoring remain explicitly not_run/blocked.

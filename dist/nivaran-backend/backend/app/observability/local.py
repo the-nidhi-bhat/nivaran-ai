@@ -21,6 +21,7 @@ _ALLOWED = {
     "retrieval_mode", "ranking_method", "result_count", "workflow_status",
     "http_status", "candidate_count", "scan_count", "alert_count",
     "authorization_outcome", "tool_result_status", "language_hint", "consent",
+    "synthetic",
 }
 _LOGGER = logging.getLogger(__name__)
 
@@ -56,7 +57,12 @@ def _authorized_otlp_endpoint(endpoint: str) -> bool:
     except (OSError, TypeError, ValueError):
         return False
 
-def trace(event: str, payload: dict[str, Any] | None = None) -> None:
+def trace(
+    event: str,
+    payload: dict[str, Any] | None = None,
+    *,
+    public_trace: bool = False,
+) -> bool:
     """Write sanitized local JSONL trace and optionally export to OTLP/HTTP."""
     trace_dir = os.getenv("NIVARAN_TRACE_DIR", "").strip()
     event_name = event if _EVENT_RE.fullmatch(event) else "invalid_event"
@@ -64,6 +70,38 @@ def trace(event: str, payload: dict[str, Any] | None = None) -> None:
     rec = sanitize(payload or {})
     rec["ts"] = timestamp
     rec["event"] = event_name
+    langfuse_exported = False
+    langfuse_public = os.getenv("LANGFUSE_PUBLIC_KEY", "").strip()
+    langfuse_secret = os.getenv("LANGFUSE_SECRET_KEY", "").strip()
+    if langfuse_public and langfuse_secret:
+        try:
+            from langfuse import Langfuse
+            client = Langfuse(
+                public_key=langfuse_public,
+                secret_key=langfuse_secret,
+                host=os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com").strip(),
+            )
+            with client.start_as_current_observation(
+                name=event_name,
+                as_type="span",
+                input=None,
+                output=rec,
+                metadata={
+                    "synthetic": rec.get("synthetic") is True,
+                    "component": rec.get("component"),
+                },
+            ) as span:
+                span.update(output=rec)
+                if (
+                    public_trace
+                    and rec.get("synthetic") is True
+                    and os.getenv("LANGFUSE_TRACE_PUBLIC", "0").strip() == "1"
+                ):
+                    client.set_current_trace_as_public()
+            client.flush()
+            langfuse_exported = True
+        except (ImportError, OSError, RuntimeError, TimeoutError, ValueError, TypeError) as exc:
+            _LOGGER.warning("langfuse_export_failed error_type=%s", type(exc).__name__)
     try:
         if trace_dir:
             p = Path(trace_dir)
@@ -77,10 +115,10 @@ def trace(event: str, payload: dict[str, Any] | None = None) -> None:
 
     endpoint = os.getenv("NIVARAN_OTLP_ENDPOINT", "").strip()
     if not endpoint:
-        return
+        return langfuse_exported
     if not _authorized_otlp_endpoint(endpoint):
         _LOGGER.warning("otlp_export_failed error_type=ENDPOINT_NOT_AUTHORIZED")
-        return
+        return langfuse_exported
     try:
         body = json.dumps({
             "resourceLogs": [{
@@ -106,3 +144,4 @@ def trace(event: str, payload: dict[str, Any] | None = None) -> None:
                 _LOGGER.warning("otlp_export_failed error_type=HTTP_%s", response.status)
     except (OSError, TimeoutError, urllib.error.URLError, ValueError) as exc:
         _LOGGER.warning("otlp_export_failed error_type=%s", type(exc).__name__)
+    return langfuse_exported
