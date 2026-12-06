@@ -199,7 +199,7 @@ def intake_node(state: ComplaintState) -> Dict[str, Any]:
             broad_location=state.get("broad_location", ""),
         )
         llm_advisory = {
-            "mode": llm_result.mode,
+            "mode": "invalid_output_fallback" if llm_result.real_call and not llm_result.ok else llm_result.mode,
             "real_call": llm_result.real_call,
             "provider": llm_result.provider,
             "model_id": llm_result.model_id,

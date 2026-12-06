@@ -524,11 +524,16 @@ class LLMAdapter:
             "grounding_applied": s.get("grounding_applied"),
             "summary_grounding": s.get("summary_grounding"),
             "multiple_issues": s.get("multiple_issues"),
-            "fallback_used": result.mode != "llm_inference",
+            "fallback_used": not result.ok or result.mode not in {"llm_inference", "cached_advisory"},
         })
 
     def analyze_grievance(self, description: str, language: str = "en", broad_location: str = "") -> LLMResult:
         """Analyze a grievance description and return structured advisory extraction."""
+        if self.provider == "local" and len(description) > 1500:
+            result = LLMResult(False, False, self.provider, self.model_id, "input_limit_fallback", 0,
+                               error="Description exceeds the local advisory input limit")
+            self._trace(result, language)
+            return result
         labels = _category_labels()
         cat_hint = ", ".join(f"{cid}={label}" for cid, label in sorted(labels.items()))
         prompt = (

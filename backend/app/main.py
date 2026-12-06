@@ -1026,7 +1026,7 @@ def create_app(db_path=None,data_dir=None):
             'result_count': len(retrieval_evidence['results']),
             'detected_language': safe_language,
             'real_call': bool(llm_advisory.get('real_call', False)),
-            'fallback_used': not bool(llm_advisory.get('real_call', False)),
+            'fallback_used': llm_advisory.get('mode') not in {'llm_inference', 'cached_advisory'},
             'severity': 'emergency' if emergency['detected'] else 'routine',
         })
         return {
@@ -1296,7 +1296,7 @@ def create_app(db_path=None,data_dir=None):
         return {
             'ok': True,
             'llm_advisory': {
-                'mode': llm_result.mode,
+                'mode': 'invalid_output_fallback' if llm_result.real_call and not llm_result.ok else llm_result.mode,
                 'real_call': llm_result.real_call,
                 'provider': llm_result.provider,
                 'model_id': llm_result.model_id,
@@ -1305,7 +1305,7 @@ def create_app(db_path=None,data_dir=None):
                 'error': llm_result.error,
                 'advisory_only': True,
             },
-            'llm_mode': llm_result.mode,
+            'llm_mode': 'invalid_output_fallback' if llm_result.real_call and not llm_result.ok else llm_result.mode,
             'policy_decision': policy_result,
             'description': redact(description)[:100] + ('...' if len(redact(description)) > 100 else ''),
             'language': language,

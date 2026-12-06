@@ -306,3 +306,11 @@ def test_cached_advisory_records_no_fresh_inference(monkeypatch):
     cached = adapter.generate("example")
     assert len(calls) == 1
     assert (cached.real_call, cached.mode, cached.latency_ms) == (False, "cached_advisory", 0)
+
+
+def test_oversized_local_advisory_declines_before_generation(monkeypatch):
+    monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "local")
+    adapter = LLMAdapter()
+    monkeypatch.setattr(adapter, "generate", lambda _: pytest.fail("oversized input reached worker"))
+    result = adapter.analyze_grievance("x" * 1501)
+    assert (result.real_call, result.mode) == (False, "input_limit_fallback")
