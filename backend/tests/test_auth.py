@@ -433,3 +433,16 @@ def test_auth_migration_is_repeatable_and_preserves_existing_grievances(tmp_path
             "SELECT COUNT(*) FROM grievances WHERE grievance_id='NIV-1234567890'"
         ).fetchone()[0] == 1
         assert con.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+
+
+def test_bootstrap_attempt_budget_applies_before_provisioning(auth_client, monkeypatch):
+    client, _ = auth_client
+    monkeypatch.setenv("NIVARAN_AUTH_BOOTSTRAP_TOKEN", BOOTSTRAP_TOKEN)
+    payload = {"username": "firstadmin", "email": "admin@example.test", "password": PASSWORD,
+               "district_code": "D001", "authorized_district_code": "D001"}
+    for _ in range(5):
+        assert client.post("/api/auth/bootstrap-admin", json=payload).status_code == 403
+    limited = client.post("/api/auth/bootstrap-admin", json=payload,
+                          headers={"X-Auth-Bootstrap-Token": BOOTSTRAP_TOKEN})
+    assert limited.status_code == 429
+    assert int(limited.headers["retry-after"]) > 0
