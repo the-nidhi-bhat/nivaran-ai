@@ -3,11 +3,33 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import os
 import ipaddress
 import urllib.request
 from urllib.parse import urlsplit
+
+
+PASSWORD_ENV = {
+    "citizen": "NIVARAN_DEMO_CITIZEN_PASSWORD",
+    "regional_admin": "NIVARAN_DEMO_REGIONAL_ADMIN_PASSWORD",
+    "officer": "NIVARAN_DEMO_OFFICER_PASSWORD",
+    "auditor": "NIVARAN_DEMO_AUDITOR_PASSWORD",
+}
+
+
+def load_passwords(environ=None, prompt=getpass.getpass) -> dict[str, str]:
+    environment = os.environ if environ is None else environ
+    passwords = {
+        role: environment.get(variable) or prompt(f"Password for synthetic {role} account: ")
+        for role, variable in PASSWORD_ENV.items()
+    }
+    if any(not 12 <= len(password) <= 128 for password in passwords.values()):
+        raise SystemExit("Each synthetic account password must be 12 to 128 characters.")
+    if len(set(passwords.values())) != len(passwords):
+        raise SystemExit("Each synthetic account must have a distinct password.")
+    return passwords
 
 
 
@@ -60,10 +82,7 @@ def main() -> int:
     if not loopback or target.scheme not in {"http", "https"} or target.username or target.password:
         raise SystemExit("Demo provisioning requires a local loopback URL")
 
-    roles = ("citizen", "regional_admin", "officer", "auditor")
-    passwords = {role: os.getenv(f"NIVARAN_DEMO_{role.upper()}_PASSWORD", "") for role in roles}
-    if any(not 12 <= len(value) <= 128 for value in passwords.values()) or len(set(passwords.values())) != 4:
-        raise SystemExit("Set four distinct NIVARAN_DEMO_<ROLE>_PASSWORD values of 12 to 128 characters")
+    passwords = load_passwords()
     citizen = provision_or_login(args.base_url, "/api/auth/register", {
         "username": "demo-citizen",
         "email": "demo-citizen@example.test",

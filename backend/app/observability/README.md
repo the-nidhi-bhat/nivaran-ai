@@ -9,6 +9,8 @@ Modules: `backend/app/observability/trace.py` and `backend/app/observability/loc
 - static `verify_sanitized(payload)` — rejects out-of-allowlist keys and overlong strings.
 - `from_graph_audit(audit_trace, thread_id)` — bridges the M3 graph's in-memory audit_trace into a sanitized TrustTrail.
 - `app.observability.local.trace(event, payload)` (also exported as `app.observability.log_trace`) — writes allowlisted JSONL metadata to `NIVARAN_TRACE_DIR/nivaran_trace.jsonl`; it is a no-op when the variable is unset and reports local write failures by error class.
+- `trace_context()` assigns a random request-scoped `trace_id` to events emitted during instrumented HTTP operations. It does not link separate requests into one case lifecycle.
+- `python scripts/export_sanitized_trace_viewer.py <trace.jsonl> <new-view.html>` creates an offline, read-only view of allowlisted metadata. It refuses to overwrite an existing output; review the export before sharing it.
 
 ## What is recorded
 agent/node transitions, model/fallback source, category suggestion + effective category, retrieval source IDs, policy decision/reason codes, authorization outcome, actual tool result status + real_call flag, human-review transition, safe error reason, correlation key, auto-close decision.

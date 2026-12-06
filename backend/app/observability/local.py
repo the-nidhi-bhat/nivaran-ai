@@ -1,8 +1,11 @@
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json, logging, os, re, threading, time
 import urllib.request
 import urllib.error
 import ipaddress
 import socket
+import uuid
 from urllib.parse import urlparse
 from pathlib import Path
 from typing import Any
@@ -21,9 +24,19 @@ _ALLOWED = {
     "retrieval_mode", "ranking_method", "result_count", "workflow_status",
     "http_status", "candidate_count", "scan_count", "alert_count",
     "authorization_outcome", "tool_result_status", "language_hint", "consent",
-    "synthetic",
+    "synthetic", "trace_id",
 }
 _LOGGER = logging.getLogger(__name__)
+_TRACE_ID: ContextVar[str | None] = ContextVar("nivaran_trace_id", default=None)
+
+
+@contextmanager
+def trace_context():
+    token = _TRACE_ID.set(uuid.uuid4().hex)
+    try:
+        yield token
+    finally:
+        _TRACE_ID.reset(token)
 
 def _scrub(value: Any) -> Any:
     if isinstance(value, str):
@@ -68,6 +81,10 @@ def trace(
     event_name = event if _EVENT_RE.fullmatch(event) else "invalid_event"
     timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     rec = sanitize(payload or {})
+    rec.pop("trace_id", None)
+    trace_id = _TRACE_ID.get()
+    if trace_id:
+        rec["trace_id"] = trace_id
     rec["ts"] = timestamp
     rec["event"] = event_name
     langfuse_exported = False

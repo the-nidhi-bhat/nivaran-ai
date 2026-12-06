@@ -52,14 +52,21 @@ def _register_citizen(client, username):
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
-def _create_confirmed_case(client, citizen_headers, *, location, category="C003"):
+def _create_confirmed_case(
+    client,
+    citizen_headers,
+    *,
+    location,
+    category="C003",
+    broad_location="Synthetic test location",
+):
     response = client.post(
         "/api/grievances",
         headers=citizen_headers,
         json={
             "description": "Synthetic water supply report for authorization testing.",
             "category_id": category,
-            "broad_location": "Synthetic test location",
+            "broad_location": broad_location,
             **location,
         },
     )
@@ -135,7 +142,11 @@ def test_officer_department_scope_and_auditor_read_only_protected_case(client):
         client, citizen, location=CITY_INCIDENT
     )
     protected = _create_confirmed_case(
-        client, citizen, location=CITY_INCIDENT, category="C017"
+        client,
+        citizen,
+        location=CITY_INCIDENT,
+        category="C017",
+        broad_location="Synthetic restricted locality",
     )
 
     with closing(connect(client.app.state.db_path)) as con:
@@ -150,6 +161,26 @@ def test_officer_department_scope_and_auditor_read_only_protected_case(client):
             "SELECT work_order_id, state FROM work_orders WHERE grievance_id=?",
             (routine["grievance_id"],),
         ).fetchone()
+        protected_department = con.execute(
+            "SELECT department_id FROM grievances WHERE grievance_id=?",
+            (protected["grievance_id"],),
+        ).fetchone()["department_id"]
+        con.execute(
+            """INSERT INTO work_orders (
+                   work_order_id, grievance_id, department_id, state,
+                   idempotency_key, completion_note, officer_verified,
+                   completed_at, created_at
+               ) VALUES (?, ?, ?, 'ASSIGNED', ?, ?, 0, NULL, ?)""",
+            (
+                "WO-TEST-PROTECTED",
+                protected["grievance_id"],
+                protected_department,
+                "private-idempotency-test",
+                "Private protected work-order note.",
+                "2025-01-01T00:00:00Z",
+            ),
+        )
+        con.commit()
 
     matching_officer = _staff(
         client, "officer", BELAGAVI_DISTRICT, department=department
@@ -174,6 +205,16 @@ def test_officer_department_scope_and_auditor_read_only_protected_case(client):
         if case["grievance_id"] == protected["grievance_id"]
     )
     assert protected_row["description_redacted"] == "[PROTECTED]"
+    assert protected_row["broad_location"] == "[IDENTITY-PROTECTED]"
+    assert "Synthetic restricted locality" not in auditor_queue.text
+    protected_order = next(
+        order for order in auditor_queue.json()["work_orders"]
+        if order["grievance_id"] == protected["grievance_id"]
+    )
+    assert "idempotency_key" not in protected_order
+    assert "completion_note" not in protected_order
+    assert "Private protected work-order note." not in auditor_queue.text
+    assert "idempotency_key" not in str(auditor_queue.json())
 
     for headers in (other_officer, auditor):
         denied = client.post(

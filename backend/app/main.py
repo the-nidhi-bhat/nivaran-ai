@@ -58,7 +58,7 @@ from .operations import (
     ensure_review_work_order_record,
     router as operations_router,
 )
-from .observability.local import trace
+from .observability.local import trace, trace_context
 from .policy import (
     CategoryPolicy,
     ClosureEvidence,
@@ -598,16 +598,17 @@ def create_app(db_path=None,data_dir=None):
         if route is None:
             return await call_next(request)
         started = time.perf_counter()
-        response = await call_next(request)
-        component, scenario = route
-        trace('http_operation', {
-            'component': component,
-            'scenario': scenario,
-            'tool_name': getattr(request.state, 'observability_tool', None),
-            'tool_status': f'HTTP_{response.status_code}',
-            'http_status': response.status_code,
-            'latency_ms': round((time.perf_counter() - started) * 1000, 2),
-        })
+        with trace_context():
+            response = await call_next(request)
+            component, scenario = route
+            trace('http_operation', {
+                'component': component,
+                'scenario': scenario,
+                'tool_name': getattr(request.state, 'observability_tool', None),
+                'tool_status': f'HTTP_{response.status_code}',
+                'http_status': response.status_code,
+                'latency_ms': round((time.perf_counter() - started) * 1000, 2),
+            })
         return response
     allowed = os.getenv(
         'NIVARAN_CORS_ORIGINS',
@@ -2355,7 +2356,14 @@ def create_app(db_path=None,data_dir=None):
                         row['description_redacted']
                     ),
                     'category_id': row['category_id'],
-                    'broad_location': row['broad_location'],
+                    'broad_location': (
+                        row['broad_location']
+                        if not (row['sensitive'] or row['identity_hiding'])
+                        or row['grievance_id'] in review_ids
+                        else '[IDENTITY-PROTECTED]'
+                        if row['identity_hiding']
+                        else '[PROTECTED]'
+                    ),
                     'status': row['status'],
                     'department_id': row['department_id'],
                     'created_at': row['created_at'],
@@ -2369,37 +2377,16 @@ def create_app(db_path=None,data_dir=None):
             if ids:
                 placeholders = ','.join('?' for _ in ids)
                 orders = [dict(row) for row in con.execute(
-                    f'''SELECT * FROM work_orders WHERE grievance_id IN ({placeholders})
+                    f'''SELECT work_order_id, grievance_id, department_id, state,
+                               completion_note, officer_verified, completed_at, created_at
+                        FROM work_orders WHERE grievance_id IN ({placeholders})
                         ORDER BY created_at DESC''',
                     ids,
                 )]
-                protected_review_ids = [
-                    row['grievance_id'] for row in review_visible
-                ]
-                if protected_review_ids:
-                    protected_placeholders = ','.join('?' for _ in protected_review_ids)
-                    protected_orders = con.execute(
-                        f'''SELECT work_order_id, grievance_id, department_id, state,
-                                   officer_verified, completed_at, created_at
-                            FROM work_orders
-                            WHERE grievance_id IN ({protected_placeholders})
-                            ORDER BY created_at DESC''',
-                        protected_review_ids,
-                    ).fetchall()
-                    protected_order_ids = {
-                        order['work_order_id'] for order in protected_orders
-                    }
-                    for order in orders:
-                        if order['work_order_id'] in protected_order_ids:
-                            order.pop('completion_note', None)
-                            order.pop('idempotency_key', None)
-                    orders.extend(
-                        dict(order) for order in protected_orders
-                        if not any(
-                            existing['work_order_id'] == order['work_order_id']
-                            for existing in orders
-                        )
-                    )
+                for order in orders:
+                    case = visible_by_id[order['grievance_id']]
+                    if case['sensitive'] or case['identity_hiding']:
+                        order.pop('completion_note', None)
             else:
                 orders = []
             return {

@@ -418,3 +418,23 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - Configure authorized Langfuse credentials privately, or accept live observability as `EXTERNAL BLOCKER`.
 - Confirm the intended backend publication branch and authorization for the operator's GitHub account.
 - Supply or confirm the exact delivered frontend branch/commit and production deployment target.
+
+## 2026-12-07 (Backend branch consolidation, integration/nivaran-v4-final)
+
+### Branch comparison and reconciliation
+- Created `integration/nivaran-v4-final` from delivery checkpoint `3b33d8d`; no frontend files were merged or edited.
+- Merged `feature/v4-final-ai` at `19bcb379` as `8a3f66706cf27ba9906189461f6f9f0d7d39ca48`. The merge carries its classifier/intake, auth/database reliability, native JSON-schema Qwen adapter, protected-category behavior, workflow, BM25 and test changes. Conflicts were resolved preserving grounded native output, Unicode BM25 expansion/overlap gating, and package exclusions for private evaluation artifacts.
+- Compared release candidate `42d2b15`, QA remote `5fee053`, local QA checkpoint `375e395`, voice/observability `40d682c`, AI-safety `a79534d`, and Arati handover `a07e68a`. The Arati branch removes native inference, Langfuse and BM25 behavior, so those rollbacks were not merged. The local QA branch had eight unique test cases; its credential tests and sanitized local trace-viewer tests were carried forward without importing frontend changes.
+- Historical discrepancy: delivery collected 273 tests; AI candidate `29c17b6` collected 317. The old report says 308 passed but contains no raw pytest output or skip/deselect breakdown, so the remaining nine are not yet reconciled as actual skips. The 44 absent AI test node IDs are now brought in with their implementation changes; eight unique QA test cases were also carried forward. The consolidated suite collects **325 tests** (`python -m pytest backend/tests --collect-only -q`, exit 0); full regression remains pending.
+
+### Implemented and focused verification
+- Officer queue response now redacts protected/identity-hiding locality for non-review viewers, uses an explicit work-order field list, never returns `idempotency_key`, and omits protected `completion_note`. A raw JSON auditor test seeds a synthetic protected work order and verifies these fields are absent.
+- Added random request-scoped trace correlation without logging complaint IDs; added an offline allowlisted, read-only trace viewer and tests. Demo credential provisioning now validates four distinct 12–128 character passwords and supports hidden prompts; bootstrap secrets remain header-only.
+- `python -m pytest backend/tests/test_authorization.py::test_officer_department_scope_and_auditor_read_only_protected_case backend/tests/test_llm_adapter.py backend/tests/test_retrieval.py backend/tests/test_package_backend.py -q` — **53 passed in 125.38s**.
+- `python -m pytest backend/tests/test_demo_provisioner.py backend/tests/test_trace_correlation.py backend/tests/test_trace_viewer.py backend/tests/test_authorization.py::test_officer_department_scope_and_auditor_read_only_protected_case backend/tests/test_integration_m1_m8.py::test_agent_tool_outcome_trace_does_not_log_request_payload backend/tests/test_integration_m1_m8.py::test_voice_trace_contains_metadata_only -q` — **11 passed in 13.99s**.
+- `git diff --check` passed during merge conflict resolution. Merge commit `8a3f667` is local only; nothing was pushed.
+
+### Open gates and next actions
+- The previous `3/12` agreement came from deterministic `category_suggestion`, not model-generated category IDs. `12/12` genuine Qwen calls establish invocation only, not category quality. Re-run comparable deterministic-only and Qwen measurements on this exact backend when the >=4 GiB resource gate permits; current free RAM after focused tests was 2.19 GiB.
+- E5, hybrid retrieval, semantic grouping, full backend regression, package rebuild/inspection, fresh security review, frontend integration and publication have not been run on this consolidated source.
+- Do not push to `main` or integrate production frontend. Human WER/CER, external Langfuse/public URL, sealed Phase B scoring, credential revocation evidence, and operator publication authorization remain unverified/external blockers.

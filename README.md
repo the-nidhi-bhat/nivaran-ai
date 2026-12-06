@@ -25,7 +25,7 @@ The three organizer-supplied CSVs are **not all-India grievance data**. They con
 | NIVARAN Saathi | **UI-ONLY** | Assistance and consent affordances; verified helper roles pending |
 | Three-language access | **PARTIAL** | English/Hindi/Marathi core strings and language picker; end-to-end translation QA needed |
 | Multilingual voice and speech | **PARTIAL** | Consent-based `/api/voice/transcribe` uses cached local faster-whisper with editable output and manual fallback; human WER/CER remains unmeasured pending consented recordings or a successful licensed sample run |
-| LangGraph / external observability | **PARTIAL** | Durable LangGraph workflow, sanitized local traces, and optional Langfuse export are implemented; no Langfuse account is configured, no public trace is verified, and multi-request lifecycle correlation remains incomplete |
+| LangGraph / external observability | **PARTIAL** | Durable LangGraph workflow, sanitized local traces, request-scoped trace IDs, and optional Langfuse export are implemented; no Langfuse account is configured, no public trace is verified, and cross-request lifecycle correlation remains incomplete |
 | Image proof analysis / nationwide deployment | **NOT CONNECTED** | Research and future design, never presented as verified capability |
 
 **Three mandatory demo scenarios:** (1) routine case with allowed workflow and ProofLock, (2) protected sensitive case forced to human review, (3) duplicate/likely-SLA-breach scenario with individual ticket IDs. Observability live link must be added before final submission. Consult the event portal for exact selection-stage requirements.
