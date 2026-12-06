@@ -1,279 +1,157 @@
 'use client';
-import {useState} from 'react';
-import {Network,Plus,ShieldAlert,RefreshCw,Search} from 'lucide-react';
-import type{Category,IncidentGroupDetail,OfficerCase} from '@/lib/api';
-import {ApiError,createIncidentGroup,getIncidentGroup,addIncidentMember} from '@/lib/api';
-import StatusPill from '@/components/officer/StatusPill';
 
-export type IncidentEvidenceCardProps={
-  adminKey:string;
-  onAccessDenied?:()=>void;
-  grievanceId?:string|null;
-  cases?:OfficerCase[];
-  categories?:Category[];
-  onSelectCase?:(gid:string)=>void;
-};
+import {useCallback, useState} from 'react';
+import {Alert, Badge, Button, Card, EmptyState, Field} from '@/components/design-system/Primitives';
+import {addIncidentMember, createIncidentGroup, splitIncidentMember, type OfficerCase} from '@/lib/api';
+import {caseCategory, caseDate, CaseStatus, protectedCase} from './CommandQueue';
+import {officerPost, officerRequest} from './command-api';
+import {IntelligenceState, useIntelligenceAction} from './IntelligenceState';
+import type {IncidentRecord, RadarCandidate} from './intelligence-api';
+import {useOfficerCopy} from './officer-copy';
+import {safeOperationalNote} from './PolicyDecisionCertificate';
+import {useCommandData} from './use-command-data';
 
-type ErrorKind='unauthorized'|'unavailable'|'notfound'|'conflict'|'other';
-type ErrorState={kind:ErrorKind;message:string};
-
-function formatTs(iso?:string|null){
-  if(!iso)return '—';
-  const d=new Date(iso);
-  return Number.isNaN(d.getTime())?iso:d.toLocaleString();
-}
-
-function toErrorState(error:unknown):ErrorState{
-  if(error instanceof ApiError){
-    if(error.status===401||error.status===403)return {kind:'unauthorized',message:error.message};
-    if(error.status===409)return {kind:'conflict',message:error.message};
-    if(error.status===404){
-      const message=error.message||'';
-      if(/^not found$/i.test(message.trim()))return {kind:'unavailable',message:'Incident endpoints are not available on this backend build.'};
-      return {kind:'notfound',message};
-    }
-    if(error.status===405||error.status===501)return {kind:'unavailable',message:'Incident endpoints are not available on this backend build.'};
-    return {kind:'other',message:error.message||`Request failed (${error.status}).`};
-  }
-  if(error instanceof Error)return {kind:'unavailable',message:error.message};
-  return {kind:'other',message:String(error)};
-}
-
-export default function IncidentEvidenceCard({adminKey,onAccessDenied,grievanceId,cases=[],categories=[],onSelectCase}:IncidentEvidenceCardProps){
-  const [newIncidentId,setNewIncidentId]=useState('');
-  const [newRationale,setNewRationale]=useState('');
-  const [openId,setOpenId]=useState('');
-  const [active,setActive]=useState<IncidentGroupDetail|null>(null);
-  const [newMemberId,setNewMemberId]=useState('');
-  const [busy,setBusy]=useState<null|'create'|'open'|'refresh'|'add'>(null);
-  const [error,setError]=useState<ErrorState|null>(null);
-  const [success,setSuccess]=useState<string|null>(null);
-
-  const canUse=!!adminKey.trim();
-
-  function handleError(error:unknown){
-    const next=toErrorState(error);
-    setError(next);
-    if(next.kind==='unauthorized'){
-      setActive(null);
-      setSuccess(null);
-      onAccessDenied?.();
-    }
-  }
-
-  async function handleCreate(e:React.FormEvent){
-    e.preventDefault();
-    const id=newIncidentId.trim();
-    const rationale=newRationale.trim();
-    if(!canUse||!id||!rationale)return;
-    setBusy('create');setError(null);setSuccess(null);
-    try{
-      const created=await createIncidentGroup(id,rationale,adminKey);
-      setActive({...created,members:[]});
-      setOpenId(created.incident_id);
-      setNewIncidentId('');setNewRationale('');
-      let refreshNote='';
-      try{
-        const detail=await getIncidentGroup(created.incident_id,adminKey);
-        setActive(detail);
-      }catch(refreshError){
-        if(toErrorState(refreshError).kind==='unauthorized')throw refreshError;
-        refreshNote=` Linked grievances could not be refreshed: ${toErrorState(refreshError).message}`;
-      }
-      setSuccess(`Incident ${created.incident_id} created with status ${created.status}.${refreshNote}`);
-    }catch(e){
-      handleError(e);
-    }finally{
-      setBusy(null);
-    }
-  }
-
-  async function handleOpen(e:React.FormEvent){
-    e.preventDefault();
-    const id=openId.trim();
-    if(!canUse||!id)return;
-    setBusy('open');setError(null);setSuccess(null);
-    try{
-      const detail=await getIncidentGroup(id,adminKey);
-      setActive(detail);
-      setOpenId(detail.incident_id);
-      setSuccess(`Incident ${detail.incident_id} loaded with status ${detail.status}.`);
-    }catch(e){
-      handleError(e);
-    }finally{
-      setBusy(null);
-    }
-  }
-
-  async function handleRefresh(){
-    const id=active?.incident_id;
-    if(!canUse||!id)return;
-    setBusy('refresh');setError(null);setSuccess(null);
-    try{
-      const detail=await getIncidentGroup(id,adminKey);
-      setActive(detail);
-      setSuccess(`Incident ${detail.incident_id} refreshed.`);
-    }catch(e){
-      handleError(e);
-    }finally{
-      setBusy(null);
-    }
-  }
-
-  async function handleAddMember(e:React.FormEvent){
-    e.preventDefault();
-    const id=active?.incident_id;
-    const gid=newMemberId.trim();
-    if(!canUse||!id||!gid)return;
-    setBusy('add');setError(null);setSuccess(null);
-    try{
-      const result=await addIncidentMember(id,gid,adminKey);
-      setNewMemberId('');
-      let detail:IncidentGroupDetail|null=null;
-      let refreshNote='';
-      try{
-        detail=await getIncidentGroup(id,adminKey);
-        setActive(detail);
-      }catch(refreshError){
-        if(toErrorState(refreshError).kind==='unauthorized')throw refreshError;
-        refreshNote=` Linked grievances could not be refreshed: ${toErrorState(refreshError).message}`;
-      }
-      const count=detail?.members.length;
-      setSuccess(`${result.grievance_id} linked to incident ${id}.${count!==undefined?` ${count} linked grievance${count===1?'':'s'} recorded.`:''} Individual identities and statuses remain separate.${refreshNote}`);
-    }catch(e){
-      handleError(e);
-    }finally{
-      setBusy(null);
-    }
-  }
-
-  const showRationale=active?.members.every(member=>{
-    const record=cases.find(c=>c.grievance_id===member.grievance_id);
-    const category=categories.find(c=>c.category_id===(record?.category_id||member.category_id));
-    return !!category&&!category.sensitive&&!category.identity_hiding&&
-      !member.sensitive&&!member.identity_hiding&&!record?.sensitive&&!record?.identity_hiding;
-  });
-
-  const loadingLabel=busy==='create'?'Creating incident…':busy==='open'?'Opening incident…':busy==='refresh'?'Refreshing incident…':busy==='add'?'Adding grievance…':null;
-
-  return <section className="card o-card" id="incident-evidence" aria-labelledby="incident-heading">
-    <div className="o-card-head">
-      <div className="icon-heading"><Network size={20} aria-hidden="true"/><h2 id="incident-heading">Incident Evidence Card</h2></div>
-      <StatusPill label={active?.status||'REVIEW_REQUIRED'} tone={active?undefined:'amber'}/>
+/** Read-only presentation for an authorized incident response or a review candidate. */
+export function IncidentEvidenceSummary({record, candidate, cases = [], departmentName, onSelectCase, controls}: {
+  record?: IncidentRecord; candidate?: RadarCandidate; cases?: OfficerCase[];
+  departmentName?: (id?: string | null) => string; onSelectCase?: (id: string) => void;
+  controls?: (id: string) => React.ReactNode;
+}) {
+  const {t, locale} = useOfficerCopy();
+  const id = candidate?.candidate_id ?? record?.incident_id;
+  const members = candidate?.grievance_ids ?? record?.members.map(item => item.grievance_id) ?? [];
+  if (!id) return null;
+  const safeMembers = record?.members.filter(item => !item.sensitive && !item.identity_hiding) ?? [];
+  const authorized = cases.filter(item => members.includes(item.grievance_id) && !protectedCase(item));
+  const locations = [...new Set([...safeMembers.map(item => item.broad_location), ...authorized.map(item => item.broad_location)].filter(Boolean))];
+  const departments = [...new Set(authorized.flatMap(item => item.department_id ? [item.department_id] : []))];
+  const dates = authorized.map(item => item.created_at).sort();
+  const number = new Intl.NumberFormat(locale, {maximumFractionDigits: 4});
+  const hasRestrictedMember = record?.members.some(item => item.sensitive || item.identity_hiding);
+  return <Card title={id} id={`incident-${id}`}>
+    <div className="operation-flags">
+      <Badge tone={candidate ? 'amber' : 'blue'}>{t(candidate ? 'Suggested group · human review required' : 'Recorded incident')}</Badge>
+      <Badge>{t(candidate?.status ?? record?.status ?? '')}</Badge><span>{number.format(candidate?.count ?? members.length)} {t('cases')}</span>
     </div>
-    <p className="micro">Group related complaints into an incident for shared review. Linking records evidence only—individual grievances keep their own references, statuses and decisions, and nothing is merged, closed or deleted.</p>
-
-    {!canUse&&<div className="o-state" role="status"><ShieldAlert size={19} aria-hidden="true"/>
-      <p className="micro">Sign in with an authorized officer session to create or inspect incident groups.</p></div>}
-
-    <div className="o-form" style={{marginTop:'14px'}}>
-      <form onSubmit={handleCreate}>
-        <label className="field o-field"><span>New incident group ID</span>
-          <input value={newIncidentId} onChange={e=>setNewIncidentId(e.target.value)} placeholder="e.g. INC-001" maxLength={64} className="o-mono" disabled={!canUse||!!busy}/>
-        </label>
-        <label className="field o-field"><span>Grouping rationale</span>
-          <textarea value={newRationale} onChange={e=>setNewRationale(e.target.value)} rows={2} placeholder="Why do these complaints belong together?" maxLength={1000} disabled={!canUse||!!busy}/>
-        </label>
-        <div className="action-row" style={{marginTop:'8px'}}>
-          <button type="submit" className="button primary" disabled={!canUse||!!busy||!newIncidentId.trim()||!newRationale.trim()}>
-            <Plus size={15} aria-hidden="true"/> {busy==='create'?'Creating…':'Create incident group'}
-          </button>
-        </div>
-      </form>
-
-      <form onSubmit={handleOpen} style={{marginTop:'12px'}}>
-        <label className="field o-field"><span>Open existing incident</span>
-          <input value={openId} onChange={e=>setOpenId(e.target.value)} placeholder="Enter incident ID" maxLength={64} className="o-mono" disabled={!canUse||!!busy}/>
-        </label>
-        <div className="action-row" style={{marginTop:'8px'}}>
-          <button type="submit" className="button secondary" disabled={!canUse||!!busy||!openId.trim()}>
-            <Search size={15} aria-hidden="true"/> {busy==='open'?'Opening…':'Open incident'}
-          </button>
-          {active&&<button type="button" className="button secondary" onClick={handleRefresh} disabled={!canUse||!!busy}>
-            <RefreshCw size={15} aria-hidden="true"/> {busy==='refresh'?'Refreshing…':'Refresh incident'}
-          </button>}
-        </div>
-      </form>
-    </div>
-
-    {loadingLabel&&<p className="micro" role="status" aria-live="polite">{loadingLabel}</p>}
-
-    {error&&(error.kind==='unauthorized'
-      ?<div className="o-state o-state--denied" role="status"><ShieldAlert size={19} aria-hidden="true"/>
-        <div><strong>Incident access denied (403).</strong><p className="micro">{error.message}</p></div></div>
-      :<div className={`o-state ${error.kind==='unavailable'?'o-state--denied':'o-state--error'}`} role="status">
-        <div><strong>{error.kind==='unavailable'?'Incident endpoints unavailable.':error.kind==='notfound'?'Incident not found.':error.kind==='conflict'?'Incident already exists.':'Incident action failed.'}</strong>
-          <p className="micro">{error.message}</p>
-          {error.kind==='unavailable'&&<p className="micro">These actions require the verified backend-core incident contracts.</p>}
-        </div></div>)}
-    {success&&<p className="notice" role="status">{success}</p>}
-
-    {!active
-      ?<div className="o-state" role="status"><Network size={19} aria-hidden="true"/>
-        <p className="micro">No incident is open. Create an incident group or open an existing incident ID to inspect its linked grievances.</p></div>
-      :<div className="o-subcard" style={{marginTop:'14px'}}>
-        <div className="o-subcard-head">
-          <strong>Incident <span className="o-mono">{active.incident_id}</span></strong>
-          <StatusPill label={active.status}/>
-        </div>
-        <dl className="o-fields o-fields--tight">
-          <div><dt>Incident reference</dt><dd className="o-mono">{active.incident_id}</dd></div>
-          <div><dt>Current status</dt><dd>{active.status}</dd></div>
-          <div><dt>Created</dt><dd>{formatTs(active.created_at)}</dd></div>
-          <div><dt>Linked grievances</dt><dd>{active.members.length}</dd></div>
-        </dl>
-
-        <div className="o-subcard" style={{marginTop:'12px'}}>
-          <div className="o-subcard-head"><strong>Grouping rationale</strong></div>
-          <p className="micro o-detail-desc" style={{marginBottom:0}}>{showRationale?(active.rationale||'No rationale recorded.'):'Rationale withheld for protected or unclassified grievances.'}</p>
-        </div>
-
-        <form onSubmit={handleAddMember} style={{marginTop:'12px'}}>
-          <label className="field o-field"><span>Add grievance to this incident</span>
-            <input value={newMemberId} onChange={e=>setNewMemberId(e.target.value)} placeholder="Grievance ID (e.g. NIV-...)" maxLength={64} className="o-mono" disabled={!canUse||!!busy}/>
-          </label>
-          <div className="action-row" style={{marginTop:'8px'}}>
-            <button type="submit" className="button secondary" disabled={!canUse||!!busy||!newMemberId.trim()}>
-              <Plus size={15} aria-hidden="true"/> {busy==='add'?'Adding…':'Add grievance'}
-            </button>
-            {grievanceId&&<button type="button" className="button secondary small" onClick={()=>setNewMemberId(grievanceId)} disabled={!!busy}>
-              Use selected case
-            </button>}
+    <dl className="command-facts operation-facts">
+      {candidate && <><dt>{t('Category')}</dt><dd>{candidate.category_id}</dd></>}
+      {locations.length > 0 && <><dt>{t('Incident locality')}</dt><dd>{locations.join(' · ')}</dd></>}
+      {departments.length > 0 && <><dt>{t('Department')}</dt><dd>{departments.map(item => departmentName?.(item) ?? item).join(' · ')}</dd></>}
+      {dates.length > 0 && <><dt>{t('Member submission period')}</dt><dd>{caseDate(dates[0], locale, true)} – {caseDate(dates.at(-1), locale, true)}</dd></>}
+      {record && <><dt>{t('Created')}</dt><dd>{caseDate(record.created_at, locale, true)}</dd></>}
+      {candidate && <>
+        <dt>{t('Semantic cosine')}</dt><dd>{number.format(candidate.evidence.semantic_mean_cosine)}</dd>
+        <dt>{t('Candidate ranking score')}</dt><dd>{number.format(candidate.evidence.candidate_score)}</dd>
+        <dt>{t('Supporting comparisons')}</dt><dd>{number.format(candidate.evidence.semantic_pair_count)} · {candidate.evidence.semantic_thresholds.map(score => number.format(score)).join(', ')}</dd>
+        <dt>{t('Time span (hours)')}</dt><dd>{number.format(candidate.evidence.temporal_span_hours)} / {number.format(candidate.evidence.temporal_window_hours)}</dd>
+        <dt>{t('Geographic evidence')}</dt><dd>{candidate.evidence.geographic_matches.map(t).join(' · ')}</dd>
+        <dt>{t('Urgency')}</dt><dd>{candidate.severity}{candidate.urgency_reasons.length ? ` · ${candidate.urgency_reasons.map(t).join(', ')}` : ''}</dd>
+      </>}
+    </dl>
+    <p>{hasRestrictedMember ? t('Withheld') : safeOperationalNote(candidate?.reason ?? record?.rationale ?? '')}</p>
+    {candidate && <p>{candidate.signals.map(t).join(' · ')}</p>}
+    <h3>{t('Incident members')}</h3>
+    {!members.length ? <EmptyState>{t('No grievances linked to this incident.')}</EmptyState> :
+      <ul className="operation-records">{members.map(gid => {
+        const item = record?.members.find(member => member.grievance_id === gid);
+        const known = authorized.find(member => member.grievance_id === gid);
+        return <li key={gid}>
+          <div className="operation-flags">
+            {onSelectCase && known ? <Button onClick={() => onSelectCase(gid)}>{gid}</Button> : <strong>{gid}</strong>}
+            {(item?.status || known?.status) && <CaseStatus status={item?.status ?? known!.status}/>}
+            {known && <span>{caseCategory(known, locale)}</span>}
+            {controls?.(gid)}
           </div>
-        </form>
+          {item && !item.sensitive && !item.identity_hiding && item.description_redacted && <p>{item.description_redacted}</p>}
+        </li>;
+      })}</ul>}
+  </Card>;
+}
 
-        <div className="o-subcard-head" style={{marginTop:'14px'}}><strong>Linked grievances & supporting evidence</strong><span className="o-count">{active.members.length}</span></div>
-        {active.members.length===0
-          ?<p className="micro" role="status">No grievances are linked to this incident yet. Add a grievance ID above; each ticket keeps its own identity and status.</p>
-          :<ul className="o-memory-list">
-            {active.members.map(member=>{
-              const queueCase=cases.find(c=>c.grievance_id===member.grievance_id);
-              const categoryId=member.category_id||queueCase?.category_id;
-              const category=categories.find(c=>c.category_id===categoryId);
-              const status=member.status||queueCase?.status||'';
-              const sensitive=!!member.sensitive||!!queueCase?.sensitive||!!category?.sensitive;
-              const identityProtected=!!member.identity_hiding||!!queueCase?.identity_hiding||!!category?.identity_hiding;
-              const locality=sensitive||identityProtected||!category?'Protected — not shown':(member.broad_location||queueCase?.broad_location||'Not recorded');
-              const summary=identityProtected||!category?'Identity protected — summary withheld.':sensitive?'Sensitive case — details restricted in this view.':(member.description_redacted||queueCase?.description_redacted||'No redacted summary available.');
-              return <li key={member.grievance_id}>
-                <div className="o-memory-top">
-                  <strong className="o-mono">{member.grievance_id}</strong>
-                  {status&&<StatusPill label={status}/>}
-                  {sensitive&&<span className="o-flag o-flag--amber"><ShieldAlert size={13} aria-hidden="true"/> Sensitive</span>}
-                  {identityProtected&&<span className="o-flag o-flag--navy"><ShieldAlert size={13} aria-hidden="true"/> Identity protected</span>}
-                </div>
-                <p className="micro">{category?`${category.category} — ${category.subcategory}`:(categoryId||'Category not recorded')} · {locality}</p>
-                <p className="micro">{summary}</p>
-                {queueCase?.department_id&&<p className="micro">Department · {queueCase?.department_id}{queueCase?.due_at?` · Due ${formatTs(queueCase.due_at)}`:''}</p>}
-                <div className="action-row" style={{marginTop:'6px'}}>
-                  {queueCase&&onSelectCase
-                    ?<button type="button" className="button secondary small" onClick={()=>onSelectCase(member.grievance_id)}>Inspect in case detail</button>
-                    :<span className="micro">Not present in the current officer queue.</span>}
-                </div>
-              </li>;
-            })}
-          </ul>}
-        <p className="micro o-note">Linking preserves every grievance reference and status. This card never approves, rejects, merges, deletes or closes individual grievances.</p>
-      </div>}
-  </section>;
+export default function IncidentEvidenceCard({adminKey, grievanceId, cases = [], onSelectCase, initialIncident, onExpired, onChanged, departmentName}: {
+  adminKey: string; grievanceId?: string | null; cases?: OfficerCase[]; onSelectCase?: (id: string) => void;
+  initialIncident?: string; onExpired?: () => void; onChanged?: () => void; departmentName?: (id?: string | null) => string;
+}) {
+  const {t, locale} = useOfficerCopy();
+  const [lookup, setLookup] = useState(initialIncident ?? '');
+  const [id, setId] = useState(initialIncident ?? '');
+  const [rationale, setRationale] = useState('');
+  const [newId, setNewId] = useState('');
+  const [member, setMember] = useState('');
+  const [status, setStatus] = useState('DISMISSED');
+  const [reason, setReason] = useState('');
+  const [revision, setRevision] = useState(0);
+  const {busy, feedback, run} = useIntelligenceAction(onExpired);
+  const load = useCallback((signal: AbortSignal) =>
+    officerRequest<IncidentRecord>(`/api/incident-groups/${encodeURIComponent(id)}`, adminKey, signal), [id, adminKey, revision]);
+  const result = useCommandData(id ? load : null, onExpired);
+  const record = result?.data;
+  const candidates = cases.filter(item => !protectedCase(item) && item.status !== 'DRAFT' &&
+    !record?.members.some(existing => existing.grievance_id === item.grievance_id));
+  const memberId = candidates.some(item => item.grievance_id === member) ? member :
+    candidates.some(item => item.grievance_id === grievanceId) ? grievanceId ?? '' : '';
+  const refresh = () => {setRevision(value => value + 1); onChanged?.();};
+  const open = (value: string) => {setId(value); setLookup(value); setRevision(count => count + 1);};
+  const editable = record?.status === 'OPEN' && !record.members.some(item => item.sensitive || item.identity_hiding);
+  const canResolve = Boolean(record?.members.length && record.members.every(item => item.status === 'CLOSED'));
+  return <div id="incident-evidence" className="operational-workspace">
+    <Card title={t('Incident Evidence Card')} id="incident-evidence-heading">
+      <form className="operation-form" onSubmit={event => {event.preventDefault(); if (lookup.trim()) open(lookup.trim());}}>
+        <Field label={t('Incident ID')}><input value={lookup} maxLength={64} onChange={event => setLookup(event.target.value)} required/></Field>
+        <Button type="submit" disabled={busy || !lookup.trim()}>{t('Open incident')}</Button>
+      </form>
+      <details>
+        <summary>{t('Create incident')}</summary>
+        <form className="operation-form" onSubmit={event => {
+          event.preventDefault();
+          if (!rationale.trim()) return;
+          const incidentId = newId.trim() || `INC-${crypto.randomUUID()}`;
+          setNewId(incidentId);
+          void run(() => createIncidentGroup(incidentId, rationale.trim(), adminKey), saved => {
+            open(saved.incident_id); setRationale(''); setNewId(''); onChanged?.();
+          });
+        }}>
+          <Field label={t('New incident ID')}><input maxLength={64} value={newId} onChange={event => setNewId(event.target.value)}/></Field>
+          <Field label={t('Grouping rationale')}><textarea value={rationale} maxLength={1000} onChange={event => setRationale(event.target.value)} required/></Field>
+          <Button type="submit" disabled={busy || !rationale.trim()}>{t('Create incident')}</Button>
+        </form>
+      </details>
+      {feedback && <Alert error={feedback.error}>{t(feedback.label)}</Alert>}
+    </Card>
+    {id && !record && <IntelligenceState result={result} retry={() => open(id)}/>}
+    {record && <>
+      <IncidentEvidenceSummary record={record} cases={cases} departmentName={departmentName} onSelectCase={onSelectCase}
+        controls={editable ? gid => <Button disabled={busy}
+          aria-label={`${t('Split member')} · ${gid}`} onClick={() => void run(() => splitIncidentMember(id, gid, adminKey), refresh)}>
+          {t('Split member')}
+        </Button> : undefined}/>
+      {editable && <Card title={t('Incident coordination')} id="incident-actions">
+        <form className="operation-form" onSubmit={event => {
+          event.preventDefault();
+          if (memberId) void run(() => addIncidentMember(id, memberId, adminKey), () => {setMember(''); refresh();});
+        }}>
+          <Field label={t('Select grievance')}><select value={memberId} onChange={event => setMember(event.target.value)} required>
+            <option value="">{t('Select grievance')}</option>
+            {candidates.map(item => <option key={item.grievance_id} value={item.grievance_id}>{item.grievance_id} · {caseCategory(item, locale)}</option>)}
+          </select></Field>
+          <Button type="submit" disabled={busy || !memberId}>{t('Link grievance')}</Button>
+        </form>
+        <form className="operation-form" onSubmit={event => {
+          event.preventDefault();
+          if (reason.trim().length < 10 || (status === 'RESOLVED' && !canResolve)) return;
+          void run(() => officerPost(`/api/incident-groups/${encodeURIComponent(id)}/status`, adminKey, {
+            status, reason: reason.trim(),
+          }), () => {setReason(''); refresh();});
+        }}>
+          <Field label={t('Incident status')}><select value={status} onChange={event => setStatus(event.target.value)}>
+            <option value="DISMISSED">{t('Dismiss incident')}</option>
+            <option value="RESOLVED" disabled={!canResolve}>{t('Resolve incident coordination')}</option>
+          </select></Field>
+          <Field label={t('Reason')}><textarea value={reason} minLength={10} maxLength={500} required onChange={event => setReason(event.target.value)}/></Field>
+          <Button type="submit" disabled={busy || reason.trim().length < 10 || (status === 'RESOLVED' && !canResolve)}>{t('Update incident status')}</Button>
+        </form>
+        {!canResolve && <p>{t('All member grievances must already be closed before incident coordination can be resolved.')}</p>}
+      </Card>}
+    </>}
+  </div>;
 }

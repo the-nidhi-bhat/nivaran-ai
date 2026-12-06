@@ -6,7 +6,6 @@ import {API, ApiError, type Department, type OfficerCase} from '@/lib/api';
 import {caseCategory, caseDate, CaseStatus, protectedCase} from './CommandQueue';
 import {officerRequest, type DecisionTrail, type OfficerUser, type QueuePage, type Workbench, type WorkbenchOrder} from './command-api';
 import IncidentEvidenceCard from './IncidentEvidenceCard';
-import categories from '@/data/categories.json';
 import PolicyDecisionCertificate, {operationalCode, safeOperationalNote} from './PolicyDecisionCertificate';
 import {useOfficerCopy} from './officer-copy';
 import {useCommandData} from './use-command-data';
@@ -252,7 +251,7 @@ export default function OperationalWorkspace({section, token, user, list, select
       <Card title={t('Completion evidence')} id="operational-evidence"><Evidence items={workbench.completion_evidence} restricted={restricted}/></Card>
       {!reviewing && <div className="officer-page command-tools">
         <IncidentEvidenceCard adminKey={token} grievanceId={gid} cases={list?.data?.cases.filter(record => !protectedCase(record)) ?? []}
-          categories={categories} onSelectCase={id => {
+          onExpired={onExpired} onChanged={onChanged} departmentName={department} onSelectCase={id => {
             const record = list?.data?.cases.find(item => item.grievance_id === id);
             if (record) onSelect(record);
           }}/>

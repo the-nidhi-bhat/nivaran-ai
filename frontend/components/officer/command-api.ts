@@ -59,6 +59,10 @@ export type DecisionTrail = {events: DecisionEvent[]; chain_valid: boolean; head
 export function officerRequest<T>(path: string, token: string, signal?: AbortSignal) {
   return request<T>(path, {headers: {Authorization: `Bearer ${token}`}, signal});
 }
+export function officerPost<T>(path: string, token: string, body: object) {
+  return request<T>(path, {method: 'POST', headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+}
+
 export function queuePage(token: string, query: URLSearchParams, page: number, limit: number, signal?: AbortSignal) {
   const params = new URLSearchParams(query);
   params.set('page', String(page));

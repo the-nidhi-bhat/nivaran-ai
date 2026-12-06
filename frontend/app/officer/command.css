@@ -361,3 +361,12 @@ html[data-easy="true"] .command-sidebar :is(a, button) { min-height: 2.75rem; }
   .operational-workspace { order: -2; }
   .command-workspace:has(.operational-workspace) .command-rail > .v4-card { order: 0; }
 }
+
+
+.operation-candidate { border: 1px solid var(--v4-border); border-radius: var(--v4-radius); padding: .65rem; background: var(--v4-white); }
+.operation-candidate > .operation-form { margin: .55rem 0 0; }
+#notifications { min-width: 0; overflow-wrap: anywhere; }
+#notifications .v4-table-region { margin: .65rem 0 0; }
+#notifications .operation-links { margin: 0; }
+#incident-evidence details { margin-top: .65rem; }
+#incident-evidence summary { cursor: pointer; color: var(--v4-navy); font-weight: 650; }

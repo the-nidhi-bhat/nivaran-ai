@@ -158,6 +158,137 @@ async function operations(browser, desktop, bearer) {
   console.log('PASS officer workflow: certificates, protected review, corrective order, claim, evidence conflicts, completion and citizen verification.');
 }
 
+async function intelligence(browser, desktop, bearer) {
+  const section = (page, name) => sidebar(page).getByRole('link', {name, exact: true}).click();
+  const citizen = await apiCall(null, '/api/auth/login', {identifier: fixture.citizen, password: fixture.password});
+  async function confirm(description) {
+    const item = await apiCall(citizen.access_token, '/api/grievances', {
+      description, category_id: 'C003', broad_location: 'Nanded', district_code: 'D001',
+      subdistrict_code: 'S001', locality_code: 'L001',
+    }, 201);
+    await apiCall(citizen.access_token, '/api/grievances/' + item.grievance_id + '/confirm', {citizen_token: item.citizen_token});
+    return item.grievance_id;
+  }
+  const first = await confirm('A roadside water pipe appears damaged near Shivaji Nagar and water is flowing onto the road.');
+  const second = await confirm('Water leaks onto the roadside from a damaged pipe near Shivaji Nagar.');
+  const memory = await apiCall(bearer, '/api/officer/case-memory/' + first);
+  assert.ok(memory.supporting_cases.length > 0, 'The real corpus returns historical evidence');
+  assert.ok(memory.supporting_cases.every(row => !row.description && !row.resolution_text));
+  await apiCall(bearer, '/api/officer/case-memory/' + fixture.outsideCase, undefined, 403);
+  await apiCall(bearer, '/api/officer/case-memory/' + fixture.protectedCase, undefined, 403);
+  await choose(desktop, 'Refresh workspace');
+  await section(desktop, 'Case memory');
+  await desktop.getByRole('combobox', {name: 'Select grievance'}).selectOption(first);
+  await expect(desktop.locator('#memory')).toContainText(memory.is_semantic_rag ? 'Semantic retrieval' : 'Lexical fallback (BM25)');
+  await expect(desktop.locator('#memory')).toContainText(memory.supporting_cases[0].historical_grievance_id);
+  if (!memory.is_semantic_rag) await expect(desktop.locator('#memory')).not.toContainText('Semantic cosine');
+  await capture(desktop, 'case-memory.png');
+
+  await section(desktop, 'RootCause Radar');
+  const radar = await apiCall(bearer, '/api/officer/insights');
+  await expect(desktop.locator('#radar')).toContainText(radar.incident_analysis.analysis_mode);
+  await capture(desktop, 'rootcause-radar.png');
+  const evidence = desktop.locator('#incident-evidence');
+  await evidence.locator('summary').click();
+  await evidence.getByLabel('Grouping rationale', {exact: true}).fill('Synthetic follow-up groups two water-service reports while preserving both cases.');
+  await evidence.getByRole('button', {name: 'Create incident', exact: true}).click();
+  await expect(evidence.getByText('Recorded incident', {exact: true})).toBeVisible();
+  const incidentId = await evidence.getByLabel('Incident ID', {exact: true}).inputValue();
+  for (const id of [first, second]) {
+    await evidence.getByRole('combobox', {name: 'Select grievance'}).selectOption(id);
+    await evidence.getByRole('button', {name: 'Link grievance', exact: true}).click();
+    await expect(evidence.getByRole('button', {name: 'Split member · ' + id, exact: true})).toBeVisible();
+  }
+  const incidentPath = '/api/incident-groups/' + incidentId;
+  const linked = await apiCall(bearer, incidentPath);
+  assert.deepEqual(linked.members.map(row => row.grievance_id).sort(), [first, second].sort());
+  assert.ok(linked.members.every(row => row.status === 'ASSIGNED'));
+  await capture(desktop, 'incident-evidence.png');
+  await apiCall(bearer, '/api/incident-members', {incident_id: incidentId, grievance_id: fixture.outsideCase}, 403);
+  await apiCall(bearer, incidentPath + '/status', {status: 'RESOLVED', reason: 'Synthetic invalid attempt while reports are still assigned.'}, 409);
+  await evidence.getByRole('button', {name: 'Split member · ' + second, exact: true}).click();
+  await expect(evidence.getByRole('button', {name: 'Split member · ' + second, exact: true})).toHaveCount(0);
+  await evidence.getByLabel('Reason', {exact: true}).fill('Synthetic follow-up ended for the coordination group.');
+  await evidence.getByRole('button', {name: 'Update incident status', exact: true}).click();
+  await expect(evidence.getByText('DISMISSED', {exact: true})).toBeVisible();
+  for (const id of [first, second]) {
+    const record = await apiCall(bearer, '/api/officer/grievances/' + id + '/workbench');
+    assert.equal(record.grievance_id, id);
+    assert.equal(record.status, 'ASSIGNED');
+  }
+
+  await section(desktop, 'SLA Rescue');
+  await expect(desktop.locator('#sla')).toContainText('Deterministic historical baseline');
+  await expect(desktop.locator('#sla')).toContainText('Hours overdue');
+  await expect(desktop.getByRole('button', {name: 'Persist SLA escalations'})).toHaveCount(0);
+  await capture(desktop, 'sla-rescue.png');
+  const realAlert = radar.sla_alerts.find(item => item.grievance_id === fixture.evidenceCase);
+  const simulated = await apiCall(bearer, '/api/officer/insights?simulate_days_ahead=4');
+  assert.equal(simulated.simulated_clock, true);
+  const simulatedAlert = simulated.sla_alerts.find(item => item.grievance_id === realAlert.grievance_id);
+  assert.ok(Math.abs(realAlert.hours_remaining - simulatedAlert.hours_remaining - 96) < 0.2);
+  await desktop.locator('#sim-clock').selectOption('4');
+  await expect(desktop.getByText('Simulated alerts are read-only and do not change the dashboard or queue.')).toBeVisible();
+  await desktop.locator('#sim-clock').selectOption('0');
+  await expect(desktop.locator('#sla').getByText('Simulated results', {exact: true})).toHaveCount(0);
+
+  const admin = await browser.newPage({viewport: {width: 1672, height: 941}});
+  try {
+    await login(admin, fixture.admin, '/admin');
+    await admin.goto(base + '/officer#sla');
+    await expect(admin.locator('#sla')).toBeVisible();
+    await choose(admin, 'Persist SLA escalations');
+    await expect(admin.getByRole('status').filter({hasText: 'Escalation scan'})).toBeVisible();
+    const before = await apiCall(bearer, '/api/notifications?channel=sla_rescue');
+    const repeatScan = admin.waitForResponse(response => response.url().includes('/api/officer/sla/scan') && response.request().method() === 'POST');
+    await choose(admin, 'Persist SLA escalations');
+    const repeatResponse = await repeatScan;
+    assert.equal(repeatResponse.status(), 200);
+    assert.equal((await repeatResponse.json()).persisted_count, 0);
+    const after = await apiCall(bearer, '/api/notifications?channel=sla_rescue');
+    assert.equal(after.notifications.length, before.notifications.length);
+  } finally {
+    await admin.close();
+  }
+
+  await section(desktop, 'Trust Trail');
+  await desktop.getByRole('combobox', {name: 'Select grievance'}).selectOption(fixture.disputedCase);
+  const trail = await apiCall(bearer, '/api/trust/cases/' + fixture.disputedCase);
+  assert.equal(trail.chain_valid, true);
+  await expect(desktop.locator('#trust-trail')).toContainText(trail.events[0].event_id);
+  await expect(desktop.locator('#trust-trail')).toContainText('Citizen-verified resolution');
+  await capture(desktop, 'trust-trail.png');
+
+  await choose(desktop, 'Refresh workspace');
+  await desktop.locator('.command-notification').click();
+  await expect(desktop.locator('#notifications')).toContainText('Officer notification records');
+  const feed = await apiCall(bearer, '/api/notifications');
+  const pending = feed.notifications.find(item => item.state === 'PENDING');
+  assert.ok(pending);
+  const previous = Number(await desktop.locator('.command-notification b').textContent());
+  await desktop.getByRole('button', {name: 'Acknowledge · ' + pending.notification_id, exact: true}).click();
+  await expect(desktop.locator('#notifications')).toContainText('Action acknowledged by server.');
+  await expect(desktop.locator('.command-notification b')).toHaveText(String(previous - 1));
+  const record = await apiCall(bearer, '/api/notifications?state=ACKNOWLEDGED');
+  assert.ok(record.notifications.some(item => item.notification_id === pending.notification_id));
+  await capture(desktop, 'notifications.png');
+  for (const width of [320, 390, 768]) {
+    await desktop.setViewportSize({width, height: 844});
+    for (const id of ['memory', 'radar', 'incident-evidence', 'sla', 'trust-trail', 'notifications']) {
+      await desktop.goto(base + '/officer#' + id);
+      await expect(desktop.locator('#' + id).first()).toBeVisible();
+      await widthCheck(desktop, width);
+    }
+    await desktop.locator('.command-utility select').selectOption('hi');
+    await expect(desktop.getByRole('heading', {name: 'अधिकारी सूचना रिकॉर्ड'})).toBeVisible();
+    await desktop.locator('.command-utility select').selectOption('mr');
+    await expect(desktop.getByRole('heading', {name: 'अधिकारी सूचना नोंदी'})).toBeVisible();
+    await desktop.locator('.command-utility select').selectOption('en');
+  }
+  await desktop.setViewportSize({width: 1672, height: 941});
+  console.log('PASS intelligence: real retrieval and mode, incident identity and scope, real and simulated SLA, idempotent escalation, trust ledger and notification acknowledgement.');
+}
+
 (async () => {
   const browser = await chromium.launch({headless: true});
   const pageErrors = [];
@@ -280,6 +411,7 @@ async function operations(browser, desktop, bearer) {
       console.log('PASS responsive queue and localization at ' + width + 'px');
     }
     await operations(browser, desktop, bearer);
+    await intelligence(browser, desktop, bearer);
     await choose(desktop, 'Logout');
     await expect(desktop.getByRole('dialog')).toBeVisible();
     await desktop.keyboard.press('Escape');

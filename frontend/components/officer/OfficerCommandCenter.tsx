@@ -23,7 +23,7 @@ const sections = [
   ['overview', 'Dashboard', House], ['queue', 'Grievance Queue', ListChecks],
   ['case-detail', 'Case Workbench', FileSearch], ['policy-certificate', 'Policy Decision Certificate', FileCheck2], ['human-review', 'Human review', ShieldAlert],
   ['work-orders', 'Work Orders', BriefcaseBusiness], ['prooflock', 'ProofLock 2.0', FileCheck2],
-  ['memory', 'Case memory', BrainCircuit], ['radar', 'RootCause Radar', Network],
+  ['memory', 'Case memory', BrainCircuit], ['radar', 'RootCause Radar', Network], ['incident-evidence', 'Incident Evidence Card', FileSearch],
   ['sla', 'SLA Rescue', AlarmClock], ['trust-trail', 'Trust Trail', ScrollText],
   ['notifications', 'Notifications', Bell], ['profile', 'Profile and Settings', Settings],
 ] as const;
@@ -31,7 +31,7 @@ const sections = [
 const headerGroups = [
   {label: 'Grievances', links: ['queue', 'case-detail', 'human-review', 'policy-certificate']},
   {label: 'Work Orders', links: ['work-orders', 'prooflock']},
-  {label: 'Intelligence', links: ['memory', 'radar', 'sla']},
+  {label: 'Intelligence', links: ['memory', 'radar', 'incident-evidence', 'sla']},
   {label: 'Reports', links: ['trust-trail']},
 ];
 
@@ -306,7 +306,7 @@ export default function OfficerCommandCenter() {
               list={orders} selected={selected} detail={detail} departments={departments?.data} jurisdiction={jurisdiction} revision={dataRevision}
               onSelect={setSelected} onSection={navigate} onExpired={expire} onChanged={refreshOperationalData}
               onRetry={() => setPreviewRetry(value => value + 1)} onListRetry={refreshOperationalData}/>}
-            {!['overview', 'queue', 'profile', ...operationalSections].includes(section) && <OfficerTools key={revision} token={token!} section={section} grievanceId={selectedId} onSelect={setSelected} onSection={navigate} onExpired={expire} onCaseChanged={refreshOperationalData}/>}
+            {!['overview', 'queue', 'profile', ...operationalSections].includes(section) && <OfficerTools key={revision} token={token!} section={section} selected={selected} workbench={detail?.data} user={user!} list={orders} departments={departments?.data} onSelect={setSelected} onSection={navigate} onExpired={expire} onCaseChanged={refreshOperationalData}/>}
           </div>
           <aside className="command-rail" aria-label={t('Case support')}>
             <Card id="priority-actions">

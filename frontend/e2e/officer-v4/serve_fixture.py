@@ -100,6 +100,6 @@ with TestClient(app) as client:
     (out / 'browser-input.json').write_text(json.dumps({'officer': staff['username'], 'citizen': citizen['username'], 'password': password,
                                                         'evidenceCase': ids[-1], 'outsideCase': ids[11], 'disputedCase': ids[10],
                                                         'closedCase': ids[9], 'protectedCase': protected_id,
-                                                        'protectedOfficer': reviewer['username']}), encoding='utf-8')
+                                                        'protectedOfficer': reviewer['username'], 'admin': 'admin-v4-qa'}), encoding='utf-8')
 print(f'Browser fixture input: {out / "browser-input.json"}', flush=True)
 uvicorn.run(app, host='127.0.0.1', port=8124, log_level='warning')
