@@ -433,3 +433,35 @@ def test_auth_migration_is_repeatable_and_preserves_existing_grievances(tmp_path
             "SELECT COUNT(*) FROM grievances WHERE grievance_id='NIV-1234567890'"
         ).fetchone()[0] == 1
         assert con.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+
+
+def test_bootstrap_attempt_budget_applies_before_provisioning(auth_client, monkeypatch):
+    client, _ = auth_client
+    monkeypatch.setenv("NIVARAN_AUTH_BOOTSTRAP_TOKEN", BOOTSTRAP_TOKEN)
+    payload = {"username": "firstadmin", "email": "admin@example.test", "password": PASSWORD,
+               "district_code": "D001", "authorized_district_code": "D001"}
+    for _ in range(5):
+        assert client.post("/api/auth/bootstrap-admin", json=payload).status_code == 403
+    limited = client.post("/api/auth/bootstrap-admin", json=payload,
+                          headers={"X-Auth-Bootstrap-Token": BOOTSTRAP_TOKEN})
+    assert limited.status_code == 429
+    assert int(limited.headers["retry-after"]) > 0
+
+
+def test_first_admin_provision_is_atomic(auth_client, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    client, app = auth_client
+    monkeypatch.setenv("NIVARAN_AUTH_BOOTSTRAP_TOKEN", BOOTSTRAP_TOKEN)
+    ready = Barrier(2)
+    def provision(index):
+        payload = {"username": f"demo-admin-{index}", "email": f"admin{index}@example.test",
+                   "password": PASSWORD, "authorized_district_code": "D001"}
+        ready.wait(timeout=5)
+        return client.post("/api/auth/bootstrap-admin", json=payload,
+                           headers={"X-Auth-Bootstrap-Token": BOOTSTRAP_TOKEN}).status_code
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(provision, (1, 2))) == [201, 409]
+    with sqlite3.connect(app.state.db_path) as db:
+        assert db.execute("SELECT count(*) FROM users WHERE role='regional_admin'").fetchone()[0] == 1

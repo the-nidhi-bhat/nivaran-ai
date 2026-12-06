@@ -63,7 +63,7 @@ From the root of the cloned project:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r backend/requirements.txt
+python -m pip install -r backend/requirements.txt -c backend/constraints-win311-cpu.txt
 $env:NIVARAN_AUTH_BOOTSTRAP_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(48))")
 python -m uvicorn app.main:app --app-dir backend --reload
 ```
@@ -73,6 +73,11 @@ python -m uvicorn app.main:app --app-dir backend --reload
 - Legacy fallback web demo: `http://127.0.0.1:8000/`
 
 The bootstrap token is a one-time secret for provisioning the initial regional administrator through `POST /api/auth/bootstrap-admin`. It has no default and must not be committed or logged. See [the API contract](docs/API_CONTRACT.md) for the request format and scoped staff provisioning rules.
+
+The Windows x64 CPU/Python 3.11 constraints are platform-specific; use the
+unpinned manifest only for other environments until their dependency sets are
+separately resolved.
+
 
 ## Geographic reference asset
 

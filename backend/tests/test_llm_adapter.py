@@ -271,3 +271,68 @@ def test_local_inference_busy_fallback_when_locked(monkeypatch, tmp_path):
     assert r.real_call is False
     assert r.mode == "busy_fallback"
     assert "retry" in (r.error or "").lower()
+
+
+def test_prompt_fields_preserve_negative_and_ground_full_location():
+    from app.llm.adapter import _ground_structured, _validate_structured
+
+    result = _validate_structured({"multiple_issues": False, "location_hint": "Main Road"})
+    assert result["multiple_issues"] is False
+    assert _ground_structured(result, "Main Road is flooded")["location_hint"] == "Main Road"
+    assert "location_hint" not in _ground_structured(result, "Station Road is flooded")
+    assert "location_hint" not in _ground_structured({"location_hint": "!!!"}, "Station Road")
+
+
+def test_missing_master_after_successful_read_is_fail_closed(tmp_path):
+    master = tmp_path / "grievance_category_master.csv"
+    master.write_text("category_id,category\nC001,Roads\n", encoding="utf8")
+    assert _load_allowed_categories(str(tmp_path)) == {"C001"}
+    assert _load_allowed_categories(str(tmp_path / "missing")) == set()
+    assert _validate_structured({"category_id": "C001"}, set()) == {}
+
+
+def test_cached_advisory_records_no_fresh_inference(monkeypatch):
+    from app.llm.adapter import LLMResult
+
+    monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "local")
+    monkeypatch.setenv("NIVARAN_LLM_CACHE", "1")
+    adapter = LLMAdapter()
+    calls = []
+    def generate(prompt):
+        calls.append(prompt)
+        return LLMResult(True, True, "local", "test", "llm_inference", 20, structured={"priority": "HIGH"})
+    monkeypatch.setattr(adapter, "_generate_local", generate)
+    assert adapter.generate("example").real_call
+    cached = adapter.generate("example")
+    assert len(calls) == 1
+    assert (cached.real_call, cached.mode, cached.latency_ms) == (False, "cached_advisory", 0)
+
+
+def test_oversized_local_advisory_declines_before_generation(monkeypatch):
+    monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "local")
+    adapter = LLMAdapter()
+    monkeypatch.setattr(adapter, "generate", lambda _: pytest.fail("oversized input reached worker"))
+    result = adapter.analyze_grievance("x" * 1501)
+    assert (result.real_call, result.mode) == (False, "input_limit_fallback")
+
+
+@pytest.mark.parametrize("model,expected", [("candidate", True), ("other", False)])
+def test_native_worker_requires_matching_completion_metadata(monkeypatch, model, expected):
+    from unittest.mock import MagicMock
+
+    monkeypatch.setenv("NIVARAN_LLM_RUNTIME", "llama_cpp")
+    monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "local")
+    monkeypatch.setenv("NIVARAN_LLM_MODEL", "candidate")
+    monkeypatch.setenv("NIVARAN_LLAMA_SERVER_KEY", "x" * 32)
+    connection = MagicMock()
+    constructor = MagicMock(return_value=connection)
+    monkeypatch.setattr("app.llm.adapter.http.client.HTTPConnection", constructor)
+    response = connection.getresponse.return_value
+    response.status = 200
+    response.read.return_value = json.dumps({"model": model, "usage": {"completion_tokens": 8},
+        "choices": [{"message": {"content": '{"priority":"LOW"}'}}]}).encode()
+    result = LLMAdapter().generate("Synthetic local control")
+    assert result.real_call is expected
+    assert result.ok is expected
+    constructor.assert_called_once_with("127.0.0.1", 12947, timeout=30)
+    connection.close.assert_called_once()

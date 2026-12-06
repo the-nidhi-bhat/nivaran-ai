@@ -718,8 +718,12 @@ def bootstrap_admin(
     configured_token = os.environ.get("NIVARAN_AUTH_BOOTSTRAP_TOKEN", "")
     if len(configured_token) < 32:
         raise HTTPException(503, "Secure administrator bootstrap is not configured")
+    peer = request.client.host if request.client else "unknown"
+    retry_after = _consume_login_attempt(request.app.state.db_path, "bootstrap", f"bootstrap:{peer}")
+    if retry_after is not None:
+        raise HTTPException(429, "Too many bootstrap attempts", headers={"Retry-After": str(retry_after)})
     bootstrap_token = request.headers.get("x-auth-bootstrap-token")
-    if not bootstrap_token or not hmac.compare_digest(bootstrap_token, configured_token):
+    if not bootstrap_token or not hmac.compare_digest(bootstrap_token.encode(), configured_token.encode()):
         raise HTTPException(403, "Administrator bootstrap authorization required")
 
     profile_values = _normalized_profile(payload)

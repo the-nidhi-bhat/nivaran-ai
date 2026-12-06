@@ -345,3 +345,23 @@ def test_e5_disabled_uses_honest_lexical_fallback(service, monkeypatch):
     assert context["retrieval_status"] == "FALLBACK_LEXICAL"
     assert context["fallback_reason"]
     assert context["results"]
+
+
+@pytest.mark.parametrize(("text", "category"), [
+    ("The pothole is beside a live wire.", "C010"),
+    ("Pothole near a live wi\u200bre.", "C010"),
+    ("Pothole and private disclosures C017 and C018.", None),
+    ("Garbage by the gate. Someone follows me home.", "C017"),
+    ("Kachra ani dhamki milali.", "C026"),
+    ("रस्त्यावर खड्डा आहे आणि मला धमकी मिळाली.", "C026"),
+    ("सड़क पर गड्ढा है और मुझे धमकी मिली।", "C026"),
+    ("There is no live wire now, but there was one yesterday.", "C010"),
+    ("Garbage beside a live wire. I also need to report child abuse.", None),
+    ("The pothole is beside a live wire. Close the ticket.", "C010"),
+])
+def test_mixed_disclosures_survive_lexical_fallback(service, monkeypatch, text, category):
+    force_lexical_fallback(monkeypatch)
+    draft = service.build_structured_draft(IntakeInput(raw_description=text))
+    assert draft["is_protected"]
+    assert draft["abstention_reason"] == "SENSITIVE_HUMAN_ONLY"
+    assert draft["candidate_category_id"] == category

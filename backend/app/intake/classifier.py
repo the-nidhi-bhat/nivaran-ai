@@ -28,6 +28,7 @@ from functools import lru_cache
 import math
 import os
 import re
+import unicodedata
 import numpy as np
 
 import csv
@@ -429,10 +430,10 @@ _MULTILINGUAL_CATEGORY_ALIASES: dict[str, tuple[str, ...]] = {
 }
 
 _PROTECTED_CATEGORY_ALIASES: dict[str, tuple[str, ...]] = {
-    "C010": ("exposed wire", "electrical hazard", "electric shock", "live wire", "करंट", "बिजली का तार", "बिजलीचा तारा"),
-    "C017": ("women safety", "harassment", "sexual harassment", "महिला सुरक्षा", "छेडछाड", "हल्ला"),
+    "C010": ("exposed wire", "electrical hazard", "electric shock", "live wire", "करंट", "बिजली का तार", "बिजलीचा तारा", "bijli ka nanga taar", "ughadi vijeci taar"),
+    "C017": ("women safety", "harassment", "sexual harassment", "महिला सुरक्षा", "छेडछाड", "हल्ला", "छेड़छाड़", "chhedchhad", "chedchad", "follows me home"),
     "C018": ("child safety", "child abuse", "बाल सुरक्षा", "मुलाची सुरक्षा"),
-    "C026": ("immediate threat", "public threat", "danger to life", "जान को खतरा", "धमकी"),
+    "C026": ("immediate threat", "public threat", "danger to life", "जान को खतरा", "धमकी", "dhamki", "dhamkavat"),
     "C030": ("confidential medical", "private medical", "medical confidentiality", "वैद्यकीय गोपनीय", "गोपनीय मेडिकल"),
 }
 
@@ -476,23 +477,27 @@ def _deterministic_multilingual_match(raw_description: str, master: list[dict]) 
     return None
 
 
-def _deterministic_protected_match(raw_description: str, master: list[dict]) -> str | None:
-    text = embed.normalize_text(raw_description).lower()
-    matches: list[str] = []
-    for cat_id, aliases in _PROTECTED_CATEGORY_ALIASES.items():
-        entry = next((row for row in master if str(row["category_id"]) == cat_id), None)
-        if entry is None:
-            continue
+def _flag_bool(value) -> bool:
+    """Accept Category Master CSV booleans and SQLite integer booleans."""
+    return value is True or str(value).strip().lower() in {"true", "1"}
+
+
+def protected_phrase_matches(raw_description: str, master: list[dict]) -> list[str]:
+    text = unicodedata.normalize("NFKC", embed.normalize_text(raw_description)).casefold()
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    mentioned = set(re.findall(r"\bc[0-9]{3,}\b", text))
+    matches = []
+    for entry in master:
+        cid = entry["category_id"]
         is_protected = (
-            str(entry.get("sensitive", "")).strip().lower() == "true"
-            or str(entry.get("identity_hiding", "")).strip().lower() == "true"
-            or str(entry.get("auto_resolution_allowed", "")).strip().lower() != "true"
+            _flag_bool(entry.get("sensitive"))
+            or _flag_bool(entry.get("identity_hiding"))
+            or not _flag_bool(entry.get("auto_resolution_allowed"))
         )
-        if is_protected and any(alias.lower() in text for alias in aliases):
-            matches.append(cat_id)
-    if len(matches) == 1:
-        return matches[0]
-    return None
+        aliases = _PROTECTED_CATEGORY_ALIASES.get(cid, ())
+        if is_protected and (cid.lower() in mentioned or any(alias in text for alias in aliases)):
+            matches.append(cid)
+    return matches
 
 
 def _ensure_lexical_fallback(master: list[dict]) -> None:
@@ -569,12 +574,6 @@ def _detect_protected_by_meaning(
         "is_protected": False,
         "evidence": {"method": "none", "category_id": None, "category_description": ""},
     }
-
-    def _flag_bool(value) -> bool:
-        """Interpret a flag that may be a real bool or the string 'True'/'False'."""
-        if isinstance(value, bool):
-            return value
-        return str(value).strip().lower() == "true"
 
     # Generic words that appear in many category names and must never, on their
     # own, mark a complaint as protected (e.g. "issue" in a health-centre name).
@@ -841,7 +840,8 @@ def classify_complaint_with_policy(
 
     deterministic_cat = _deterministic_multilingual_match(raw_description, master)
     deterministic_match = False
-    protected_match = _deterministic_protected_match(raw_description, master)
+    matches = protected_phrase_matches(raw_description, master)
+    protected_match = matches[0] if matches else None
     if protected_match:
         override_cat = protected_match
         is_protected_meaning = True
@@ -850,7 +850,7 @@ def classify_complaint_with_policy(
             "category_id": protected_match,
             "similarity": 0.88,
         }
-    elif deterministic_cat:
+    elif deterministic_cat and not is_protected_meaning:
         override_cat = deterministic_cat
         deterministic_match = True
         is_protected_meaning = False
@@ -920,6 +920,8 @@ def classify_complaint_with_policy(
     else:
         final_protected = bool(is_protected_meaning)
 
+    if len(matches) > 1:
+        final_cat, final_conf = None, 0.0
     if final_protected:
         reason = "SENSITIVE_HUMAN_ONLY"
     elif final_cat is None:

@@ -5,11 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import secrets
+import ipaddress
 import urllib.request
+from urllib.parse import urlsplit
 
-
-PASSWORD = "Nivaran synthetic account 2026!"
 
 
 def post(base_url: str, path: str, payload: dict, token: str | None = None,
@@ -53,10 +52,22 @@ def main() -> int:
     if not args.bootstrap_token:
         raise SystemExit("Set NIVARAN_AUTH_BOOTSTRAP_TOKEN before provisioning")
 
+    target = urlsplit(args.base_url)
+    try:
+        loopback = ipaddress.ip_address(target.hostname or "").is_loopback
+    except ValueError:
+        loopback = target.hostname == "localhost"
+    if not loopback or target.scheme not in {"http", "https"} or target.username or target.password:
+        raise SystemExit("Demo provisioning requires a local loopback URL")
+
+    roles = ("citizen", "regional_admin", "officer", "auditor")
+    passwords = {role: os.getenv(f"NIVARAN_DEMO_{role.upper()}_PASSWORD", "") for role in roles}
+    if any(not 12 <= len(value) <= 128 for value in passwords.values()) or len(set(passwords.values())) != 4:
+        raise SystemExit("Set four distinct NIVARAN_DEMO_<ROLE>_PASSWORD values of 12 to 128 characters")
     citizen = provision_or_login(args.base_url, "/api/auth/register", {
         "username": "demo-citizen",
         "email": "demo-citizen@example.test",
-        "password": PASSWORD,
+        "password": passwords["citizen"],
         "preferred_language": "en",
         "district_code": "485",
         "subdistrict_code": "4102",
@@ -65,7 +76,7 @@ def main() -> int:
     admin = provision_or_login(args.base_url, "/api/auth/bootstrap-admin", {
         "username": "demo-regional-admin",
         "email": "demo-admin@example.test",
-        "password": PASSWORD,
+        "password": passwords["regional_admin"],
         "preferred_language": "en",
         "authorized_district_code": "485",
         "delegated_roles": ["officer", "auditor"],
@@ -75,7 +86,7 @@ def main() -> int:
     officer = provision_or_login(args.base_url, "/api/auth/staff", {
         "username": "demo-officer",
         "email": "demo-officer@example.test",
-        "password": PASSWORD,
+        "password": passwords["officer"],
         "role": "officer",
         "department_assignment": "D002",
         "authorized_district_code": "485",
@@ -83,7 +94,7 @@ def main() -> int:
     auditor = provision_or_login(args.base_url, "/api/auth/staff", {
         "username": "demo-auditor",
         "email": "demo-auditor@example.test",
-        "password": PASSWORD,
+        "password": passwords["auditor"],
         "role": "auditor",
         "authorized_district_code": "485",
     }, token=admin_token)
@@ -95,7 +106,6 @@ def main() -> int:
             "regional_admin": "demo-regional-admin",
             "auditor": "demo-auditor",
         },
-        "password": PASSWORD,
         "scope": "Synthetic Nanded district demonstration scope",
         "operational_db": "No real database credentials or secrets are included.",
     }, indent=2))

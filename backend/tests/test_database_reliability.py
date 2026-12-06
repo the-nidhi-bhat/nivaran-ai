@@ -329,3 +329,29 @@ def test_api_responses_unchanged(tmp_path):
         # Officer without key
         r = client.get('/api/officer/queue')
         assert r.status_code == 401
+
+
+def test_missing_backup_source_preserves_destination(tmp_path):
+    missing, existing = tmp_path / "missing.db", tmp_path / "existing.db"
+    existing.write_bytes(b"existing data")
+    assert not validate_backup(str(missing))
+    with pytest.raises(ValueError, match="not found"):
+        backup_database(str(missing), str(existing))
+    assert not missing.exists()
+    assert existing.read_bytes() == b"existing data"
+
+
+def test_restore_copies_committed_wal_pages(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    source, target = tmp_path / "source.db", tmp_path / "restored.db"
+    with closing(sqlite3.connect(source)) as writer:
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute("PRAGMA wal_autocheckpoint=0")
+        writer.execute("CREATE TABLE sample(value TEXT)")
+        writer.execute("INSERT INTO sample VALUES ('synthetic')")
+        writer.commit()
+        restore_database(str(source), str(target))
+    with closing(sqlite3.connect(target)) as restored:
+        assert restored.execute("SELECT value FROM sample").fetchone() == ("synthetic",)
