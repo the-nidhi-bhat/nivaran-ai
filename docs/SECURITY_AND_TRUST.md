@@ -32,10 +32,12 @@
 
 ### Credential rotation and session revocation
 
-- **Provisioning warning:** this integration branch's legacy
-  `scripts/provision_demo_accounts.py` still contains shared demo credentials
-  and must not be run. The corrected per-account-secret provisioner exists only
-  in the separate security candidate and is not integrated or verified here.
+- **Provisioning:** the release-candidate
+  `scripts/provision_demo_accounts.py` requires four distinct
+  `NIVARAN_DEMO_<ROLE>_PASSWORD` values, restricts the target to a loopback URL,
+  and does not print passwords. The predecessor's shared demo credentials must
+  not be reused. Rotate credentials and revoke sessions for any accounts
+  previously created with that older provisioner before using them.
 - **Known current password:** send `POST /api/auth/password` with the current
   bearer token and `{"password":"<current>","new_password":"<new>"}`.
   Passwords must be 12–128 characters. The response is

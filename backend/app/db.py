@@ -1,9 +1,9 @@
 """SQLite MVP repository. Replace adapter with Postgres before production use."""
 import csv
 from hashlib import sha256
-import shutil
+import time
 import sqlite3
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -500,92 +500,52 @@ def migrate_to_version_6(con: sqlite3.Connection) -> None:
         set_schema_version(con, 6)
 
 
-def validate_backup(backup_path: str) -> bool:
-    """Validate a backup SQLite database using PRAGMA integrity_check.
+def _readonly_snapshot(path: Path) -> sqlite3.Connection:
+    return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
 
-    Returns True if the backup is valid, False otherwise.
-    """
+
+def validate_backup(backup_path: str) -> bool:
+    """Validate an existing SQLite file without creating a missing backup."""
+    path = Path(backup_path)
     try:
-        con = sqlite3.connect(backup_path)
-        try:
-            result = con.execute('PRAGMA integrity_check').fetchone()[0]
-            return result == 'ok'
-        finally:
-            con.close()
-    except sqlite3.Error:
+        if not path.is_file() or not path.stat().st_size:
+            return False
+        with closing(_readonly_snapshot(path)) as db:
+            return db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    except (OSError, sqlite3.Error):
         return False
 
 
 def backup_database(src_path: str, dst_path: str) -> None:
-    """Create a consistent backup of a SQLite database using Connection.backup().
-
-    Works with WAL mode databases. The backup is validated with
-    PRAGMA integrity_check before the function returns.
-
-    Raises:
-        sqlite3.Error: If the source database cannot be read.
-        ValueError: If the backup fails integrity validation.
-    """
-    src = sqlite3.connect(src_path)
-    dst = sqlite3.connect(dst_path)
-    try:
-        src.backup(dst)
-    finally:
-        dst.close()
-        src.close()
-
-    if not validate_backup(dst_path):
-        # Remove invalid backup to avoid leaving a corrupt file
+    """Copy the same validated source snapshot under SQLite's destination transaction."""
+    source, destination = Path(src_path), Path(dst_path)
+    if not source.is_file():
+        raise ValueError(f"Backup file not found: {source}")
+    if not source.stat().st_size:
+        raise ValueError("Backup integrity check failed: empty file")
+    if destination.exists() and source.samefile(destination):
+        raise ValueError("Source and destination identify the same file")
+    with closing(_readonly_snapshot(source)) as src:
+        src.execute("BEGIN")
         try:
-            Path(dst_path).unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise ValueError(f'Backup integrity check failed: {dst_path}')
+            valid = src.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        except sqlite3.DatabaseError as exc:
+            raise ValueError("Backup integrity check failed") from exc
+        if not valid:
+            raise ValueError("Backup integrity check failed")
+        limit = time.monotonic() + 30
+
+        def check_busy(status, remaining, total):
+            if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() >= limit:
+                raise TimeoutError("Destination database remains busy")
+
+        with closing(sqlite3.connect(destination)) as dst:
+            src.backup(dst, pages=256, progress=check_busy, sleep=0.1)
 
 
 def restore_database(backup_path: str, dst_path: str) -> None:
-    """Restore a database from a validated backup file.
-
-    Validates the backup with PRAGMA integrity_check before replacing the
-    destination. On Windows, the destination database file must not have any
-    active connections, otherwise the file replacement will fail.
-
-    Raises:
-        ValueError: If the backup is invalid or missing.
-        sqlite3.Error: If the destination file cannot be replaced.
-    """
-    backup_path = str(backup_path)
-    dst_path = str(dst_path)
-
-    if not Path(backup_path).exists():
-        raise ValueError(f'Backup file not found: {backup_path}')
-
-    if not validate_backup(backup_path):
-        raise ValueError(f'Backup integrity check failed: {backup_path}')
-
-    # Validate destination can be replaced: attempt to open it read-only
-    # to detect active locks on Windows
-    dst_exists = Path(dst_path).exists()
-    if dst_exists:
-        try:
-            test_con = sqlite3.connect(dst_path)
-            test_con.close()
-        except sqlite3.Error as exc:
-            raise ValueError(
-                f'Cannot replace active database {dst_path}: {exc}'
-            ) from exc
-
-    # Replace destination with validated backup
-    shutil.copy2(backup_path, dst_path)
-
-    # Clean up WAL/SHM sidecar files if they exist alongside the destination
-    for suffix in ('-wal', '-shm'):
-        sidecar = Path(dst_path + suffix)
-        if sidecar.exists():
-            try:
-                sidecar.unlink()
-            except OSError:
-                pass
+    """Restore a consistent snapshot, including committed WAL pages, using SQLite locking."""
+    backup_database(backup_path, dst_path)
 
 
 def init_db(db_path: str, data_dir: Path = DEFAULT_DATA_DIR) -> dict:

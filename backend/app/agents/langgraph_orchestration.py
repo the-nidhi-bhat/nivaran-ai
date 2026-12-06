@@ -199,13 +199,14 @@ def intake_node(state: ComplaintState) -> Dict[str, Any]:
             broad_location=state.get("broad_location", ""),
         )
         llm_advisory = {
-            "mode": llm_result.mode,
+            "mode": "invalid_output_fallback" if llm_result.real_call and not llm_result.ok else llm_result.mode,
             "real_call": llm_result.real_call,
             "provider": llm_result.provider,
             "model_id": llm_result.model_id,
             "latency_ms": llm_result.latency_ms,
             "structured": llm_result.structured,
             "error": llm_result.error,
+            "category_output_status": llm_result.category_output_status,
         }
         if llm_result.ok and llm_result.structured:
             s = llm_result.structured
@@ -220,9 +221,9 @@ def intake_node(state: ComplaintState) -> Dict[str, Any]:
                 draft["llm_suggested_category_confidence"] = s.get("confidence", 0.0)
             if s.get("clarifying_questions") and not draft.get("open_questions"):
                 draft["open_questions"] = s["clarifying_questions"]
-            draft["llm_advisory"] = llm_advisory
+        draft["llm_advisory"] = llm_advisory
     except Exception as exc:
-        llm_advisory = {"mode": "error_fallback", "real_call": False, "error": str(exc)[:200]}
+        llm_advisory = {"mode": "error_fallback", "real_call": False, "error": type(exc).__name__}
         draft["llm_advisory"] = llm_advisory
 
     candidate = draft.get("candidate_category_id")

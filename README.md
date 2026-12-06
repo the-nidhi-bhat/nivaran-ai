@@ -63,7 +63,7 @@ From the root of the cloned project:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r backend/requirements.txt
+python -m pip install -r backend/requirements.txt -c backend/constraints-win311-cpu.txt
 $env:NIVARAN_AUTH_BOOTSTRAP_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(48))")
 python -m uvicorn app.main:app --app-dir backend --reload
 ```
@@ -73,6 +73,11 @@ python -m uvicorn app.main:app --app-dir backend --reload
 - Legacy fallback web demo: `http://127.0.0.1:8000/`
 
 The bootstrap token is a one-time secret for provisioning the initial regional administrator through `POST /api/auth/bootstrap-admin`. It has no default and must not be committed or logged. See [the API contract](docs/API_CONTRACT.md) for the request format and scoped staff provisioning rules.
+
+The Windows x64 CPU/Python 3.11 constraints are platform-specific; use the
+unpinned manifest only for other environments until their dependency sets are
+separately resolved.
+
 
 ## Geographic reference asset
 
@@ -138,4 +143,4 @@ The **private `NIVARAN-TEAM-VAULT` Obsidian repo remains separate**. It contains
 
 ## What has not been verified
 
-The backend regression suite passed 266 tests in the isolated local Python 3.11 environment. Genuine human-speech WER/CER, account-authorized Langfuse ingestion and signed-out public trace access, full production-frontend browser acceptance, calibrated SLA prediction, and a complete multi-request public trace remain unverified. Langfuse setup and local-only voice recording instructions are in `docs/LANGFUSE_SETUP.md` and `docs/HUMAN_VOICE_PROTOCOL.md`. See `docs/TEST_REPORT.md` for the exact checked status when this ZIP was built.
+The complete backend regression suite passed 308 tests in the isolated local Python 3.11 environment on 6 December 2026; the later native structured-output correction passed its focused 82-test suite. The frontend production build also passed. A separate development-server smoke check returned HTTP 200 for all 14 implemented Next.js routes. On 7 December, the candidate development frontend and API ran the QA worktree's 34-test Playwright suite: 5 passed, 23 failed and 6 were skipped, so functional browser acceptance is not complete and this is not a 41-view pass. Genuine human-speech WER/CER, authorized Langfuse ingestion and signed-out public trace access, calibrated SLA prediction, and a complete multi-request public trace remain unverified. Langfuse setup and local-only voice recording instructions are in `docs/LANGFUSE_SETUP.md` and `docs/HUMAN_VOICE_PROTOCOL.md`. See `docs/TEST_REPORT.md` for the exact checked status when this ZIP was built.

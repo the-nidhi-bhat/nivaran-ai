@@ -319,3 +319,8 @@ def test_repeated_index_loading_uses_cache(monkeypatch, tmp_path):
     ]
     assert Path(second["stats"]["cache_path"]).is_absolute()
     assert "projects main" not in second["stats"]["cache_path"], "cache must stay outside repo"
+
+
+def test_lexical_tokens_preserve_indic_vowels():
+    from app.retrieval.query import _tokens
+    assert _tokens("पाणी, पानी!") == ["पाणी", "पानी"]

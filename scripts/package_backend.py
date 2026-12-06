@@ -5,13 +5,15 @@ from __future__ import annotations
 import json
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEST = ROOT / "dist" / "nivaran-backend"
+DEFAULT_DEST = ROOT / "dist" / "nivaran-backend"
 
-COPY_DIRS = ("backend", "data", "scripts", "docs", "evals")
+# Evaluation inputs and reports are deliberately excluded from backend handoffs.
+COPY_DIRS = ("backend", "data", "scripts", "docs")
 COPY_FILES = (
     "README.md",
     ".env.example",
@@ -42,6 +44,7 @@ def prune(destination: Path) -> None:
         "evals/train_ids.csv",
         "evals/duplicate_gold_template.csv",
         "evals/evaluation_report.json",
+        "docs/PACKAGE_README.json",
     ):
         path = destination / relative
         if path.is_dir():
@@ -51,7 +54,7 @@ def prune(destination: Path) -> None:
     for path in destination.rglob("*"):
         if path.is_file() and (
             path.suffix in {".sqlite3", ".sqlite3-shm", ".sqlite3-wal", ".db"}
-            or path.name.startswith(".env")
+            or (path.name.startswith(".env") and path.name != ".env.example")
             or path.suffix == ".log"
         ):
             path.unlink()
@@ -61,11 +64,11 @@ def write_openapi(destination: Path) -> None:
     sys.path.insert(0, str(ROOT / "backend"))
     from app.main import create_app
 
-    app = create_app(str(ROOT / ".package-openapi.sqlite3"))
-    spec = app.openapi()
+    with tempfile.TemporaryDirectory(prefix="nivaran-package-openapi-") as temporary:
+        app = create_app(str(Path(temporary) / "openapi.sqlite3"))
+        spec = app.openapi()
     output = destination / "openapi.json"
     output.write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
-    Path(ROOT / ".package-openapi.sqlite3").unlink(missing_ok=True)
 
 
 def write_package_readme(destination: Path) -> None:
@@ -113,6 +116,11 @@ python -m pytest backend\\tests -q
 
 ## Synthetic accounts
 
+Set four distinct 12–128 character values in the process environment:
+`NIVARAN_DEMO_CITIZEN_PASSWORD`, `NIVARAN_DEMO_REGIONAL_ADMIN_PASSWORD`,
+`NIVARAN_DEMO_OFFICER_PASSWORD`, and `NIVARAN_DEMO_AUDITOR_PASSWORD`.
+Do not save these values in this package, `.env.example`, or source control.
+
 ```powershell
 python scripts\\provision_demo_accounts.py --base-url http://127.0.0.1:8001
 ```
@@ -120,24 +128,30 @@ python scripts\\provision_demo_accounts.py --base-url http://127.0.0.1:8001
     (destination / "PACKAGE_README.md").write_text(text, encoding="utf-8")
 
 
-def main() -> int:
-    if DEST.exists():
-        shutil.rmtree(DEST)
-    DEST.mkdir(parents=True)
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_DEST)
+    args = parser.parse_args(argv)
+    destination = args.output_dir.expanduser().resolve()
+    if destination.exists():
+        raise SystemExit(f"Refusing to overwrite existing package: {destination}")
+    destination.mkdir(parents=True)
 
     for directory in COPY_DIRS:
-        copy_tree(ROOT / directory, DEST / directory)
+        copy_tree(ROOT / directory, destination / directory)
     for filename in COPY_FILES:
         source = ROOT / filename
         if source.is_file():
-            shutil.copy2(source, DEST / filename)
+            shutil.copy2(source, destination / filename)
 
-    prune(DEST)
-    write_openapi(DEST)
-    write_package_readme(DEST)
+    prune(destination)
+    write_openapi(destination)
+    write_package_readme(destination)
     print(json.dumps({
-        "package": str(DEST),
-        "openapi": str(DEST / "openapi.json"),
+        "package": str(destination),
+        "openapi": str(destination / "openapi.json"),
     }, ensure_ascii=False))
     return 0
 

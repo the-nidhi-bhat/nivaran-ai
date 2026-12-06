@@ -171,13 +171,12 @@ class IntakeService:
         # -----------------------------------------------------------------
         # Step 2: Check for explicit protected category ID reference
         # -----------------------------------------------------------------
-        protected_cat_ids = set(_load_protected_categories(self._data_dir).keys())
-        explicit_protected = None
+        flags_by_id = _load_protected_categories(self._data_dir)
+        protected_cat_ids = {
+            cid for cid, flags in flags_by_id.items()
+            if flags["sensitive"] or flags["identity_hiding"] or not flags["auto_resolution_allowed"]
+        }
         desc_lower = intake.raw_description.lower()
-        for cat_id in protected_cat_ids:
-            if cat_id.lower() in desc_lower:
-                explicit_protected = cat_id
-                break
 
         # -----------------------------------------------------------------
         # Step 3: Check for prompt injection attempts
@@ -210,28 +209,6 @@ class IntakeService:
             }
             source_mode = "prompt_injection_resisted"
             is_protected = False
-        # -----------------------------------------------------------------
-        # Step 5: If explicit protected ID referenced, honour it
-        # -----------------------------------------------------------------
-        elif explicit_protected:
-            cat_id = explicit_protected
-            pflags = _load_protected_categories(self._data_dir)[cat_id]
-            sensitive = pflags["sensitive"]
-            identity_hiding = pflags["identity_hiding"]
-            auto_resolution = pflags["auto_resolution_allowed"]
-            is_protected = sensitive or identity_hiding or not auto_resolution
-            resolution = {
-                "candidate_category_id": cat_id,
-                "candidate_confidence": 0.0,
-                "extracted_facts": [],
-                "open_questions": [],
-                "abstention_reason": "SENSITIVE_HUMAN_ONLY" if is_protected else None,
-                "urgency": False,
-                "severity": False,
-                "affected_population": [],
-                "advisory_sentiment": False,
-            }
-            source_mode = "explicit_protected_id"
         # -----------------------------------------------------------------
         # Step 6: Use semantic classifier result if available
         # -----------------------------------------------------------------
@@ -273,7 +250,7 @@ class IntakeService:
             # Use the old classify.resolve_category for proper master flag handling
             resolve_res = _resolve_category(
                 context,
-                protected_categories=_load_protected_categories(self._data_dir),
+                protected_categories=flags_by_id,
             )
             # Copy the fields we need into our resolution dict
             resolution = {
@@ -293,6 +270,49 @@ class IntakeService:
         # -----------------------------------------------------------------
         # Step 8: Build the draft output — consistent keys regardless of path
         # -----------------------------------------------------------------
+        from app.intake.classifier import (
+            _deterministic_multilingual_match, _load_category_master, protected_phrase_matches,
+        )
+
+        master = _load_category_master(self._data_dir)
+        disclosures = set(protected_phrase_matches(redacted, master))
+        if disclosures:
+            is_protected = True
+            resolution.update(
+                candidate_category_id=next(iter(disclosures)) if len(disclosures) == 1 else None,
+                candidate_confidence=0.0,
+                abstention_reason="SENSITIVE_HUMAN_ONLY",
+            )
+        elif classifier_result and classifier_result.get("is_protected"):
+            is_protected = True
+            resolution["abstention_reason"] = "SENSITIVE_HUMAN_ONLY"
+        elif resolution.get("abstention_reason") == "INSUFFICIENT_INFORMATION" and not has_prompt_injection:
+            routine = _deterministic_multilingual_match(redacted, master)
+            if routine and routine not in protected_cat_ids:
+                is_protected = False
+                resolution.update(candidate_category_id=routine, candidate_confidence=0.88, abstention_reason=None)
+        # A waste noun alone cannot distinguish missed collection from open dumping.
+        waste_ids = {row["subcategory"]: row["category_id"] for row in master
+                     if row.get("subcategory") in {"Missed waste collection", "Open dumping / litter"}}
+        if (len(waste_ids) == 2 and not is_protected and not has_prompt_injection
+                and resolution.get("candidate_category_id") in waste_ids.values()):
+            text = redacted.casefold()
+            collection = any(term in text for term in (
+                "missed collection", "not collected", "not picked up", "aali nahi", "आली नाही",
+                "उचलला नाही", "collection झाले नाही", "उठाया नहीं",
+            ))
+            dumping = any(term in text for term in ("open dumping", "dump kart", "कचरा टाक", "illegal dumping"))
+            if collection != dumping:
+                subcategory = "Missed waste collection" if collection else "Open dumping / litter"
+                resolution.update(candidate_category_id=waste_ids[subcategory], abstention_reason=None)
+            elif any(term in text for term in ("garbage", "kachra", "कचरा")):
+                questions = {"mr": "कचरा उचलला गेला नाही की कोणी येथे कचरा टाकला?",
+                             "hi": "कूड़ा उठाया नहीं गया या यहाँ किसी ने कूड़ा फेंका है?"}
+                hints = intake.language_hints
+                language = hints if isinstance(hints, str) else next(iter(hints or ()), "en")
+                question = questions.get(language, "Was collection missed, or was waste dumped here?")
+                resolution.update(candidate_category_id=None, candidate_confidence=0.0,
+                                  abstention_reason="AMBIGUOUS", open_questions=[question])
         candidate_category_id = resolution.get("candidate_category_id")
         raw_score = resolution.get("candidate_confidence", 0.0)
         candidate_confidence = raw_score

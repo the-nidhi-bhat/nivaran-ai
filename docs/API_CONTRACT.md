@@ -91,6 +91,14 @@ Private evidence supports restart-persistent versioning, SHA-256 integrity metad
 
 ## Request / response contract
 
+`POST /api/intake/draft` includes advisory-only `llm_advisory.category_output_status`.
+For a parsed local model response, the value is `valid`, `abstained`, `missing`,
+`invalid_identifier`, `invalid_type`, or `invalid_json`. It never exposes an
+unvalidated category value; it is `null` when no local response was parsed.
+`valid` is not policy authorization: the Category Master and deterministic
+workflow remain authoritative, and citizens must explicitly confirm a server
+draft before routing.
+
 Create draft:
 ```json
 {"description":"The water supply pipe has been leaking for several days.","category_id":"C003","broad_location":"Adibatti","district_code":"527","subdistrict_code":"5436","locality_code":"VILLAGE:597533"}
@@ -301,3 +309,9 @@ Protected operational routes and staff agent/business actions require an authent
 These controls provide explicit regional and department scoping, not a claim of complete cross-jurisdiction authorization for every future integration. The frozen V2 geography service is the source for validating identifiers; a missing, ambiguous, or unresolved scope fails closed.
 
 Authentication tables are created by the repeatable additive `auth_schema_migrations` migration on application startup. It does not rebuild or rewrite existing grievance tables or tracking tokens. An incompatible pre-existing authentication table is rejected explicitly instead of being overwritten.
+
+Draft creation, editing and confirmation return 422 when a recognized protected disclosure requires stronger Category Master safeguards than the selected category provides. The client can retain the editable text and ask the citizen to select an appropriately protected category before retrying.
+
+Administrator bootstrap has a separate per-client attempt budget. The sixth attempt within the 15-minute window receives 429 and a Retry-After header.
+
+POST requests under `/api/intake/` and `/api/agent/` accept at most 128 KiB per request body. Larger bodies receive 413 before JSON parsing.
