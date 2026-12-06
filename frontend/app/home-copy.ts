@@ -48,10 +48,11 @@ export const services = [
 ] satisfies [Text, Text][];
 
 export const steps = [
-  [['Describe','समस्या बताएं','समस्या सांगा'],['Write what happened and where.','क्या हुआ और कहां हुआ लिखें।','काय आणि कुठे घडले ते लिहा.']],
-  [['Review','जांचें','तपासा'],['Check the details and confirm your draft.','विवरण जांचें और मसौदे की पुष्टि करें।','तपशील तपासा आणि मसुद्याची पुष्टी करा.']],
-  [['Route','विभाग तय करें','विभाग ठरवा'],['Rules route eligible cases or require human review.','नियम पात्र मामले भेजते हैं या मानवीय समीक्षा तय करते हैं।','नियमांनुसार प्रकरण विभागाकडे किंवा मानवी तपासणीसाठी जाते.']],
-  [['Follow','कार्रवाई देखें','कारवाई पाहा'],['Read recorded actions in your timeline.','समयक्रम में दर्ज कार्रवाई देखें।','घटनाक्रमात नोंदवलेली कारवाई पाहा.']],
+  [['Report','शिकायत करें','तक्रार करा'],['Describe what happened and where.','क्या हुआ और कहां हुआ बताएं।','काय आणि कुठे घडले ते सांगा.']],
+  [['Understand','समझें','समजून घ्या'],['Review editable suggestions or complete the form yourself.','सुझाव जांचें या स्वयं फ़ॉर्म भरें।','सूचना तपासा किंवा स्वतः अर्ज भरा.']],
+  [['Confirm','पुष्टि करें','पुष्टी करा'],['Check the draft and explicitly submit it.','मसौदा जांचकर स्वयं भेजें।','मसुदा तपासून स्वतः सादर करा.']],
+  [['Authorize','अनुमति तय करें','अनुमती ठरवा'],['Category rules route eligible cases or require human review.','श्रेणी के नियम मामले को विभाग या मानवीय समीक्षा के लिए भेजते हैं।','वर्गाच्या नियमांनुसार प्रकरण विभागाकडे किंवा मानवी तपासणीसाठी जाते.']],
+  [['Act','कार्रवाई देखें','कारवाई पाहा'],['Read recorded actions in your timeline.','समयक्रम में दर्ज कार्रवाई देखें।','घटनाक्रमात नोंदवलेली कारवाई पाहा.']],
   [['Verify','पुष्टि करें','खात्री करा'],['Confirm the fix or say what remains unresolved.','समाधान की पुष्टि करें या शेष समस्या बताएं।','दुरुस्तीची खात्री करा किंवा उरलेली समस्या सांगा.']],
 ] satisfies [Text, Text][];
 

@@ -1,426 +1,373 @@
 'use client';
 
-import {useEffect, useRef, useState} from 'react';
 import Link from 'next/link';
-import {FileText, Mic, Save, ShieldCheck} from 'lucide-react';
-import OfflineNotice from '@/components/citizen/OfflineNotice';
-import SaathiConsent from '@/components/citizen/SaathiConsent';
+import {Suspense, useCallback, useEffect, useRef, useState} from 'react';
+import {useSearchParams} from 'next/navigation';
+import CitizenShell from '@/components/citizen/CitizenShell';
+import {useCitizenPortalCopy} from '@/components/citizen/portal-copy';
 import VoiceRecorder from '@/components/citizen/VoiceRecorder';
-import master from '@/data/categories.json';
-import {ApiError, jsonRequest, postIntakeClarify, postIntakeDraft, request, type Category, type DraftResponse, type IntakeDraftResponse} from '@/lib/api';
-import {citizenText, errorPhrase, langIndex, nextSteps, stages, type CitizenPhrase} from '@/lib/citizen-copy';
+import GeographicSelector from '@/components/geography/GeographicSelector';
+import {useResource} from '@/components/account/use-resource';
+import {Alert, Badge, Button, Card, Field, Skeleton} from '@/components/design-system/Primitives';
+import {ApiError, postIntakeClarify, postIntakeDraft, request, type Category, type IntakeDraftResponse} from '@/lib/api';
+import {citizenText, errorPhrase, langIndex, nextSteps, stages} from '@/lib/citizen-copy';
 import {categoryName} from '@/lib/category-name';
-import {copy} from '@/lib/i18n';
-import {useLocale} from '@/lib/locale-context';
+import {caseId, casePath, citizenRead, citizenWrite, type CitizenCase} from '@/lib/citizen-portal';
+import {geoKinds, incidentFields, resolveGeography, searchGeography, type GeographicSelection} from '@/lib/geography';
+import SaathiPanel from '@/components/citizen/SaathiPanel';
 import {deleteDraft, listDrafts, saveDraft, type OfflineDraft} from '@/lib/offline';
-import styles from './service.module.css';
 
-export default function Citizen() {
-  const {locale} = useLocale();
-  const t = citizenText(locale);
-  const labels = copy(locale);
-  const [categories, setCategories] = useState<Category[]>(master);
-  const [cached, setCached] = useState(false);
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('');
-  const [location, setLocation] = useState('');
-  const [online, setOnline] = useState(true);
-  const [assisted, setAssisted] = useState(false);
-  const [consent, setConsent] = useState(false);
-  const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState<DraftResponse|null>(null);
-  const [status, setStatus] = useState('');
-  const [error, setError] = useState<CitizenPhrase|null>(null);
-  const [notice, setNotice] = useState<CitizenPhrase|null>(null);
-  const [busy, setBusy] = useState(false);
-  const [stored, setStored] = useState<OfflineDraft[]>([]);
-  const [localId, setLocalId] = useState<string|null>(null);
-  const [requestId, setRequestId] = useState<string>('');
-  const [requestSecret, setRequestSecret] = useState<string>('');
-  const [voiceOpen, setVoiceOpen] = useState(false);
-  const [intake, setIntake] = useState<IntakeDraftResponse|null>(null);
-  const [intakeBusy, setIntakeBusy] = useState(false);
-  const [intakeError, setIntakeError] = useState<CitizenPhrase|null>(null);
-  const [clarification, setClarification] = useState('');
-  const [clarifyBusy, setClarifyBusy] = useState(false);
-  const intakeAbortRef = useRef<AbortController | null>(null);
-  const panel = useRef<HTMLHeadingElement>(null);
-  const previousStep = useRef(step);
+type Codes = Pick<CitizenCase,'district_code'|'subdistrict_code'|'locality_code'>;
+const idempotency = () => ({request_id:crypto.randomUUID(),request_secret:crypto.randomUUID()});
+const readCategories = (signal:AbortSignal) => request<Category[]>('/api/categories',{signal});
+const locationText = (value: GeographicSelection) => geoKinds.flatMap(kind => value[kind]?.name ? [value[kind]!.name] : []).join(' / ');
+
+async function restoreLocation(value: Codes, signal: AbortSignal) {
+  const level = value.locality_code ? 'locality' : value.subdistrict_code ? 'subdistrict' : 'district';
+  const code = value.locality_code ?? value.subdistrict_code ?? value.district_code;
+  if (!code) return {};
+  const hits = await searchGeography(code,1,signal);
+  const hit = hits.items.find(item=>item.entity_type===level && item.code===code);
+  if (!hit) return {};
+  const selected = await resolveGeography(hit,signal);
+  if (selected.district?.code !== value.district_code || (selected.subdistrict?.code ?? null)!==(value.subdistrict_code ?? null) ||
+      (selected.locality?.code ?? null)!==(value.locality_code ?? null)) return {};
+  return selected;
+}
+
+function Report({token,expire,userId}:{token:string;expire:()=>void;userId:number}) {
+  const {t,locale,date,easyMode,setEasyMode} = useCitizenPortalCopy();
+  const c = citizenText(locale);
+  const selectedDraft = useSearchParams().get('draft')?.toUpperCase() ?? '';
+  const [stage,setStage] = useState<'input'|'review'|'confirm'|'receipt'>('input');
+  const [description,setDescription] = useState('');
+  const [original,setOriginal] = useState('');
+  const [category,setCategory] = useState('');
+  const [landmark,setLandmark] = useState('');
+  const [location,setLocation] = useState<GeographicSelection>({});
+  const [savedCodes,setSavedCodes] = useState<Codes>({});
+  const [draft,setDraft] = useState('');
+  const [receipt,setReceipt] = useState<CitizenCase>();
+  const [consent,setConsent] = useState(false);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const [notice,setNotice] = useState('');
+  const [advice,setAdvice] = useState<IntakeDraftResponse>();
+  const [answer,setAnswer] = useState('');
+  const [analysis,setAnalysis] = useState(false);
+  const [advisorConsent,setAdvisorConsent] = useState(false);
+  const [voiceOpen,setVoiceOpen] = useState(false);
+  const [evidence,setEvidence] = useState<File>();
+  const [uploaded,setUploaded] = useState('');
+  const [categoryRetry,setCategoryRetry] = useState(0);
+  const [resumePending,setResumePending] = useState(true);
+  const [resumeFailed,setResumeFailed] = useState(false);
+  const [resumeRetry,setResumeRetry] = useState(0);
+  const [helperConsent,setHelperConsent] = useState('');
+  const [helperSent,setHelperSent] = useState(false);
+  const [online,setOnline] = useState(true);
+  const [localDrafts,setLocalDrafts] = useState<OfflineDraft[]>([]);
+  const [localId,setLocalId] = useState('');
   const sending = useRef(false);
-
-  useEffect(() => {
-    setRequestId(id => id || crypto.randomUUID());
-    setRequestSecret(s => s || crypto.randomUUID());
-    const controller = new AbortController();
-    request<Category[]>('/api/categories', {signal:controller.signal}).then(items => {
-      if (Array.isArray(items) && items.length) setCategories(items);
-      else setCached(true);
-    }).catch(() => {
-      if (!controller.signal.aborted) setCached(true);
-    });
-    listDrafts().then(setStored).catch(() => setNotice('storage'));
-    const showRecorder = () => { if (window.location.hash === '#voice-reporting') setVoiceOpen(true); };
-    showRecorder();
-    window.addEventListener('hashchange', showRecorder);
-    return () => { controller.abort(); window.removeEventListener('hashchange', showRecorder); };
-  }, []);
-  useEffect(() => {
-    if (previousStep.current !== step) panel.current?.focus();
-    previousStep.current = step;
-  }, [step]);
-  const chosen = categories.find(item => item.category_id === category);
+  const draftKey = useRef<ReturnType<typeof idempotency> | undefined>(undefined);
+  const pendingFields = useRef<object | undefined>(undefined);
+  const analysisKey = useRef<ReturnType<typeof idempotency> | undefined>(undefined);
+  const analysisAbort = useRef<AbortController | undefined>(undefined);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const categories = useResource(useCallback((signal:AbortSignal)=>readCategories(signal),[categoryRetry]));
+  const chosen = categories?.data?.find(item=>item.category_id===category);
   const protectedCase = Boolean(chosen?.sensitive || chosen?.identity_hiding);
-  const missing = description.trim().length < 12 ? 'description' : !chosen ? 'category' : location.trim().length < 2 ? 'location' : null;
-  const valid = missing === null;
-  function explainMissing() {
-    if (missing === null) return;
-    setError(({description:'needDescription', category:'needCategory', location:'needLocation'} as const)[missing]);
-    document.getElementById('complaint-' + missing)?.focus();
-  }
+  const broad = landmark.trim() || locationText(location).slice(0,120);
+  const canonical = {...savedCodes,...incidentFields(location)};
+  const valid = description.trim().length>=12 && Boolean(chosen) && broad.length>=2;
+  const statusLabel = (status:string) => stages[status]?.[langIndex[locale]] ?? status;
+  const loadDepartment = useCallback((signal:AbortSignal) => request<{department_id:string;department_name:string}[]>('/api/departments',{signal}),[]);
+  const departments = useResource(receipt?.status==='ASSIGNED' && receipt.department_id ? loadDepartment : null);
+  const next = (value:typeof stage) => {setStage(value);requestAnimationFrame(()=>heading.current?.focus());};
 
-  function applyIntakeDraft(next: IntakeDraftResponse | null) {
-    setIntake(next);
-    const d = next?.editable_draft;
-    if (!d) return;
-    if (typeof d.description === 'string' && d.description.trim()) setDescription(d.description);
-    if (typeof d.broad_location === 'string' && d.broad_location.trim()) setLocation(d.broad_location);
-    if (typeof d.category_id === 'string' && d.category_id.trim()) setCategory(d.category_id);
-  }
+  useEffect(()=>{
+    let active=true;
+    listDrafts().then(rows=>{if(active)setLocalDrafts(rows.filter(item=>item.owner_id===userId));}).catch(()=>{});
+    return ()=>{active=false;};
+  },[userId]);
 
-  async function analyzeDraft() {
-    if (intakeBusy || clarifyBusy) return;
-    if (description.trim().length < 12) {
-      setError('needDescription');
-      setIntakeError(null);
-      document.getElementById('complaint-description')?.focus();
-      return;
-    }
-    intakeAbortRef.current?.abort();
-    const controller = new AbortController();
-    intakeAbortRef.current = controller;
-    const timeoutId = window.setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), 90000);
-    setIntakeBusy(true);
-    setIntakeError(null);
-    setError(null);
+  async function saveLocal() {
+    if (!valid || !chosen || protectedCase || helperConsent || draft || sending.current) return;
     try {
-      const rid = requestId || crypto.randomUUID();
-      const rsec = requestSecret || crypto.randomUUID();
-      if (!requestId) setRequestId(rid);
-      if (!requestSecret) setRequestSecret(rsec);
-      const res = await postIntakeDraft({
-        description: description.trim(),
-        category_id: category || undefined,
-        broad_location: location.trim() || undefined,
-        language: locale,
-        request_id: rid,
-        request_secret: rsec,
-      }, controller.signal);
-      setIntake(res);
-      const suggested = res.category_suggestion?.category_id;
-      if (suggested && !category) setCategory(suggested);
-    } catch (e) {
-      if (e instanceof Error && e.name === 'TimeoutError') setIntakeError('timedOut');
-      else if (e instanceof Error && e.name === 'AbortError') setIntakeError('cancelled');
-      else setIntakeError('intakeFailed');
-    } finally {
-      window.clearTimeout(timeoutId);
-      if (intakeAbortRef.current === controller) intakeAbortRef.current = null;
-      setIntakeBusy(false);
-    }
+      const id=localId || crypto.randomUUID();
+      await saveDraft({id,owner_id:userId,description,category_id:category,broad_location:broad,created_at:new Date().toISOString(),...canonical});
+      setLocalId(id);setLocalDrafts((await listDrafts()).filter(item=>item.owner_id===userId));setNotice(c('saved'));
+    } catch {setError(c('storage'));}
   }
 
-  async function clarifyDraft() {
-    const answer = clarification.trim();
-    if (!answer || intakeBusy || clarifyBusy) return;
-    if (description.trim().length < 12) {
-      setError('needDescription');
-      document.getElementById('complaint-description')?.focus();
-      return;
-    }
-    intakeAbortRef.current?.abort();
-    const controller = new AbortController();
-    intakeAbortRef.current = controller;
-    const timeoutId = window.setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), 90000);
-    setClarifyBusy(true);
-    setIntakeError(null);
-    setError(null);
-    try {
-      const rid = requestId || crypto.randomUUID();
-      const rsec = requestSecret || crypto.randomUUID();
-      if (!requestId) setRequestId(rid);
-      if (!requestSecret) setRequestSecret(rsec);
-      const res = await postIntakeClarify({
-        description: description.trim(),
-        clarification_response: answer,
-        category_id: category || undefined,
-        broad_location: location.trim() || undefined,
-        language: locale,
-        request_id: rid,
-        request_secret: rsec,
-      }, controller.signal);
-      setIntake(res);
-      applyIntakeDraft(res);
-      setClarification('');
-    } catch (e) {
-      if (e instanceof Error && e.name === 'TimeoutError') setIntakeError('timedOut');
-      else if (e instanceof Error && e.name === 'AbortError') setIntakeError('cancelled');
-      else setIntakeError('intakeFailed');
-    } finally {
-      window.clearTimeout(timeoutId);
-      if (intakeAbortRef.current === controller) intakeAbortRef.current = null;
-      setClarifyBusy(false);
-    }
+  function resumeLocal(item:OfflineDraft) {
+    if (item.owner_id!==userId || draft || helperConsent) return;
+    setDescription(item.description);setOriginal(item.description);setCategory(item.category_id);setLandmark(item.broad_location);setLocation({});
+    setSavedCodes({district_code:item.district_code,subdistrict_code:item.subdistrict_code,locality_code:item.locality_code});setLocalId(item.id);
   }
 
-  async function save() {
-    setError(null);
-    setNotice(null);
-    if (!valid) { explainMissing(); return; }
-    if (protectedCase) { setError('protected'); return; }
-    setBusy(true);
+  function handle(error: unknown) {
+    if (error instanceof ApiError && error.status===401) expire();
+    else setError(c(errorPhrase(error)));
+  }
+
+  useEffect(() => {
+    const sync = () => setOnline(navigator.onLine);
+    sync();
+    const showVoice = () => {if(window.location.hash==='#voice-reporting') setVoiceOpen(true);};
+    showVoice();
+    window.addEventListener('online',sync);
+    window.addEventListener('offline',sync);
+    window.addEventListener('hashchange',showVoice);
+    return () => {
+      window.removeEventListener('online',sync);
+      window.removeEventListener('offline',sync);
+      window.removeEventListener('hashchange',showVoice);
+      analysisAbort.current?.abort();
+    };
+  },[]);
+  useEffect(() => {
+    const query = selectedDraft;
+    if (!caseId(query)) {setResumePending(false);return;}
+    const controller=new AbortController();
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(18000)]);
+    setResumePending(true);setResumeFailed(false);
+    void citizenRead<CitizenCase>(token,casePath(query),signal).then(async data => {
+      if (controller.signal.aborted) return;
+      if (data.status!=='DRAFT' || !data.description) {setResumeFailed(true);return;}
+      setDraft(query);setStage('input');setConsent(false);
+      setDescription(data.description);
+      setOriginal(data.description);
+      setCategory(data.category_id);
+      setLandmark(data.broad_location);
+      setSavedCodes({district_code:data.district_code,subdistrict_code:data.subdistrict_code,locality_code:data.locality_code});
+      const chain=await restoreLocation(data,signal).catch(()=>({}));
+      if (!controller.signal.aborted) setLocation(chain);
+    }).catch(error=> {
+      if (controller.signal.aborted) return;
+      if (error instanceof ApiError && error.status===401) expire();
+      else setResumeFailed(true);
+    }).finally(()=>{if(!controller.signal.aborted)setResumePending(false);});
+    return ()=>controller.abort();
+  },[token,expire,resumeRetry,selectedDraft]);
+
+  async function analyze(clarify=false) {
+    if (analysisAbort.current || !advisorConsent || description.trim().length<12 || (clarify && !answer.trim())) return;
+    const controller=new AbortController();
+    analysisAbort.current=controller;setAnalysis(true);setError('');
+    const recorded=description.trim();
+    if (!original) setOriginal(recorded);
     try {
-      const id = localId ?? crypto.randomUUID();
-      const rid = requestId || crypto.randomUUID();
-      const rsec = requestSecret || crypto.randomUUID();
-      if (!requestId) setRequestId(rid);
-      if (!requestSecret) setRequestSecret(rsec);
-      await saveDraft({id, request_id: rid, request_secret: rsec, description, category_id:category, broad_location:location, created_at:new Date().toISOString()});
-      setLocalId(id);
-      setStored(await listDrafts());
-      setNotice('saved');
-    } catch { setError('storage'); }
-    finally { setBusy(false); }
+      analysisKey.current ??= idempotency();
+      const body={description:recorded,category_id:category||undefined,broad_location:broad||undefined,language:locale,...analysisKey.current};
+      const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(90000)]);
+      const result=clarify ? await postIntakeClarify({...body,clarification_response:answer.trim()},signal) : await postIntakeDraft(body,signal);
+      if (!signal.aborted) {setAdvice(result);setAnswer('');}
+    } catch(error) {
+      setError(c(error instanceof Error && error.name==='TimeoutError'?'timedOut':
+        error instanceof Error && error.name==='AbortError'?'cancelled':'intakeFailed'));
+    } finally {analysisAbort.current=undefined;setAnalysis(false);}
   }
   function review() {
-    setNotice(null);
-    if (!valid) { explainMissing(); return; }
-    setError(null);
-    setConsent(false);
-    setStep(1);
+    if (!valid) {
+      setError(c(description.trim().length<12?'needDescription':!chosen?'needCategory':'needLocation'));
+      return;
+    }
+    if (!original) setOriginal(description.trim());
+    setConsent(false);setError('');next('review');
   }
-  async function prepare() {
-    if (!valid || !online || sending.current) return;
-    sending.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      let rid = requestId || crypto.randomUUID();
-      let rsec = requestSecret || crypto.randomUUID();
-      if (!requestId) setRequestId(rid);
-      if (!requestSecret) setRequestSecret(rsec);
-      const normalizedLocation = location.trim();
-      const locationLower = normalizedLocation.toLowerCase();
-      const incidentScope =
-        locationLower.includes('belagavi') || locationLower.includes('belgaum') || locationLower.includes('gokak')
-          ? {
-              district_code: '527',
-              ...(locationLower.includes('gokak') ? {subdistrict_code: '5436'} : {}),
-            }
-          : locationLower.includes('nanded')
-            ? {district_code: '485'}
-            : {};
-      const body = {
-        description:description.trim(),
-        category_id:category,
-        broad_location:normalizedLocation,
-        ...incidentScope,
-        request_id: rid,
-        request_secret: rsec,
-      };
-      let current: DraftResponse;
-      try {
-        current = await request<DraftResponse>('/api/grievances', {
-          ...jsonRequest('POST', body),
-          signal:AbortSignal.timeout(15000),
-        });
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 409 && /request_id conflicts/.test(e.message)) {
-          rid = crypto.randomUUID();
-          rsec = crypto.randomUUID();
-          setRequestId(rid);
-          setRequestSecret(rsec);
-          current = await request<DraftResponse>('/api/grievances', {
-            ...jsonRequest('POST', {...body, request_id: rid, request_secret: rsec}),
-            signal:AbortSignal.timeout(15000),
-          });
-        } else {
-          throw e;
+  async function operation(action:()=>Promise<void>) {
+    if (!online || sending.current) return;
+    sending.current=true;setBusy(true);setError('');setNotice('');
+    try {await action();} catch(error) {handle(error);} finally {sending.current=false;setBusy(false);}
+  }
+  async function upload(id:string) {
+    if (!evidence || uploaded) return;
+    const form=new FormData();
+    form.append('file',evidence);
+    const result=await request<{evidence_id:string}>('/api/private-evidence/cases/'+encodeURIComponent(id),{
+      method:'POST',headers:{Authorization:`Bearer ${token}`},body:form,signal:AbortSignal.timeout(30000),
+    });
+    if (!result.evidence_id) throw new Error('Invalid evidence acknowledgement');
+    setUploaded(result.evidence_id);
+    setEvidence(undefined);
+  }
+  function prepare() {
+    if (!valid) return;
+    void operation(async () => {
+      const fields={description:description.trim(),category_id:category,broad_location:broad,
+        district_code:canonical.district_code??null,subdistrict_code:canonical.subdistrict_code??null,locality_code:canonical.locality_code??null};
+      if (helperConsent) {
+        if (protectedCase) throw new ApiError('Protected category',403);
+        const clean=Object.fromEntries(Object.entries(fields).filter(([,value])=>value!==null));
+        const result=await citizenWrite<{status:string;grievance_id:string}>(token,
+          '/api/saathi/consents/'+encodeURIComponent(helperConsent)+'/draft','POST',{action:'create',fields:clean});
+        if (result.status!=='DRAFT' || !caseId(result.grievance_id)) throw new Error('Invalid draft response');
+        setDraft(result.grievance_id);setHelperSent(true);return;
+      }
+      let id=draft;
+      if (id) await citizenWrite(token,casePath(id),'PATCH',fields);
+      else {
+        draftKey.current ??= idempotency();
+        pendingFields.current ??= fields;
+        let result: {status:string;grievance_id:string};
+        try {
+          result=await citizenWrite(token,'/api/grievances','POST',{...pendingFields.current,...draftKey.current});
+        } catch(error) {
+          if (error instanceof ApiError && error.status===422) pendingFields.current=undefined;
+          throw error;
         }
+        if (result.status!=='DRAFT' || !caseId(result.grievance_id)) throw new Error('Invalid draft response');
+        id=result.grievance_id;setDraft(id);
+        if (JSON.stringify(pendingFields.current)!==JSON.stringify(fields)) await citizenWrite(token,casePath(id),'PATCH',fields);
       }
-      if (!current.grievance_id || !current.citizen_token || current.status !== 'DRAFT') throw Error();
-      setDraft(current);
-      setStep(2);
-    } catch (e) { setError(errorPhrase(e)); }
-    finally { sending.current = false; setBusy(false); }
+      await upload(id);setConsent(false);next('confirm');
+    });
   }
-  async function submit() {
-    if (!consent || !draft || !online || sending.current) return;
-    sending.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      const current = draft;
-      const path = '/api/grievances/' + encodeURIComponent(current.grievance_id);
-      let confirmed;
+  function submit() {
+    if (!draft || !consent || helperConsent) return;
+    void operation(async () => {
+      let confirmed: CitizenCase;
       try {
-        confirmed = await request<{status:string}>(path + '/confirm', {
-          ...jsonRequest('POST', {citizen_token:current.citizen_token}), signal:AbortSignal.timeout(15000),
-        });
-      } catch (e) {
-        if (!(e instanceof ApiError) || e.status !== 409) throw e;
-        confirmed = await request<{status:string}>(path, {headers:{'X-Citizen-Token':current.citizen_token}, signal:AbortSignal.timeout(15000)});
-        if (confirmed.status === 'DRAFT') throw e;
+        await citizenWrite(token,casePath(draft)+'/confirm','POST',{});
+        confirmed=await citizenRead<CitizenCase>(token,casePath(draft),AbortSignal.timeout(15000));
+      } catch(error) {
+        if (error instanceof ApiError && [401,403,404,422].includes(error.status)) throw error;
+        confirmed=await citizenRead<CitizenCase>(token,casePath(draft),AbortSignal.timeout(15000));
+        if (confirmed.status==='DRAFT' || !confirmed.confirmed_at) throw error;
       }
-      if (!confirmed.status || confirmed.status === 'DRAFT') throw Error();
-      setStatus(confirmed.status);
-      setStep(3);
-      setRequestId(crypto.randomUUID());
-      setRequestSecret(crypto.randomUUID());
-      if (localId) {
-        try { await deleteDraft(localId); setStored(await listDrafts()); }
-        catch { setNotice('storage'); }
-      }
-    } catch (e) { setError(errorPhrase(e)); }
-    finally { sending.current = false; setBusy(false); }
+      if (!confirmed.confirmed_at || confirmed.status==='DRAFT' || confirmed.grievance_id!==draft) throw new Error('Missing confirmation');
+      setReceipt(confirmed);next('receipt');
+      if(localId) {try {await deleteDraft(localId);} catch {setNotice(c('storage'));}}
+    });
   }
-  function resume(item:OfflineDraft) {
-    setDescription(item.description);
-    setLocation(item.broad_location);
-    setCategory(item.category_id);
-    setLocalId(item.id);
-    setRequestId(item.request_id || crypto.randomUUID());
-    setRequestSecret(item.request_secret || crypto.randomUUID());
-    setConsent(false);
-    setAssisted(false);
-    setNotice(null);
-    setError(null);
-    setIntake(null);
-    setIntakeError(null);
-    setClarification('');
-    panel.current?.focus();
+  function clarifyAssisted() {
+    if (!helperConsent || description.trim().length<12) return;
+    void operation(async()=>{
+      await citizenWrite(token,'/api/saathi/consents/'+encodeURIComponent(helperConsent)+'/draft','POST',{
+        action:'clarify',fields:{description:description.trim()},
+      });
+      setNotice(t('Saved draft. Confirmation is required.'));
+    });
   }
-  const steps = [t('describe'), t('review'), t('submit'), t('receipt')];
-  return <main className={styles.page}>
-    <header className={styles.intro}><p className={styles.kicker}>NIVARAN / SETU</p><h1>{step===0?t('question'):step===3?t('submitted'):steps[step]}</h1><p>{t('demo')}</p></header>
-    <ol className={styles.progress}>{steps.map((label,i) => <li key={i} aria-current={step===i?'step':undefined}><b>{i+1}</b>{label}</li>)}</ol>
-    <div className={styles.grid}><section className={styles.panel}>
-      <h2 ref={panel} tabIndex={-1}>{steps[step]}</h2>
-      <div hidden><OfflineNotice onChange={setOnline}/></div>
-      {!online && <p role="status" className={styles.note}>{t('offline')}</p>}
-      {step===0 && <form onSubmit={event => {event.preventDefault(); review();}} noValidate>
-        <fieldset disabled={busy}><label className={styles.field}>{labels.record}<textarea id="complaint-description" required rows={5} maxLength={4000} aria-describedby="issue-hint" aria-invalid={error==='needDescription'} value={description} onChange={e=>{setDescription(e.target.value);setError(null);}}/></label>
-          <p id="issue-hint">{t('hint')} {t('example')}</p>
-          <details id="voice-reporting" className={styles.details} open={voiceOpen} onToggle={e=>setVoiceOpen(e.currentTarget.open)}>
-            <summary><Mic size={19} aria-hidden="true"/> {t('voice')}</summary>
-            <p>{t('voiceHelp')}</p>
-            <VoiceRecorder
-              locale={locale}
-              disabled={busy || intakeBusy || clarifyBusy}
-              onTranscript={(text) => {
-                setDescription(prev => {
-                  const next = prev.trim() ? `${prev.trim()}\n${text.trim()}` : text.trim();
-                  return next.slice(0, 4000);
-                });
-                setError(null);
-              }}
-            />
-          </details>
-          <label className={styles.field}>{labels.category}<select id="complaint-category" required value={chosen?.category_id ?? ''} aria-invalid={error==='needCategory'} onChange={e=>{setCategory(e.target.value);setError(null);}}>
-            <option value="">{t('choose')}</option>{categories.map(c=><option value={c.category_id} key={c.category_id}>{categoryName(c,locale)}</option>)}
-          </select></label><p>{cached?t('cached'):t('catHelp')}</p>
-          {protectedCase && <p className={styles.note}>{t('protected')}</p>}
-          <label className={styles.field}>{t('place')}<input id="complaint-location" required maxLength={120} aria-invalid={error==='needLocation'} value={location} onChange={e=>{setLocation(e.target.value);setError(null);}}/></label>
 
-          {(intakeBusy || intakeError || intake) && <section className={styles.details} aria-labelledby="intake-draft-heading" aria-busy={intakeBusy}>
-            <h3 id="intake-draft-heading" style={{marginTop: 0}}>{t('intakeResult')}</h3>
-            <p className="micro">{t('analyzeHelp')} {t('intakeNoAuto')}</p>
-            {(intakeBusy || clarifyBusy) && <p role="status" className="micro">{t('analyzing')} <button type="button" className="button small secondary" style={{marginLeft:8}} onClick={() => intakeAbortRef.current?.abort()}>{t('stopAnalysis')}</button></p>}
-            {intakeError && <p role="alert" className={styles.error}>{t(intakeError)}</p>}
-            {intake && !intakeBusy && <>
-              {intake.structured_extraction?.is_protected && <p className={styles.note}>{t('intakeProtected')}</p>}
-              <dl className={styles.facts}>
-                {intake.structured_extraction?.normalized_description && <><dt>{labels.record}</dt><dd>{String(intake.structured_extraction.normalized_description)}</dd></>}
-                {intake.category_suggestion?.category_id && <><dt>{t('intakeCategory')}</dt><dd>
-                  {categoryName(categories.find(c => c.category_id === intake.category_suggestion?.category_id) || {category_id: intake.category_suggestion.category_id, category: intake.category_suggestion.category_id, subcategory: '', sensitive: 0, identity_hiding: 0}, locale)}
-                  {typeof intake.category_suggestion.confidence === 'number' ? ` (${Math.round(intake.category_suggestion.confidence * 100)}%)` : ''}
-                  {intake.category_suggestion.abstention_reason ? ` · ${String(intake.category_suggestion.abstention_reason)}` : ''}
-                  {' '}
-                  <button type="button" className="button small secondary" onClick={() => { const id = intake.category_suggestion?.category_id; if (id) { setCategory(id); setError(null); } }}>{t('intakeApply')}</button>
-                </dd></>}
-                {Array.isArray(intake.missing_fields) && intake.missing_fields.length > 0 && <><dt>{t('intakeMissing')}</dt><dd>{intake.missing_fields.join(', ')}</dd></>}
-                {Array.isArray(intake.open_questions) && intake.open_questions.length > 0 && <><dt>{t('intakeQuestions')}</dt><dd><ul style={{margin: 0, paddingLeft: 18}}>{intake.open_questions.map((q, i) => <li key={i}>{String(q)}</li>)}</ul></dd></>}
-                {intake.structured_extraction?.urgency != null && <><dt>Urgency</dt><dd>{String(intake.structured_extraction.urgency)}</dd></>}
-                {intake.structured_extraction?.severity != null && <><dt>Severity</dt><dd>{String(intake.structured_extraction.severity)}</dd></>}
-              </dl>
-              {intake.llm_advisory && (() => {
-                const a = intake.llm_advisory;
-                const s = (a.structured || {}) as Record<string, unknown>;
-                const summaryGrounding = typeof s.summary_grounding === 'string' ? s.summary_grounding : '';
-                const summary = (typeof s.summary === 'string' && summaryGrounding !== 'unverified_non_latin') ? s.summary : '';
-                const issue = typeof s.issue_type === 'string' ? s.issue_type : '';
-                const detected = typeof s.detected_language === 'string' ? s.detected_language : '';
-                const isReal = a.real_call === true && a.mode === 'llm_inference';
-                const isFallback = !isReal;
-                return (
-                  <div className={styles.note} style={{marginTop: 10}} aria-label={t('llmAdvisory')}>
-                    <strong>{t('llmAdvisory')}</strong>
-                    <p className="micro" style={{margin: '4px 0'}}>{t('llmAdvisoryHelp')}</p>
-                    <p className="micro" style={{margin: '4px 0'}}>
-                      {isReal ? t('llmModeReal') : t('llmModeFallback')}
-                      {a.model_id ? ` · ${a.model_id}` : ''}
-                      {typeof a.latency_ms === 'number' ? ` · ${Math.round(a.latency_ms)}ms` : ''}
-                    </p>
-                    {a.error ? <p className="micro" role="status">{t('llmError')}: {String(a.error)}</p> : null}
-                    {summary ? <p><strong>{t('llmSummary')}:</strong> {summary}</p> : null}
-                    {issue ? <p className="micro"><strong>{t('llmIssue')}:</strong> {issue}{detected ? ` (${detected})` : ''}</p> : null}
-                    {Array.isArray(s.missing_information) && s.missing_information.length > 0 ? (
-                      <p className="micro"><strong>{t('intakeMissing')}:</strong> {s.missing_information.map(String).join(', ')}</p>
-                    ) : null}
-                  </div>
-                );
-              })()}
-              {intake.editable_draft && <div className={styles.actions} style={{marginTop: 8}}>
-                <button type="button" className="button small secondary" onClick={() => applyIntakeDraft(intake)}>{t('intakeApplyDraft')}</button>
-                <span className="micro">{t('intakeEdited')}</span>
-              </div>}
-              {(Array.isArray(intake.open_questions) && intake.open_questions.length > 0 || Array.isArray(intake.missing_fields) && intake.missing_fields.length > 0) && (
-                <div style={{marginTop: 10, display: 'grid', gap: 8}}>
-                  <label className={styles.field}>{t('clarifyLabel')}
-                    <textarea rows={3} maxLength={2000} value={clarification} onChange={e => setClarification(e.target.value)} placeholder={t('clarifyPlaceholder')} disabled={clarifyBusy || intakeBusy}/>
-                  </label>
-                  <div>
-                    <button type="button" className="button small" onClick={clarifyDraft} disabled={clarifyBusy || intakeBusy || !clarification.trim()}>
-                      {t(clarifyBusy ? 'clarifying' : 'clarifySend')}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </>}
-          </section>}
-
-          {locale==='en' ? <SaathiConsent label={t('helper')} assisted={assisted} onChange={setAssisted}/> :
-            <><label className={styles.check}><input type="checkbox" checked={assisted} onChange={e=>setAssisted(e.target.checked)}/>{t('helper')}</label>{assisted && <p>{t('helperInfo')}</p>}</>}
-          <div className={styles.actions}>
-            <button className={styles.primary}>{t('proceed')}</button>
-            <button type="button" onClick={analyzeDraft} disabled={intakeBusy || clarifyBusy || busy}><ShieldCheck size={17} aria-hidden="true"/>{t(intakeBusy ? 'analyzing' : 'analyze')}</button>
-            <button type="button" disabled={protectedCase} onClick={save}><Save size={17} aria-hidden="true"/>{t('save')}</button>
-          </div>
-        </fieldset></form>}
-      {(step===1 || step===2) && <><p>{t(step===1?'reviewHelp':'routeHelp')}</p><dl className={styles.facts}><dt>{labels.record}</dt><dd>{description}</dd><dt>{labels.category}</dt><dd>{chosen && categoryName(chosen,locale)}</dd><dt>{t('place')}</dt><dd>{location}</dd></dl>
-        {protectedCase && <p className={styles.note}>{t('protected')}</p>}</>}
-      {step===1 && <div className={styles.actions}><button disabled={busy||!online} className={styles.primary} onClick={prepare}>{t(busy?'wait':'prepare')}</button><button disabled={busy} onClick={()=>{setStep(0);setError(null);}}>{t('edit')}</button></div>}
-      {step===2 && <>
-        <label className={styles.check}><input type="checkbox" disabled={busy} checked={consent} onChange={e=>setConsent(e.target.checked)}/>{t('confirm')}</label>
-        <div className={styles.actions}><button disabled={!online||busy||!consent} className={styles.primary} onClick={submit}>{t(busy?'wait':error?'retry':'submit')}</button></div></>}
-      {step===3 && draft && <><p className={styles.badge}><ShieldCheck size={18}/>{stages[status]?.[langIndex[locale]]??status}</p>
-        <dl className={styles.facts}><dt>{t('ref')}</dt><dd><strong>{draft.grievance_id}</strong></dd><dt>{t('token')}</dt><dd><code>{draft.citizen_token}</code></dd></dl>
-        <p>{t('keep')}</p><p>{nextSteps[status]?.[langIndex[locale]]}</p>
-        <div className={styles.actions}><button onClick={async()=>{try{await navigator.clipboard.writeText(draft.grievance_id);setNotice('copied');}catch{setNotice('copyManual');}}}>{t('copyRef')}</button><Link href="/track" className={styles.primary}>{t('track')}</Link><Link className={styles.homeLink} href="/">{t('home')}</Link></div></>}
-      {error && <p role="alert" className={styles.error}>{t(error)}</p>}{notice && <p role="status" className={styles.note}>{t(notice)}</p>}
-    </section><aside id="local-drafts" className={styles.aside}><FileText aria-hidden="true"/><h2>{t('local')}</h2><p>{t('localInfo')}</p>
-      {!stored.length && <p>{t('empty')}</p>}
-      {stored.map(d=><div className={styles.saved} key={d.id}><strong>{d.broad_location}</strong><small>{new Date(d.created_at).toLocaleDateString(locale)}</small>
-        <button disabled={busy||step!==0} onClick={()=>resume(d)}>{t('resume')}</button></div>)}
-    </aside></div>
-  </main>;
+  if (resumePending) return <Skeleton label={t('Loading results…')}/>;
+  if (resumeFailed) return <Alert error>{t('The service could not complete the request. Try again.')} <Button onClick={()=>setResumeRetry(n=>n+1)}>{t('Retry')}</Button> <Link href="/citizen/dashboard">{t('Return to Dashboard')}</Link></Alert>;
+  const title = stage==='receipt' ? c('submitted') : stage==='confirm' ? c('submit') : stage==='review' ? c('review') : c('report');
+  return <>
+    <header className="citizen-heading"><h1 ref={heading} tabIndex={-1}>{title}</h1><p>{c('demo')}</p></header>
+    {!online && <Alert>{c('offline')}</Alert>}
+    {error && <Alert error>{error}</Alert>}{notice && <Alert>{notice}</Alert>}
+    {stage==='input' && !helperSent && <>
+      <Card title={easyMode ? c('question') : c('describe')} id="citizen-description">
+        <div className="citizen-actions">
+          <Button onClick={()=>setEasyMode(true)} aria-pressed={easyMode}>{t('Easy Mode')}</Button>
+          <Button onClick={()=>setEasyMode(false)} aria-pressed={!easyMode}>{t('Normal Mode')}</Button>
+        </div>
+        <form className="citizen-form" noValidate onSubmit={event=>{event.preventDefault();review();}}>
+          <fieldset disabled={busy||analysis}>
+            <Field label={c('describe')}><textarea name="description" rows={easyMode?5:7} maxLength={4000} value={description} onChange={event=>{
+              setDescription(event.target.value);setError('');
+            }}/></Field>
+            {easyMode && <p>{c('hint')} {c('example')}</p>}
+            <details id="voice-reporting" open={voiceOpen} onToggle={event=>setVoiceOpen(event.currentTarget.open)}>
+              <summary>{c('voice')}</summary><p>{c('voiceHelp')}</p>
+              <VoiceRecorder locale={locale} disabled={busy||analysis} onTranscript={text=>setDescription(current=>[current.trim(),text.trim()].filter(Boolean).join('\n').slice(0,4000))}/>
+            </details>
+            {!categories?.data ? categories?.error ? <Alert error>{t('Unavailable')} <Button onClick={()=>setCategoryRetry(n=>n+1)}>{t('Retry')}</Button></Alert> :
+              <Skeleton label={t('Loading results…')}/> :
+              <Field label={c('intakeCategory')}><select value={category} onChange={event=>setCategory(event.target.value)}>
+                <option value="">{c('choose')}</option>{categories.data.filter(row=>!helperConsent || !(row.sensitive||row.identity_hiding))
+                  .map(row=><option key={row.category_id} value={row.category_id}>{categoryName(row,locale)}</option>)}
+              </select></Field>}
+            {protectedCase && <Alert>{c('protected')}</Alert>}
+            <GeographicSelector value={location} onChange={value=>{setLocation(value);setSavedCodes({});}} legend={t('Incident location')} showReferences={false}/>
+            <p>{t('Select the incident location independently of your residence.')}</p>
+            {!canonical.district_code && <p>{t('Without a verified district, the report may require human review before assignment.')}</p>}
+            <Field label={t('Incident landmark or description')}><input maxLength={120} value={landmark} onChange={event=>setLandmark(event.target.value)}/></Field>
+            {!helperConsent && !uploaded && <Field label={t('Optional private evidence (PNG, JPEG, PDF or WAV)')}>
+              <input type="file" accept="image/png,image/jpeg,application/pdf,audio/wav" onChange={event=>setEvidence(event.target.files?.[0])}/>
+            </Field>}
+            <div className="citizen-actions"><Button type="submit" variant="primary">{c('proceed')}</Button>{helperConsent && <Button disabled={busy || description.trim().length<12 || !online} onClick={clarifyAssisted}>{t('Update assisted description')}</Button>}</div>
+          </fieldset>
+        </form>
+      </Card>
+      {!helperConsent && <Card title={c('intakeResult')} id="citizen-advice">
+        <p>{c('analyzeHelp')} {c('intakeNoAuto')}</p>
+        <div className="citizen-form">
+          <label className="citizen-check"><input type="checkbox" checked={advisorConsent} onChange={event=>setAdvisorConsent(event.target.checked)}/>
+            {t('Allow advisory analysis of this sample complaint')}</label>
+          <div className="citizen-actions"><Button disabled={!advisorConsent||analysis||!online||description.trim().length<12} onClick={()=>void analyze()}>{c(analysis?'analyzing':'analyze')}</Button>
+            {analysis && <Button onClick={()=>analysisAbort.current?.abort()}>{c('stopAnalysis')}</Button>}</div>
+          {advice && <>
+            <p>{advice.structured_extraction?.normalized_description}</p>
+            {advice.category_suggestion?.category_id && <p>{c('intakeCategory')} · {advice.category_suggestion.category_id} {advice.category_suggestion.abstention_reason}</p>}
+            {!!advice.open_questions?.length && <ul>{advice.open_questions.map((question,index)=><li key={index}>{question}</li>)}</ul>}
+            {!!advice.missing_fields?.length && <p>{c('intakeMissing')} · {advice.missing_fields.join(', ')}</p>}
+            {advice.structured_extraction?.urgency != null && <p>{t('Suggested urgency')} · {String(advice.structured_extraction.urgency)}</p>}
+            {advice.editable_draft && <div><Button onClick={()=>{
+              if (!original) setOriginal(description);
+              if (advice.editable_draft?.description) setDescription(advice.editable_draft.description);
+              const suggested=String(advice.editable_draft?.category_id ?? advice.category_suggestion?.category_id ?? '');
+              if (categories?.data?.some(row=>row.category_id===suggested)) setCategory(suggested);
+            }}>{c('intakeApplyDraft')}</Button></div>}
+            <Field label={c('clarifyLabel')}><textarea rows={3} maxLength={2000} value={answer} onChange={event=>setAnswer(event.target.value)}/></Field>
+            <div><Button disabled={!answer.trim()||analysis||!online||!advisorConsent} onClick={()=>void analyze(true)}>{c('clarifySend')}</Button></div>
+          </>}
+        </div>
+      </Card>}
+      {!draft && !helperConsent && <Card title={c('local')} id="local-drafts"><p>{c('localInfo')}</p>
+        <Button disabled={!valid||protectedCase||busy} onClick={()=>void saveLocal()}>{c('save')}</Button>
+        <ul className="citizen-list">{localDrafts.map(item=><li key={item.id}><span>{item.broad_location}</span><Button onClick={()=>resumeLocal(item)}>{c('resume')}</Button></li>)}</ul>
+      </Card>}
+      {!draft && <SaathiPanel token={token} userId={userId} helperConsent={helperConsent} onHelper={setHelperConsent} expire={expire}/>}
+    </>}
+    {(stage==='review'||stage==='confirm') && !helperSent && <Card title={c(stage==='review'?'review':'submit')} id="citizen-review">
+      <div className="citizen-form"><p>{stage==='confirm'?t('Saved draft. Confirmation is required.'):c('demo')}</p>
+        <dl className="citizen-facts">
+          <dt>{t('Original complaint')}</dt><dd>{original}</dd>
+          <dt>{t('Editable complaint summary')}</dt><dd>{description}</dd>
+          <dt>{c('intakeCategory')}</dt><dd>{chosen?categoryName(chosen,locale):category}</dd>
+          <dt>{t('Incident location')}</dt><dd>{[locationText(location),broad].filter((value,index,all)=>value&&all.indexOf(value)===index).join(' · ') || '—'}</dd>
+          {evidence && <><dt>{t('Evidence')}</dt><dd>{evidence.name}</dd></>}
+          {uploaded && <><dt>{t('Evidence')}</dt><dd>{t('Private evidence saved.')}</dd></>}
+        </dl>
+        {!canonical.district_code && <Alert>{t('Without a verified district, the report may require human review before assignment.')}</Alert>}
+        {protectedCase && <Alert>{c('protected')}</Alert>}
+        {helperConsent ? <Alert>{t('The represented citizen must review and confirm this draft.')}</Alert> :
+          stage==='confirm' && <label className="citizen-check"><input type="checkbox" checked={consent} disabled={busy} onChange={event=>setConsent(event.target.checked)}/>{c('confirm')}</label>}
+        <div className="citizen-actions">
+          <Button disabled={busy} onClick={()=>{setConsent(false);next('input');}}>{c('edit')}</Button>
+          {stage==='review' ? <Button variant="primary" disabled={busy||!online} onClick={prepare}>{busy?c('wait'):t(helperConsent?'Save assisted draft':c('prepare'))}</Button> :
+            <Button variant="primary" disabled={busy||!consent||!online} onClick={submit}>{busy?c('wait'):c('submit')}</Button>}
+          {stage==='review' && evidence && !busy && <Button onClick={()=>setEvidence(undefined)}>{t('Remove pending evidence')}</Button>}
+        </div>
+      </div>
+    </Card>}
+    {helperSent && <Card title={t('Saved draft. Confirmation is required.')} id="assisted-draft-result">
+      <p>{t('The represented citizen must review and confirm this draft.')} · {draft}</p>
+      <div className="citizen-form">
+        <Field label={t('Editable complaint summary')}><textarea maxLength={4000} value={description} onChange={event=>setDescription(event.target.value)}/></Field>
+        <div><Button disabled={busy||!online} onClick={clarifyAssisted}>{t('Update assisted description')}</Button></div>
+      </div>
+    </Card>}
+    {stage==='receipt' && receipt && <Card title={c('receipt')} id="citizen-receipt">
+      <Badge tone={receipt.status==='ASSIGNED'?'green':'amber'}>{statusLabel(receipt.status)}</Badge>
+      <dl className="citizen-facts">
+        <dt>{c('ref')}</dt><dd><strong>{receipt.grievance_id}</strong></dd>
+        <dt>{t('Submission time')}</dt><dd>{date(receipt.confirmed_at)}</dd>
+        <dt>{t('Department')}</dt><dd>{receipt.status==='ASSIGNED' ?
+          departments?.data?.find(item=>item.department_id===receipt.department_id)?.department_name ?? receipt.department_id ?? t('Pending assignment') : t('Pending assignment')}</dd>
+        <dt>{t('SLA deadline')}</dt><dd>{date(receipt.due_at)}</dd>
+      </dl>
+      <p>{nextSteps[receipt.status]?.[langIndex[locale]]}</p>
+      <div className="citizen-actions">
+        <Link href={`/track?case=${receipt.grievance_id}`} className="v4-button v4-button--primary">{t('Track grievance')}</Link>
+        <Link href="/citizen/dashboard" className="v4-button v4-button--secondary">{t('Return to Dashboard')}</Link>
+      </div>
+    </Card>}
+  </>;
+}
+export default function CitizenReportPage(){
+  return <CitizenShell>{member=><Suspense fallback={<Skeleton label={citizenText('en')('wait')}/>}><Report token={member.token} expire={member.expire} userId={member.user.user_id}/></Suspense>}</CitizenShell>;
 }

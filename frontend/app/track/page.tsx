@@ -5,6 +5,9 @@ import {Check, CheckCheck, Circle, Clock, History, LockKeyhole, RotateCcw, Searc
 import {ApiError, jsonRequest, request, type Department, type Grievance} from '@/lib/api';
 import {citizenText, errorPhrase, langIndex, nextSteps, stages, type CitizenPhrase} from '@/lib/citizen-copy';
 import {useLocale} from '@/lib/locale-context';
+import {getSessionToken} from '@/lib/auth';
+import {citizenRead, citizenWrite, caseId} from '@/lib/citizen-portal';
+import {useCitizenPortalCopy} from '@/components/citizen/portal-copy';
 import categories from '@/data/categories.json';
 import {categoryName} from '@/lib/category-name';
 import {trackingText} from './tracking-copy';
@@ -25,6 +28,8 @@ const events: typeof stages = {
 
 export default function Track() {
   const {locale} = useLocale();
+  const {t:portal} = useCitizenPortalCopy();
+  const [signedIn,setSignedIn] = useState(false);
   const t = citizenText(locale);
   const label = trackingText(locale);
   const index = langIndex[locale];
@@ -43,12 +48,18 @@ export default function Track() {
 
   useEffect(()=>{
     const sync = ()=>setOnline(navigator.onLine);
+    const session=getSessionToken();
+    setSignedIn(Boolean(session));
+    const initial = new URLSearchParams(window.location.search).get('case')?.toUpperCase() ?? '';
+    if (caseId(initial)) setId(initial);
+    const check = window.setInterval(() => {if(session && getSessionToken()!==session) {setSignedIn(false);setData(null);}}, 1000);
     sync();
     window.addEventListener('online',sync);
     window.addEventListener('offline',sync);
     return ()=>{
       window.removeEventListener('online',sync);
       window.removeEventListener('offline',sync);
+      window.clearInterval(check);
     };
   },[]);
   const departmentId = data?.department_id;
@@ -70,6 +81,8 @@ export default function Track() {
     setChoice(null);
   }
   function loadCase(ref:string) {
+    const account = getSessionToken();
+    if (!token.trim() && account) return citizenRead<CaseRecord>(account,'/api/grievances/' + encodeURIComponent(ref));
     return request<CaseRecord>('/api/grievances/' + encodeURIComponent(ref), {
       headers:{'X-Citizen-Token':token.trim()},
     });
@@ -79,11 +92,11 @@ export default function Track() {
     const ref = id.trim().toUpperCase();
     clear();
     if (!/^NIV-[A-F0-9]{10}$/.test(ref)) { setFieldError('invalidRef'); return; }
-    if (!token.trim()) { setFieldError('noToken'); return; }
+    if (!token.trim() && !getSessionToken()) { setSignedIn(false); setFieldError('noToken'); return; }
     locked.current=true;
     setBusy('lookup');
     try { setData(await loadCase(ref)); }
-    catch (e) { setError(errorPhrase(e)); }
+    catch (e) { if (e instanceof ApiError && e.status === 401) setSignedIn(false); setError(errorPhrase(e)); }
     finally { locked.current=false; setBusy(null); }
   }
   async function feedback() {
@@ -93,8 +106,10 @@ export default function Track() {
     setError(null);
     setNotice(null);
     try {
-      const updated = await request<{status:string}>('/api/grievances/' + encodeURIComponent(data.grievance_id) + '/feedback',
-        jsonRequest('POST', {citizen_token:token.trim(), fixed:choice}));
+      const path = '/api/grievances/' + encodeURIComponent(data.grievance_id) + '/feedback';
+      const account = getSessionToken();
+      const updated = !token.trim() && account ? await citizenWrite<{status:string}>(account,path,'POST',{fixed:choice}) :
+        await request<{status:string}>(path,jsonRequest('POST', {citizen_token:token.trim(), fixed:choice}));
       if (!updated.status) throw new Error('Missing feedback status');
       setData({...data,status:updated.status});
       setChoice(null);
@@ -117,12 +132,12 @@ export default function Track() {
   const formatDate = (value:string) => new Date(value).toLocaleString(locale,{dateStyle:'medium',timeStyle:'short'});
 
   return <main className={styles.page}>
-    <header className={styles.intro}><p className={styles.kicker}>NIVARAN / PROOFLOCK</p><h1>{t('track')}</h1><p>{label('referenceHelp')}</p></header>
+    <header className={styles.intro}><p className={styles.kicker}>NIVARAN / PROOFLOCK</p><h1>{t('track')}</h1><p>{portal('Verify or track using your account. Older unowned cases require their private tracking code.')}</p></header>
     <section className={styles.panel} aria-label={t('track')}>
       <form onSubmit={event=>{event.preventDefault();void load();}}>
         <fieldset disabled={!!busy} className={track.lookup}>
           <label className={styles.field}>{t('ref')}<input autoCapitalize="characters" spellCheck={false} autoComplete="off" value={id} aria-invalid={fieldError==='invalidRef'} onChange={e=>{clear();setId(e.target.value);}} placeholder="NIV-…"/></label>
-          <label className={styles.field}><span><LockKeyhole size={16} aria-hidden="true"/> {t('token')}</span><input type="password" autoComplete="off" value={token} aria-invalid={fieldError==='noToken'} onChange={e=>{clear();setToken(e.target.value);}}/></label>
+          <label className={styles.field}><span><LockKeyhole size={16} aria-hidden="true"/> {t('token')}{signedIn ? ' ('+portal('Optional for an account case')+')' : ''}</span><input type="password" autoComplete="off" value={token} aria-invalid={fieldError==='noToken'} onChange={e=>{clear();setToken(e.target.value);}}/></label>
           <button disabled={!online} className={styles.primary}><Search size={18} aria-hidden="true"/>{label(busy==='lookup'?'loading':'lookup')}</button>
         </fieldset>
       </form>
