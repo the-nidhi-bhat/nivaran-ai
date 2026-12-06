@@ -1,3 +1,7 @@
+import sys
+from contextlib import contextmanager
+from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 from app.main import create_app
@@ -102,3 +106,85 @@ def test_routine_confirm_persists_mock_dispatch_outcome(client):
 
     detail = client.get(f'/api/grievances/{gid}', headers={'X-Citizen-Token': g['citizen_token']}).json()
     assert any(event['action'] == 'MOCK_WEBHOOK_EXECUTED' for event in detail['audit'])
+
+
+def test_isolated_qa_origins_are_explicit(client):
+    for origin in (
+        "http://127.0.0.1:5174",
+        "http://127.0.0.1:5175",
+        "http://localhost:5174",
+        "http://localhost:5175",
+    ):
+        response = client.get("/health", headers={"Origin": origin})
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == origin
+
+    denied = client.get("/health", headers={"Origin": "https://unrelated.example"})
+    assert denied.status_code == 200
+    assert "access-control-allow-origin" not in denied.headers
+
+
+def test_application_langfuse_trace_is_sanitized_and_not_globally_public(
+    client, monkeypatch
+):
+    exported = []
+    public_calls = []
+
+    class FakeSpan:
+        def update(self, **kwargs):
+            exported[-1].update(kwargs)
+
+    class FakeLangfuse:
+        def __init__(self, **kwargs):
+            assert kwargs["public_key"] == "test-public-key"
+            assert kwargs["secret_key"] == "test-secret-key"
+
+        @contextmanager
+        def start_as_current_observation(self, **kwargs):
+            exported.append(kwargs)
+            yield FakeSpan()
+
+        def set_current_trace_as_public(self):
+            public_calls.append(True)
+
+        def flush(self):
+            pass
+
+    monkeypatch.setitem(sys.modules, "langfuse", SimpleNamespace(Langfuse=FakeLangfuse))
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "test-public-key")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "test-secret-key")
+    monkeypatch.setenv("LANGFUSE_TRACE_PUBLIC", "1")
+    monkeypatch.delenv("NIVARAN_OTLP_ENDPOINT", raising=False)
+
+    response = client.get("/api/officer/insights")
+    assert response.status_code == 401
+    assert exported
+    output = exported[0]["output"]
+    assert output["event"] == "http_operation"
+    assert exported[0]["metadata"]["synthetic"] is False
+    assert "description" not in output
+    assert "access_token" not in output
+    assert public_calls == []
+
+    from app.observability.local import trace
+
+    assert trace(
+        "sanitization_probe",
+        {
+            "component": "observability",
+            "description": "private complaint from citizen@example.test",
+            "access_token": "must-not-export",
+        },
+    )
+    sanitized = exported[-1]["output"]
+    assert "description" not in sanitized
+    assert "access_token" not in sanitized
+    assert "citizen@example.test" not in str(sanitized)
+    assert public_calls == []
+
+    assert trace(
+        "synthetic_smoke",
+        {"component": "observability", "synthetic": True},
+        public_trace=True,
+    )
+    assert public_calls == [True]

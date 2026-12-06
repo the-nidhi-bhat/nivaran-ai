@@ -28,4 +28,14 @@ reports/e2e/*.png
 
 # local GPU env (do not commit)
 .venv-gpu/
+.venv-v4/
+
+# local private runtime state and generated voice recordings
+.acceptance-private/
+.acceptance-traces/
+.nivaran-private/
+reports/voice_controls/
+reports/fleurs_pilot/
+reports/consented_voice_pilot/
+qa-frontend/dist/
 

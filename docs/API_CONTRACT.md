@@ -2,11 +2,12 @@
 
 **Read actual code in `backend/app/main.py` before editing.** This contract documents the local starter, not the eventual nationwide production APIs.
 
-Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_NIVARAN_API_BASE`. CORS allows local `:3000` development origins only by default.
+Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_NIVARAN_API_BASE`. Default CORS allows local origins on ports `3000`, `5174`, and `5175`.
 
 | Method | Endpoint | Who | Behavior |
 |---|---|---|---|
-| GET | `/health` | Public local | Honest integration flags; `langgraph_connected=false`, etc. |
+| GET | `/` | Public local | Legacy static fallback page; not an API workflow |
+| GET | `/health` | Public local | Reports configured/importable integration capabilities; it does not claim model weights are loaded or external services are connected |
 | GET | `/api/categories` | Public local | 30 policy categories, nonprivate fields |
 | GET | `/api/departments` | Public local | 20 **synthetic** department records + source metadata |
 | GET | `/api/citizen/dashboard` | Authenticated citizen | Account-scoped counts, recent grievances, and local notification count; no-store |
@@ -41,6 +42,10 @@ Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_
 | POST | `/api/agent/graph/run` | Officer or regional administrator session | Runs an advisory workflow; caller confirmation cannot replace the citizen confirm endpoint |
 | POST | `/api/incident-groups/approve` | Authorized officer or regional administrator session | Groups only in-scope, non-protected cases with the same validated incident location; individual tickets remain separate |
 | GET | `/api/incident-groups/{incident_id}` | Authorized officer, regional administrator, or auditor session | Returns only groups whose members are within the caller's read scope; cross-scope lookups are hidden |
+| POST | `/api/incident-groups` | Authenticated officer or regional administrator | Creates an empty `OPEN` coordination group associated with its creator; duplicate IDs return `409` |
+| POST | `/api/incident-members` | Authenticated officer or regional administrator | Adds a non-draft, in-scope grievance to an accessible group; requires `incident_id` and `grievance_id`; the grievance itself is not merged |
+| GET | `/api/incident-members/{incident_id}` | Authenticated officer, regional administrator, or auditor | Lists accessible group members with protected descriptions replaced by `[PROTECTED]`; empty/missing groups return `404` |
+| DELETE | `/api/incident-members/{incident_id}/{grievance_id}` | Authenticated officer or regional administrator | Removes only the membership relation after group scope checks; preserves the grievance record and its audit |
 | GET/POST | `/api/notifications` | Read: owning citizen or in-scope staff; create: regional administrator | Citizen notifications are filtered to owned cases; all notifications remain local and no external sends are triggered |
 | POST | `/api/auth/staff/{target_user_id}/review-delegations` | Regional administrator | Grants an eligible officer or regional administrator protected-review authority within both parties' validated jurisdictions |
 | DELETE | `/api/auth/staff/{target_user_id}/review-delegations/{delegation_id}` | Granting regional administrator | Revokes that explicit review delegation; access stops on the next request |
@@ -76,6 +81,7 @@ Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_
 | POST | `/api/saathi/consents` | Represented citizen grants a bounded, expiring assisted-draft consent. |
 | GET/DELETE | `/api/saathi/consents/{cid}` | Citizen reads or revokes a consent; only the represented citizen may use final confirmation. |
 | POST | `/api/saathi/consents/{cid}/draft` | Authorized helper performs clarification/draft actions only; confirmation remains denied to the helper. |
+| GET | `/api/saathi/consent-text` | Public local | Returns the versioned English, Hindi, and Marathi Saathi consent strings; grants no consent. |
 | GET | `/api/trust/cases/{gid}` | Authorized officer, administrator or auditor retrieves policy certificates and sanitized decision records for an in-scope case. |
 | POST | `/api/research/policy-simulation` | Authorized regional administrator runs an immutable shadow policy scenario; it does not mutate a case. |
 | GET | `/api/research/cases/{gid}/replay` | Authorized actor retrieves a safe replay of persisted case transitions without changing state. |
@@ -114,6 +120,12 @@ Evidence metadata accepts `idempotency_key`, `evidence_type` (`text`, `photo`, `
 Regional administrators may delegate protected review only to an active officer or regional administrator role they are authorized to provision. The delegation is validated against the grantor's and reviewer's explicit V2 geographic scopes, cannot be granted to oneself, and is auditable/revocable. It grants only protected review, dispute-clearance, and completion-assertion actions in that scope; it never grants auditor mutations or automatic closure. The review context omits account identity; identity-hiding complaint text is withheld.
 
 Operational requests use `Authorization: Bearer <access_token>`. `X-Demo-Admin-Key` is not an authorization mechanism; requests that rely on it are unauthenticated.
+
+The current generated OpenAPI has no `components.securitySchemes`, root `security`,
+or per-operation `security` entries. This is a documentation gap, not an
+authorization bypass: protected handlers still validate bearer sessions at
+runtime. Clients must send `Authorization: Bearer <access_token>` as described
+above; Swagger UI currently does not advertise or enforce that requirement.
 
 ## Case Memory and retrieval (M1)
 
@@ -205,7 +217,7 @@ Errors: 404 for unknown entity codes or locations, 422 for invalid pagination or
 
 Voice inference uses `faster-whisper` on CPU with cached model files only. A model size such as `small` is resolved using Hugging Face `local_files_only`; an incomplete cache is usable only when the required config, model, tokenizer, and vocabulary files are present in one snapshot. Missing/invalid local files return an explicit `MODEL_UNAVAILABLE` manual-entry fallback. No model download or external transcription provider is used. Transcript accuracy is not claimed without labeled, genuine language-specific recordings.
 
-Setting `NIVARAN_TRACE_DIR` enables sanitized local JSONL traces and graph audit JSON exports. Traces are allowlist-based structured metadata; raw complaint text, transcripts/audio, credentials, protected identities, and private chain-of-thought are excluded. The variable is unset by default. There is no public trace endpoint, external observability provider, or published trace URL.
+Setting `NIVARAN_TRACE_DIR` enables sanitized local JSONL traces and graph audit JSON exports. Optional Langfuse export is implemented when `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are configured; it is not configured in the default environment. Normal application traces remain private. Public sharing is limited to an explicitly marked synthetic smoke observation and requires `LANGFUSE_TRACE_PUBLIC=1`. This does not yet correlate every step of a multi-request lifecycle into one end-to-end trace; no public trace URL is currently verified.
 
 ## Account authentication (Task 2B)
 
@@ -216,6 +228,12 @@ These account endpoints authenticate identities and return only the authenticate
 | POST | `/api/auth/register` | Public | Creates a citizen account and an authenticated session. Role/department fields are rejected. |
 | POST | `/api/auth/login` | Public | Verifies Argon2id credentials and issues a bearer session. |
 | POST | `/api/auth/logout` | Authenticated | Revokes the presented bearer session; returns 204. |
+| POST | `/api/auth/password` | Authenticated | Verifies the current password, changes it, and revokes all active sessions; caller must log in again. |
+| GET | `/api/auth/sessions` | Authenticated | Lists the caller's active session IDs, creation times, and expirations only. |
+| DELETE | `/api/auth/sessions/{sid}` | Authenticated | Revokes only a session belonging to the caller. |
+| POST | `/api/auth/recovery-code` | Authenticated | Issues a single-use recovery code, valid for 30 days; returned once. Staff recovery requires regional administrator authorization. |
+| POST | `/api/auth/recover` | Public with recovery code | Changes the password and revokes all active sessions; recovery response does not disclose account identity. |
+| POST | `/api/auth/staff/{target}/authorize-recovery` | Regional administrator | Authorizes eligible staff recovery for 15 minutes within delegated scope. |
 | GET | `/api/auth/me` | Authenticated | Returns the account's own profile and dashboard-routing metadata. |
 | PATCH | `/api/auth/me` | Authenticated | Updates only the caller's profile. |
 | POST | `/api/auth/bootstrap-admin` | Bootstrap secret | Creates the first `regional_admin` once; disabled unless configured. |
@@ -253,7 +271,7 @@ Successful registration/login/bootstrap returns:
 }
 ```
 
-Send the access token as a bearer token. Sessions expire after seven days; logout revokes the current session. Session secrets are random and only their SHA-256 digests are stored. Login attempts are limited to five per normalized identifier/client-IP pair and 30 per client IP in a 15-minute window; excess requests return 429 with `Retry-After`. Missing/invalid credentials return 401; missing/wrong bootstrap authorization returns 403 (or 503 when bootstrap is not configured); an already provisioned initial administrator returns 409.
+Send the access token as a bearer token. Sessions expire after seven days; logout revokes the current session, while password changes and recovery revoke every active session for the account. Session secrets are random and only their SHA-256 digests are stored. Login attempts are limited to five per normalized identifier/client-IP pair and 30 per client IP in a 15-minute window; excess requests return 429 with `Retry-After`. Missing/invalid credentials return 401; missing/wrong bootstrap authorization returns 403 (or 503 when bootstrap is not configured); an already provisioned initial administrator returns 409.
 
 Successful staff provisioning returns the new user's role/profile metadata and a message requiring that staff member to log in. It deliberately does not return a bearer token for the provisioned account to the administrator. `/api/auth/me` reports active protected-review delegation scopes and the informational `case.review.protected_jurisdiction` permission when present; server-side resource checks remain authoritative.
 

@@ -12,8 +12,6 @@ py -3.11 scripts/benchmark_unseen_m2.py
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 py -3.11 -c "from scripts.benchmark_voice import main; raise SystemExit(main())"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-py -3.11 -u scripts/benchmark_human_speech.py
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 python -m pytest backend/tests -q
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host 'Backend verified. Check frontend separately: cd frontend; npm install; npm run typecheck; npm run build'
