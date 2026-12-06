@@ -12,11 +12,22 @@ import {citizenText, errorPhrase, langIndex, nextSteps, stages, type CitizenPhra
 import {categoryName} from '@/lib/category-name';
 import {copy} from '@/lib/i18n';
 import {useLocale} from '@/lib/locale-context';
+import {getSessionToken} from '@/lib/auth';
 import {deleteDraft, listDrafts, saveDraft, type OfflineDraft} from '@/lib/offline';
 import styles from './service.module.css';
 
+type SetuDraftRecord={grievance_id:string;description:string;category_id:string;broad_location:string;status:string};
+
+function withAccountAuthorization(options:RequestInit):RequestInit{
+  const token=getSessionToken();
+  if(!token)return options;
+  const headers=new Headers(options.headers);
+  headers.set('Authorization',`Bearer ${token}`);
+  return {...options,headers};
+}
+
 export default function Citizen() {
-  const {locale} = useLocale();
+  const {locale,easyMode} = useLocale();
   const t = citizenText(locale);
   const labels = copy(locale);
   const [categories, setCategories] = useState<Category[]>(master);
@@ -35,6 +46,7 @@ export default function Citizen() {
   const [busy, setBusy] = useState(false);
   const [stored, setStored] = useState<OfflineDraft[]>([]);
   const [localId, setLocalId] = useState<string|null>(null);
+  const [setuDraftId, setSetuDraftId] = useState<string|null>(null);
   const [requestId, setRequestId] = useState<string>('');
   const [requestSecret, setRequestSecret] = useState<string>('');
   const [voiceOpen, setVoiceOpen] = useState(false);
@@ -64,6 +76,25 @@ export default function Citizen() {
     window.addEventListener('hashchange', showRecorder);
     return () => { controller.abort(); window.removeEventListener('hashchange', showRecorder); };
   }, []);
+  useEffect(()=>{
+    const draftId=new URLSearchParams(window.location.search).get('setuDraftId');
+    if(!draftId)return;
+    const token=getSessionToken();
+    if(!token){setError('accountRequired');return;}
+    setBusy(true);
+    request<SetuDraftRecord>(`/api/setu/drafts/${encodeURIComponent(draftId)}`,{headers:{Authorization:`Bearer ${token}`}})
+      .then(record=>{
+        setDescription(record.description);
+        setCategory(record.category_id);
+        setLocation(record.broad_location);
+        setLocalId(draftId);
+        setSetuDraftId(draftId);
+        setDraft({grievance_id:record.grievance_id,citizen_token:'',status:record.status,next_step:''});
+        setStep(1);
+      })
+      .catch(()=>setError('setuLoadError'))
+      .finally(()=>setBusy(false));
+  },[]);
   useEffect(() => {
     if (previousStep.current !== step) panel.current?.focus();
     previousStep.current = step;
@@ -180,11 +211,7 @@ export default function Citizen() {
     setBusy(true);
     try {
       const id = localId ?? crypto.randomUUID();
-      const rid = requestId || crypto.randomUUID();
-      const rsec = requestSecret || crypto.randomUUID();
-      if (!requestId) setRequestId(rid);
-      if (!requestSecret) setRequestSecret(rsec);
-      await saveDraft({id, request_id: rid, request_secret: rsec, description, category_id:category, broad_location:location, created_at:new Date().toISOString()});
+      await saveDraft({id, description, category_id:category, broad_location:location, created_at:new Date().toISOString()});
       setLocalId(id);
       setStored(await listDrafts());
       setNotice('saved');
@@ -204,45 +231,42 @@ export default function Citizen() {
     setBusy(true);
     setError(null);
     try {
+      if(setuDraftId&&draft){
+        await request(`/api/grievances/${encodeURIComponent(draft.grievance_id)}`,withAccountAuthorization({
+          ...jsonRequest('PATCH',{description:description.trim(),category_id:category,broad_location:location.trim()}),
+          signal:AbortSignal.timeout(15000),
+        }));
+        setStep(2);
+        return;
+      }
       let rid = requestId || crypto.randomUUID();
       let rsec = requestSecret || crypto.randomUUID();
       if (!requestId) setRequestId(rid);
       if (!requestSecret) setRequestSecret(rsec);
       const normalizedLocation = location.trim();
-      const locationLower = normalizedLocation.toLowerCase();
-      const incidentScope =
-        locationLower.includes('belagavi') || locationLower.includes('belgaum') || locationLower.includes('gokak')
-          ? {
-              district_code: '527',
-              ...(locationLower.includes('gokak') ? {subdistrict_code: '5436'} : {}),
-            }
-          : locationLower.includes('nanded')
-            ? {district_code: '485'}
-            : {};
       const body = {
         description:description.trim(),
         category_id:category,
         broad_location:normalizedLocation,
-        ...incidentScope,
         request_id: rid,
         request_secret: rsec,
       };
       let current: DraftResponse;
       try {
-        current = await request<DraftResponse>('/api/grievances', {
+        current = await request<DraftResponse>('/api/grievances', withAccountAuthorization({
           ...jsonRequest('POST', body),
           signal:AbortSignal.timeout(15000),
-        });
+        }));
       } catch (e) {
         if (e instanceof ApiError && e.status === 409 && /request_id conflicts/.test(e.message)) {
           rid = crypto.randomUUID();
           rsec = crypto.randomUUID();
           setRequestId(rid);
           setRequestSecret(rsec);
-          current = await request<DraftResponse>('/api/grievances', {
+          current = await request<DraftResponse>('/api/grievances', withAccountAuthorization({
             ...jsonRequest('POST', {...body, request_id: rid, request_secret: rsec}),
             signal:AbortSignal.timeout(15000),
-          });
+          }));
         } else {
           throw e;
         }
@@ -261,14 +285,15 @@ export default function Citizen() {
     try {
       const current = draft;
       const path = '/api/grievances/' + encodeURIComponent(current.grievance_id);
+      const confirmationBody=current.citizen_token?{citizen_token:current.citizen_token}:{};
       let confirmed;
       try {
-        confirmed = await request<{status:string}>(path + '/confirm', {
-          ...jsonRequest('POST', {citizen_token:current.citizen_token}), signal:AbortSignal.timeout(15000),
-        });
+        confirmed = await request<{status:string}>(path + '/confirm', withAccountAuthorization({
+          ...jsonRequest('POST', confirmationBody), signal:AbortSignal.timeout(15000),
+        }));
       } catch (e) {
         if (!(e instanceof ApiError) || e.status !== 409) throw e;
-        confirmed = await request<{status:string}>(path, {headers:{'X-Citizen-Token':current.citizen_token}, signal:AbortSignal.timeout(15000)});
+        confirmed = await request<{status:string}>(path, withAccountAuthorization({headers:{'X-Citizen-Token':current.citizen_token}, signal:AbortSignal.timeout(15000)}));
         if (confirmed.status === 'DRAFT') throw e;
       }
       if (!confirmed.status || confirmed.status === 'DRAFT') throw Error();
@@ -288,8 +313,8 @@ export default function Citizen() {
     setLocation(item.broad_location);
     setCategory(item.category_id);
     setLocalId(item.id);
-    setRequestId(item.request_id || crypto.randomUUID());
-    setRequestSecret(item.request_secret || crypto.randomUUID());
+    setRequestId(crypto.randomUUID());
+    setRequestSecret(crypto.randomUUID());
     setConsent(false);
     setAssisted(false);
     setNotice(null);
@@ -302,6 +327,7 @@ export default function Citizen() {
   const steps = [t('describe'), t('review'), t('submit'), t('receipt')];
   return <main className={styles.page}>
     <header className={styles.intro}><p className={styles.kicker}>NIVARAN / SETU</p><h1>{step===0?t('question'):step===3?t('submitted'):steps[step]}</h1><p>{t('demo')}</p></header>
+    {easyMode&&<p className={styles.note}>{labels.easy_mode_report_help}</p>}
     <ol className={styles.progress}>{steps.map((label,i) => <li key={i} aria-current={step===i?'step':undefined}><b>{i+1}</b>{label}</li>)}</ol>
     <div className={styles.grid}><section className={styles.panel}>
       <h2 ref={panel} tabIndex={-1}>{steps[step]}</h2>
@@ -330,8 +356,9 @@ export default function Citizen() {
           </select></label><p>{cached?t('cached'):t('catHelp')}</p>
           {protectedCase && <p className={styles.note}>{t('protected')}</p>}
           <label className={styles.field}>{t('place')}<input id="complaint-location" required maxLength={120} aria-invalid={error==='needLocation'} value={location} onChange={e=>{setLocation(e.target.value);setError(null);}}/></label>
+          <p className={styles.note}>{t('geographyNotice')}</p>
 
-          {(intakeBusy || intakeError || intake) && <section className={styles.details} aria-labelledby="intake-draft-heading" aria-busy={intakeBusy}>
+          {!easyMode&&(intakeBusy || intakeError || intake) && <section className={styles.details} aria-labelledby="intake-draft-heading" aria-busy={intakeBusy}>
             <h3 id="intake-draft-heading" style={{marginTop: 0}}>{t('intakeResult')}</h3>
             <p className="micro">{t('analyzeHelp')} {t('intakeNoAuto')}</p>
             {(intakeBusy || clarifyBusy) && <p role="status" className="micro">{t('analyzing')} <button type="button" className="button small secondary" style={{marginLeft:8}} onClick={() => intakeAbortRef.current?.abort()}>{t('stopAnalysis')}</button></p>}
@@ -349,8 +376,8 @@ export default function Citizen() {
                 </dd></>}
                 {Array.isArray(intake.missing_fields) && intake.missing_fields.length > 0 && <><dt>{t('intakeMissing')}</dt><dd>{intake.missing_fields.join(', ')}</dd></>}
                 {Array.isArray(intake.open_questions) && intake.open_questions.length > 0 && <><dt>{t('intakeQuestions')}</dt><dd><ul style={{margin: 0, paddingLeft: 18}}>{intake.open_questions.map((q, i) => <li key={i}>{String(q)}</li>)}</ul></dd></>}
-                {intake.structured_extraction?.urgency != null && <><dt>Urgency</dt><dd>{String(intake.structured_extraction.urgency)}</dd></>}
-                {intake.structured_extraction?.severity != null && <><dt>Severity</dt><dd>{String(intake.structured_extraction.severity)}</dd></>}
+                {intake.structured_extraction?.urgency != null && <><dt>{t('urgency')}</dt><dd>{String(intake.structured_extraction.urgency)}</dd></>}
+                {intake.structured_extraction?.severity != null && <><dt>{t('severity')}</dt><dd>{String(intake.structured_extraction.severity)}</dd></>}
               </dl>
               {intake.llm_advisory && (() => {
                 const a = intake.llm_advisory;
@@ -398,11 +425,10 @@ export default function Citizen() {
             </>}
           </section>}
 
-          {locale==='en' ? <SaathiConsent label={t('helper')} assisted={assisted} onChange={setAssisted}/> :
-            <><label className={styles.check}><input type="checkbox" checked={assisted} onChange={e=>setAssisted(e.target.checked)}/>{t('helper')}</label>{assisted && <p>{t('helperInfo')}</p>}</>}
+          <SaathiConsent label={t('helper')} assisted={assisted} onChange={setAssisted} locale={locale}/>
           <div className={styles.actions}>
             <button className={styles.primary}>{t('proceed')}</button>
-            <button type="button" onClick={analyzeDraft} disabled={intakeBusy || clarifyBusy || busy}><ShieldCheck size={17} aria-hidden="true"/>{t(intakeBusy ? 'analyzing' : 'analyze')}</button>
+            {!easyMode&&<button type="button" onClick={analyzeDraft} disabled={intakeBusy || clarifyBusy || busy}><ShieldCheck size={17} aria-hidden="true"/>{t(intakeBusy ? 'analyzing' : 'analyze')}</button>}
             <button type="button" disabled={protectedCase} onClick={save}><Save size={17} aria-hidden="true"/>{t('save')}</button>
           </div>
         </fieldset></form>}
@@ -413,8 +439,8 @@ export default function Citizen() {
         <label className={styles.check}><input type="checkbox" disabled={busy} checked={consent} onChange={e=>setConsent(e.target.checked)}/>{t('confirm')}</label>
         <div className={styles.actions}><button disabled={!online||busy||!consent} className={styles.primary} onClick={submit}>{t(busy?'wait':error?'retry':'submit')}</button></div></>}
       {step===3 && draft && <><p className={styles.badge}><ShieldCheck size={18}/>{stages[status]?.[langIndex[locale]]??status}</p>
-        <dl className={styles.facts}><dt>{t('ref')}</dt><dd><strong>{draft.grievance_id}</strong></dd><dt>{t('token')}</dt><dd><code>{draft.citizen_token}</code></dd></dl>
-        <p>{t('keep')}</p><p>{nextSteps[status]?.[langIndex[locale]]}</p>
+        <dl className={styles.facts}><dt>{t('ref')}</dt><dd><strong>{draft.grievance_id}</strong></dd>{draft.citizen_token&&<><dt>{t('token')}</dt><dd><code>{draft.citizen_token}</code></dd></>}</dl>
+        <p>{draft.citizen_token?t('keep'):t('accountReceiptKeep')}</p><p>{nextSteps[status]?.[langIndex[locale]]}</p>
         <div className={styles.actions}><button onClick={async()=>{try{await navigator.clipboard.writeText(draft.grievance_id);setNotice('copied');}catch{setNotice('copyManual');}}}>{t('copyRef')}</button><Link href="/track" className={styles.primary}>{t('track')}</Link><Link className={styles.homeLink} href="/">{t('home')}</Link></div></>}
       {error && <p role="alert" className={styles.error}>{t(error)}</p>}{notice && <p role="status" className={styles.note}>{t(notice)}</p>}
     </section><aside id="local-drafts" className={styles.aside}><FileText aria-hidden="true"/><h2>{t('local')}</h2><p>{t('localInfo')}</p>

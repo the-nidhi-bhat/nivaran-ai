@@ -16,6 +16,18 @@
 .verdict h2,.history h2 {margin:.4rem 0 .75rem}
 .verdict button[aria-pressed=true] {outline:2px solid #102d2c;outline-offset:2px}
 .confirm {border-top:1px solid #a6c2b4;margin-top:1rem;padding-top:.9rem}
+.evidenceFields {display:grid;gap:.8rem;margin:1rem 0;padding:1rem;border:1px solid #cadbd1;border-radius:.75rem}
+.evidenceFields legend {font-weight:700;padding:0 .35rem}
+.evidenceFields p {margin:0}
+.evidenceFields label {display:grid;gap:.35rem;font-weight:650}
+.evidenceFields select,.evidenceFields textarea {width:100%;min-height:2.75rem;padding:.65rem;border:1px solid #80968b;border-radius:.5rem;font:inherit;background:#fff;color:inherit}
+.evidenceFields textarea {resize:vertical}
+.evidencePanel {margin-top:1rem}
+.evidencePanel > p {max-width:75ch}
+.evidenceList {list-style:none;padding:0;display:grid;gap:.75rem}
+.evidenceItem {padding:.9rem;border:1px solid #d6e0d9;border-radius:.65rem;background:#fff}
+.evidenceItem p {margin:.4rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.evidenceItem small {display:block;color:#526a60;overflow-wrap:anywhere}
 .history {background:#faf9f5}
 .timeline {margin:1rem 0 0;list-style:none;padding:0}
 .timeline li {position:relative;display:grid;grid-template-columns:1.8rem minmax(0,1fr);gap:.75rem;padding-bottom:1rem}

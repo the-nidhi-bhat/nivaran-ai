@@ -75,6 +75,8 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
       r.start();
       setRecording(true);
     } catch {
+      stream.current?.getTracks().forEach(track => track.stop());
+      stream.current = null;
       setError(t.voice_unavailable);
       setRecording(false);
     }
@@ -97,7 +99,8 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
       }
       return e.message || t.voice_error_generic;
     }
-    if (data?.status === 'MODEL_UNAVAILABLE' || data?.status === 'EMPTY_AUDIO') return t.voice_no_speech;
+    if (data?.status === 'MODEL_UNAVAILABLE') return t.voice_model_unavailable;
+    if (data?.status === 'EMPTY_AUDIO') return t.voice_no_speech;
     return t.voice_error_generic;
   }
 
@@ -112,6 +115,11 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
       setMessage(t.voice_transcribing);
       const data = await postVoiceTranscribe(audioBlob, true, locale);
       const text = (data.editable_transcript || data.transcript || '').trim();
+      if (data.status === 'MODEL_UNAVAILABLE') {
+        setError(data.message || t.voice_model_unavailable);
+        setMessage('');
+        return;
+      }
       const noSpeech = data.status === 'EMPTY_AUDIO' || (!text && !data.real_call);
       if (noSpeech) {
         setError(data.message || t.voice_no_speech);

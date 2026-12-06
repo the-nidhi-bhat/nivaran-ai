@@ -23,13 +23,18 @@ const phrases = {
   voiceHelp: ['Record on this device, consent to upload, then review the editable transcript. Your complaint is never submitted automatically.', 'इस डिवाइस पर रिकॉर्ड करें, अपलोड की सहमति दें, फिर संपादन योग्य पाठ जांचें। शिकायत अपने-आप जमा नहीं होती।', 'या उपकरणावर रेकॉर्ड करा, अपलोडची संमती द्या, नंतर संपादित करता येणारा मजकूर तपासा. तक्रार आपोआप सादर होत नाही.'],
   hint: ['What happened? When did it start? Write at least 12 characters.', 'क्या हुआ और कब से? कम से कम 12 अक्षर लिखें।', 'काय घडले आणि कधीपासून? किमान १२ अक्षरे लिहा.'],
   choose: ['Choose the closest match', 'सबसे उपयुक्त विकल्प चुनें', 'सर्वात जवळचा पर्याय निवडा'],
-  catHelp: ['Choose the closest match yourself. The system also prepares bounded AI/RAG advisory evidence for review.', 'सबसे मिलती-जुलती श्रेणी चुनें। सिस्टम समीक्षा के लिए सीमित AI/RAG सलाहकारी साक्ष्य भी तैयार करता है।', 'सर्वात जवळचा प्रकार निवडा. प्रणाली तपासणीसाठी मर्यादित AI/RAG सल्लागार पुरावेही तयार करते.'],
+  catHelp: ['Choose the closest match. Nivaran may also show suggestions to help you review your details.', 'सबसे मिलता-जुलता प्रकार चुनें। निवारण आपकी जानकारी जाँचने में मदद के लिए सुझाव भी दिखा सकता है।', 'सर्वात जवळचा प्रकार निवडा. तुमची माहिती तपासण्यासाठी निवारण काही सूचना दाखवू शकते.'],
   needDescription: ['What happened? Describe the problem in at least 12 characters.', 'क्या हुआ? कम से कम 12 अक्षरों में समस्या बताएं।', 'काय घडले? किमान १२ अक्षरांत समस्या सांगा.'],
   needCategory: ['Which type of problem best matches your complaint? Choose one to continue.', 'आपकी समस्या किस प्रकार की है? आगे बढ़ने के लिए एक श्रेणी चुनें।', 'तुमची समस्या कोणत्या प्रकारची आहे? पुढे जाण्यासाठी एक प्रकार निवडा.'],
   needLocation: ['Where did this happen? Enter your village, area or taluka using at least 2 characters.', 'यह कहाँ हुआ? कम से कम 2 अक्षरों में गाँव, इलाका या तालुका लिखें।', 'हे कुठे घडले? किमान २ अक्षरांत गाव, परिसर किंवा तालुका लिहा.'],
   place: ['Village, area or taluka', 'गाँव, इलाका या तालुका', 'गाव, परिसर किंवा तालुका'],
-  helper: ['My helper has my permission to help fill out this form.', 'मैं अपने सहायक को फ़ॉर्म भरने में मदद की अनुमति देता/देती हूँ।', 'हा अर्ज भरण्यास मदत करण्यासाठी माझी परवानगी आहे.'],
-  helperInfo: ['The citizen reviews and confirms. Helper consent is recorded only on this screen.', 'नागरिक जाँच और पुष्टि करते हैं। सहमति केवल इस स्क्रीन पर दिखाई जाती है।', 'नागरिक तपासणी आणि पुष्टी करतात. संमती फक्त या स्क्रीनवर दिसते.'],
+  geographyNotice: ['This is sent as locality text only. Approved district/taluka selection is not connected here, so the app will not guess geographic codes.','यह केवल इलाके के पाठ के रूप में भेजा जाता है। स्वीकृत जिला/तालुका चयन यहाँ जुड़ा नहीं है, इसलिए ऐप स्थान कोड का अनुमान नहीं लगाएगा।','हा तपशील फक्त परिसराचा मजकूर म्हणून पाठवला जातो. मंजूर जिल्हा/तालुका निवड येथे जोडलेली नाही, त्यामुळे ॲप स्थान कोडाचा अंदाज लावणार नाही.'],
+  helper: ['I would like a trusted person to help me understand this form.', 'मैं फ़ॉर्म समझने के लिए किसी भरोसेमंद व्यक्ति से मदद लेना चाहता/चाहती हूँ।', 'मला हा फॉर्म समजून घेण्यासाठी विश्वासू व्यक्तीची मदत हवी आहे.'],
+  urgency: ['Urgency', 'कितनी जल्दी ध्यान चाहिए', 'किती तातडीने लक्ष द्यावे'],
+  severity: ['Severity', 'समस्या की गंभीरता', 'समस्येची तीव्रता'],
+  accountRequired: ['Sign in to review this synced draft.', 'इस सिंक किए गए मसौदे की जाँच करने के लिए साइन इन करें।', 'हा समक्रमित मसुदा तपासण्यासाठी साइन इन करा.'],
+  setuLoadError: ['The synced draft could not be loaded. Please try again from your device drafts.', 'सिंक किया गया मसौदा लोड नहीं हो सका। कृपया डिवाइस के मसौदों से फिर कोशिश करें।', 'समक्रमित मसुदा लोड करता आला नाही. कृपया उपकरणावरील मसुद्यांतून पुन्हा प्रयत्न करा.'],
+  accountReceiptKeep: ['This complaint is linked to your account. You can find it in My grievances.', 'यह शिकायत आपके खाते से जुड़ी है। इसे मेरी शिकायतें में देखें।', 'ही तक्रार तुमच्या खात्याशी जोडलेली आहे. ती माझ्या तक्रारींमध्ये पाहा.'],
   next: ['Review draft', 'मसौदा जाँचें', 'मसुदा तपासा'],
   save: ['Save on this device', 'इस डिवाइस पर सहेजें', 'या उपकरणावर जतन करा'],
   protected: ['This category needs private handling. Device saving is disabled.', 'इस श्रेणी में गोपनीयता ज़रूरी है। डिवाइस पर सहेजना बंद है।', 'या प्रकारासाठी गोपनीयता आवश्यक आहे. उपकरणावर जतन करता येत नाही.'],
@@ -126,6 +131,7 @@ export function errorPhrase(error: unknown): CitizenPhrase {
 export const stages:Record<string,readonly [string,string,string]> = {
   DRAFT:['Draft','मसौदा','मसुदा'], ASSIGNED:['Assigned','विभाग को सौंपी गई','विभागाला सोपवली'],
   HUMAN_REVIEW:['Human review','अधिकारी द्वारा समीक्षा','अधिकाऱ्याकडून तपासणी'], REOPENED:['Reopened','दोबारा खोली गई','पुन्हा उघडली'],
+  PARTIALLY_RESOLVED:['Partially resolved · officer follow-up required','आंशिक समाधान · अधिकारी की आगे की कार्रवाई बाकी','अंशतः निराकरण · अधिकाऱ्यांची पुढील कारवाई बाकी'],
   CLOSED:['Closed','बंद','बंद'], AWAITING_CITIZEN:['Awaiting your verdict','आपके निर्णय की प्रतीक्षा','तुमच्या निर्णयाची प्रतीक्षा'],
 };
 export const nextSteps:typeof stages = {
@@ -133,6 +139,7 @@ export const nextSteps:typeof stages = {
   ASSIGNED:['The demo department has the case. Check back for a completion update.','शिकायत डेमो विभाग के पास है। कार्रवाई का अपडेट यहाँ देखें।','तक्रार डेमो विभागाकडे आहे. कारवाईची नोंद येथे पाहा.'],
   HUMAN_REVIEW:['An officer needs to review the case. Check here for updates.','अधिकारी को समीक्षा करनी है। अपडेट यहाँ देखें।','अधिकाऱ्यांनी तपासणी करणे आवश्यक आहे. पुढील नोंदी इथे पाहा.'],
   REOPENED:['Your dispute is in the follow-up queue.','आपकी आपत्ति आगे की कार्रवाई के लिए दर्ज है।','तुमची हरकत पुढील कारवाईसाठी नोंदली आहे.'],
+  PARTIALLY_RESOLVED:['Your case remains open. An officer must review the remaining work.','आपकी शिकायत खुली है। बाकी काम की समीक्षा अधिकारी करेंगे।','तुमची तक्रार सुरू आहे. उर्वरित कामाचा आढावा अधिकारी घेतील.'],
   CLOSED:['The case is closed. Keep the reference and this decision history.','शिकायत बंद है। क्रमांक और निर्णय का इतिहास संभालकर रखें।','तक्रार बंद आहे. क्रमांक आणि निर्णयाचा इतिहास जपून ठेवा.'],
   AWAITING_CITIZEN:['An officer recorded completion. Check the actual problem and give your verdict.','अधिकारी ने काम पूरा बताया है। समस्या जाँचकर अपना निर्णय दें।','अधिकाऱ्यांनी काम पूर्ण झाल्याची नोंद केली आहे. समस्या तपासून तुमचा निर्णय द्या.'],
 };

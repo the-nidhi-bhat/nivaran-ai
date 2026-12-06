@@ -1,0 +1,3 @@
+.shell{display:flex;align-items:flex-start;min-height:calc(100vh - 76px)}
+.content{min-width:0;flex:1}
+@media(max-width:760px){.shell{display:block}.content{width:100%}}
