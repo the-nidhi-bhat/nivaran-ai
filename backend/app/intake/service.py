@@ -291,6 +291,28 @@ class IntakeService:
             if routine and routine not in protected_cat_ids:
                 is_protected = False
                 resolution.update(candidate_category_id=routine, candidate_confidence=0.88, abstention_reason=None)
+        # A waste noun alone cannot distinguish missed collection from open dumping.
+        waste_ids = {row["subcategory"]: row["category_id"] for row in master
+                     if row.get("subcategory") in {"Missed waste collection", "Open dumping / litter"}}
+        if (len(waste_ids) == 2 and not is_protected and not has_prompt_injection
+                and resolution.get("candidate_category_id") in waste_ids.values()):
+            text = redacted.casefold()
+            collection = any(term in text for term in (
+                "missed collection", "not collected", "not picked up", "aali nahi", "आली नाही",
+                "उचलला नाही", "collection झाले नाही", "उठाया नहीं",
+            ))
+            dumping = any(term in text for term in ("open dumping", "dump kart", "कचरा टाक", "illegal dumping"))
+            if collection != dumping:
+                subcategory = "Missed waste collection" if collection else "Open dumping / litter"
+                resolution.update(candidate_category_id=waste_ids[subcategory], abstention_reason=None)
+            elif any(term in text for term in ("garbage", "kachra", "कचरा")):
+                questions = {"mr": "कचरा उचलला गेला नाही की कोणी येथे कचरा टाकला?",
+                             "hi": "कूड़ा उठाया नहीं गया या यहाँ किसी ने कूड़ा फेंका है?"}
+                hints = intake.language_hints
+                language = hints if isinstance(hints, str) else next(iter(hints or ()), "en")
+                question = questions.get(language, "Was collection missed, or was waste dumped here?")
+                resolution.update(candidate_category_id=None, candidate_confidence=0.0,
+                                  abstention_reason="AMBIGUOUS", open_questions=[question])
         candidate_category_id = resolution.get("candidate_category_id")
         raw_score = resolution.get("candidate_confidence", 0.0)
         candidate_confidence = raw_score

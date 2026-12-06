@@ -5,6 +5,7 @@ from collections import Counter
 import math
 import re
 import time
+import unicodedata
 from typing import Iterable
 
 from app.observability.local import trace
@@ -45,11 +46,9 @@ def _base(**overrides) -> dict:
 
 
 def _tokens(text: str) -> list[str]:
-    return [
-        token.casefold()
-        for token in re.findall(r"[\w]+", embed.normalize_text(text), flags=re.UNICODE)
-        if len(token) > 1 and token.casefold() not in _STOPWORDS
-    ]
+    normalized = embed.normalize_text(text).casefold()
+    words = "".join(ch if unicodedata.category(ch)[0] in {"L", "M", "N"} else " " for ch in normalized)
+    return [word for word in words.split() if len(word) > 1 and word not in _STOPWORDS]
 
 
 def _bm25_scores(query: str, passages: list[str], *, k1: float = 1.5, b: float = 0.75) -> list[float]:

@@ -365,3 +365,21 @@ def test_mixed_disclosures_survive_lexical_fallback(service, monkeypatch, text, 
     assert draft["is_protected"]
     assert draft["abstention_reason"] == "SENSITIVE_HUMAN_ONLY"
     assert draft["candidate_category_id"] == category
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Amchya ward madhye garbage collection truck don divas aali nahi.", "C006"),
+    ("आमच्या गल्लीत waste collection झाले नाही.", "C006"),
+    ("Lok nalyajaval garbage dump kartat.", "C007"),
+    ("बागेच्या बाहेर लोक कचरा टाकतात, open dumping चालू आहे.", "C007"),
+    ("Society gate javal garbage aahe.", None),
+    ("Garbage truck aali nahi ani gate jawal live wire aahe.", "C010"),
+])
+def test_mixed_waste_intent(service, monkeypatch, text, expected):
+    force_lexical_fallback(monkeypatch)
+    draft = service.build_structured_draft(IntakeInput(raw_description=text, language_hints=["mr"]))
+    assert draft["candidate_category_id"] == expected
+    if expected is None:
+        assert draft["abstention_reason"] == "AMBIGUOUS" and "कचरा" in draft["open_questions"][0]
+    if expected == "C010":
+        assert draft["is_protected"]
