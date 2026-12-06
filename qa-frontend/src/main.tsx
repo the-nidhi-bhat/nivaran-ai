@@ -75,12 +75,15 @@ function App() {
     ["dashboard", "Dashboard"],
     ["report", "Report"],
     ["grievances", "Grievances"],
+    ["setu", "Setu sync"],
+    ["saathi", "Saathi"],
+    ["profile", "Profile"],
     ["officer", "Officer tools"],
     ["admin", "Regional Admin"],
     ["auditor", "Auditor"],
     ["diagnostics", "Diagnostics"],
   ].filter(([key]) => {
-    if (key === "report" || key === "grievances") return role === "citizen";
+    if (["report", "grievances", "setu", "saathi", "profile"].includes(key)) return role === "citizen";
     if (key === "officer") return ["officer", "regional_admin"].includes(role);
     if (key === "admin") return role === "regional_admin";
     if (key === "auditor") return role === "auditor";
@@ -113,12 +116,32 @@ function App() {
         {view === "dashboard" && <Dashboard role={role} api={api} result={result} />}
         {view === "report" && <CitizenReport api={api} />}
         {view === "grievances" && <CitizenGrievances api={api} />}
+        {view === "setu" && <SetuWorkspace api={api} />}
+        {view === "saathi" && <SaathiWorkspace api={api} />}
+        {view === "profile" && <ProfileWorkspace api={api} />}
         {view === "officer" && <OfficerTools api={api} />}
         {view === "admin" && <AdminTools api={api} />}
         {view === "auditor" && <AuditorTools api={api} />}
         {view === "diagnostics" && <Diagnostics api={api} health={health} refreshHealth={refreshHealth} result={result} />}
       </main>
     </div>
+  );
+}
+
+function RecoveryView({ api }: { api: ApiFn }) {
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  async function recover() {
+    await api("/api/auth/recover", { method: "POST", body: JSON.stringify({ recovery_code: code, new_password: password }) });
+  }
+  return (
+    <section className="formCard">
+      <h2>Account recovery</h2>
+      <p>Use a recovery code issued only by an account’s authenticated recovery flow.</p>
+      <label>Recovery code<input value={code} onChange={(e) => setCode(e.target.value)} /></label>
+      <label>New password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+      <button className="primary" onClick={recover}>Reset password</button>
+    </section>
   );
 }
 
@@ -346,6 +369,100 @@ function Diagnostics({ api, health, refreshHealth, result }: { api: ApiFn; healt
   );
 }
 
+function SetuWorkspace({ api }: { api: ApiFn }) {
+  const [draftId] = useState(() => crypto.randomUUID());
+  const [operationId, setOperationId] = useState("");
+  const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("C003");
+  const [location, setLocation] = useState("Bhokar");
+  const [receipt, setReceipt] = useState<any>(null);
+
+  async function sync() {
+    const op = crypto.randomUUID();
+    setOperationId(op);
+    const body = await api("/api/setu/sync", { method: "POST", body: JSON.stringify({ operations: [{
+      operation_id: op,
+      draft_id: draftId,
+      action: "create",
+      expected_version: 0,
+      fields: { description, category_id: category, broad_location: location },
+    }] }) });
+    setReceipt(body);
+  }
+  async function retry() {
+    if (!operationId) return;
+    await api(`/api/setu/receipts/${operationId}`);
+  }
+  return (
+    <section className="workGrid">
+      <div className="panel span2">
+        <h2>Setu offline synchronization</h2>
+        <p>Prepare one stable draft, reconnect and retry. The server persists exactly-once receipts.</p>
+        <label>Complaint<textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
+        <div className="geoGrid">
+          <label>Category<select value={category} onChange={(e)=>setCategory(e.target.value)}><option value="C003">Water supply</option><option value="C001">Road</option><option value="C009">Street lighting</option></select></label>
+          <label>Broad location<input value={location} onChange={(e)=>setLocation(e.target.value)} /></label>
+        </div>
+        <div className="buttonRow"><button className="primary" onClick={sync}>Sync draft</button><button onClick={retry} disabled={!operationId}>Recover lost receipt</button></div>
+        {receipt && <JsonPanel value={receipt} />}
+      </div>
+    </section>
+  );
+}
+
+function SaathiWorkspace({ api }: { api: ApiFn }) {
+  const [helperId, setHelperId] = useState("");
+  const [language, setLanguage] = useState("en");
+  const [consentId, setConsentId] = useState("");
+  const [minutes, setMinutes] = useState(30);
+  const [fields, setFields] = useState({ description: "", category_id: "C003", broad_location: "Bhokar" });
+  const [consentText, setConsentText] = useState("");
+
+  useEffect(() => {
+    api("/api/saathi/consent-text").then((body: any) => setConsentText(body.translations?.[language] || "")).catch(() => setConsentText(""));
+  }, [language]);
+
+  async function grant() {
+    const body: any = await api("/api/saathi/consents", { method:"POST", body:JSON.stringify({
+      helper_user_id:Number(helperId), language, accepted:true, allow_clarification:true, minutes,
+    }) });
+    setConsentId(body.consent_id || "");
+  }
+  async function revoke() { if(consentId) await api(`/api/saathi/consents/${consentId}`, { method:"DELETE" }); }
+  async function draft() { if(consentId) await api(`/api/saathi/consents/${consentId}/draft`, { method:"POST", body:JSON.stringify({ action:"create", fields }) }); }
+  return (
+    <section className="workGrid">
+      <div className="panel span2">
+        <h2>Saathi assisted reporting</h2>
+        <p>{consentText}</p>
+        <div className="geoGrid">
+          <label>Helper user ID<input inputMode="numeric" value={helperId} onChange={(e)=>setHelperId(e.target.value)} /></label>
+          <label>Language<select value={language} onChange={(e)=>setLanguage(e.target.value)}><option value="en">English</option><option value="hi">हिंदी</option><option value="mr">मराठी</option></select></label>
+          <label>Consent minutes<input type="number" min="1" max="1440" value={minutes} onChange={(e)=>setMinutes(Number(e.target.value))} /></label>
+        </div>
+        <button className="primary" onClick={grant}>Grant scoped consent</button>
+        <label>Consent ID<input value={consentId} onChange={(e)=>setConsentId(e.target.value)} /></label>
+        <label>Draft description<textarea rows={3} value={fields.description} onChange={(e)=>setFields({...fields,description:e.target.value})}/></label>
+        <div className="buttonRow"><button onClick={draft}>Prepare helper draft</button><button className="danger" onClick={revoke}>Revoke consent</button></div>
+        <p className="hint">Helper drafts remain unconfirmed; only the represented citizen can confirm.</p>
+      </div>
+    </section>
+  );
+}
+
+function ProfileWorkspace({ api }: { api: ApiFn }) {
+  const [profile, setProfile] = useState<any>(null);
+  const [password, setPassword] = useState("");
+  useEffect(() => { api("/api/auth/me").then((body)=>setProfile(body)).catch(()=>setProfile(null)); }, []);
+  async function sessions() { await api("/api/auth/sessions"); }
+  async function recoveryCode() { await api("/api/auth/recovery-code", { method:"POST", body:JSON.stringify({ password }) }); }
+  return (
+    <section className="workGrid">
+      <div className="panel span2"><h2>Profile and settings</h2>{profile ? <div className="profileGrid"><span><b>Username</b>{profile.username}</span><span><b>Role</b>{profile.role}</span><span><b>Language</b>{profile.preferred_language}</span></div> : <p className="empty">Profile unavailable.</p>}<label>Current password<input type="password" value={password} onChange={(e)=>setPassword(e.target.value)} /></label><div className="buttonRow"><button onClick={sessions}>View sessions</button><button onClick={recoveryCode}>Issue recovery code</button></div></div>
+    </section>
+  );
+}
+
 function JsonPanel({ value }: { value: unknown }) {
   return <pre className="jsonPanel">{JSON.stringify(value, null, 2)}</pre>;
 }
@@ -368,6 +485,23 @@ function PublicShell(props: {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [signUp, setSignUp] = useState({ username: "", email: "", password: "", district_code: "485", subdistrict_code: "4102", locality_code: "VILLAGE:544811" });
+  const [geo, setGeo] = useState<{ subdistricts: any[]; localities: any[] }>({ subdistricts: [], localities: [] });
+
+  useEffect(() => {
+    fetch(`${props.apiBase}/geography/districts/${encodeURIComponent(signUp.district_code)}/subdistricts?limit=50`)
+      .then((response) => response.json())
+      .then((body) => setGeo((old) => ({ ...old, subdistricts: body.subdistricts || [] })))
+      .catch(() => setGeo((old) => ({ ...old, subdistricts: [] })));
+  }, [props.apiBase, signUp.district_code]);
+
+  useEffect(() => {
+    const subdistrict = signUp.subdistrict_code;
+    if (!subdistrict) return;
+    fetch(`${props.apiBase}/geography/subdistricts/${encodeURIComponent(subdistrict)}/localities?limit=100`)
+      .then((response) => response.json())
+      .then((body) => setGeo((old) => ({ ...old, localities: body.localities || [] })))
+      .catch(() => setGeo((old) => ({ ...old, localities: [] })));
+  }, [props.apiBase, signUp.subdistrict_code]);
 
   async function login() {
     try {
@@ -395,7 +529,7 @@ function PublicShell(props: {
       <header className="publicHeader">
         <div className="brand"><div className="brandMark">N</div><div><strong>NIVARAN</strong><span>Every voice deserves resolution</span></div></div>
         <nav>
-          {["landing", "signin", "signup", "help"].map((item) => <button key={item} onClick={() => props.setView(item)}>{item === "signin" ? "Sign in" : item === "signup" ? "Citizen sign up" : item[0].toUpperCase() + item.slice(1)}</button>)}
+          {["landing", "signin", "signup", "recovery", "help"].map((item) => <button key={item} onClick={() => props.setView(item)}>{item === "signin" ? "Sign in" : item === "signup" ? "Citizen sign up" : item === "recovery" ? "Account recovery" : item[0].toUpperCase() + item.slice(1)}</button>)}
         </nav>
         <select aria-label="Language" value={language} onChange={(e) => setLanguage(e.target.value)}>
           <option value="en">English</option><option value="hi">हिंदी</option><option value="mr">मराठी</option>
@@ -437,14 +571,15 @@ function PublicShell(props: {
             <label>Email<input type="email" value={signUp.email} onChange={(e) => setSignUp({...signUp, email:e.target.value})} /></label>
             <label>Password<input type="password" value={signUp.password} onChange={(e) => setSignUp({...signUp, password:e.target.value})} /></label>
             <div className="geoGrid">
-              <label>District code<input value={signUp.district_code} onChange={(e) => setSignUp({...signUp, district_code:e.target.value})} /></label>
-              <label>Subdistrict code<input value={signUp.subdistrict_code} onChange={(e) => setSignUp({...signUp, subdistrict_code:e.target.value})} /></label>
-              <label>Locality code<input value={signUp.locality_code} onChange={(e) => setSignUp({...signUp, locality_code:e.target.value})} /></label>
+              <label>District<select value={signUp.district_code} onChange={(e) => { const district=e.target.value; setSignUp({...signUp, district_code:district, subdistrict_code:district==="527"?"5436":"4102", locality_code:""}); }}><option value="485">Nanded</option><option value="527">Belagavi</option></select></label>
+              <label>Taluk / subdistrict<select value={signUp.subdistrict_code} onChange={(e) => setSignUp({...signUp, subdistrict_code:e.target.value, locality_code:""})}>{geo.subdistricts.map((item) => <option key={item.subdistrict_code} value={item.subdistrict_code}>{item.name_en}</option>)}</select></label>
+              <label>Village / locality<select value={signUp.locality_code} onChange={(e) => setSignUp({...signUp, locality_code:e.target.value})}><option value="">Choose locality</option>{geo.localities.map((item) => <option key={item.locality_code} value={item.locality_code}>{item.name_en}</option>)}</select></label>
             </div>
             <button className="primary" onClick={register}>Create citizen account</button>
             <p className="hint">Synthetic Nanded sample: district 485, Bhokar 4102, locality VILLAGE:544811.</p>
           </section>
         )}
+        {props.view === "recovery" && <RecoveryView api={props.api} />}
         {props.view === "help" && (
           <section className="formCard wide"><h2>Help</h2><p>Use synthetic complaints and accounts only. Tracking tokens are private and must not be shared in logs or screenshots.</p></section>
         )}

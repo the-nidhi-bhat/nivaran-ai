@@ -29,6 +29,11 @@
 | Auditor sign-in | PASS | Server supplied `role=auditor` |
 | Auditor mutation rejection | PASS | Valid grievance ID and `PATCH` returned 403 |
 | Diagnostics health | PASS | Live backend health and API configuration displayed |
+| Fresh dynamic citizen registration | PASS | Browser selected Nanded/Bhokar and `VILLAGE:912935`, receiving HTTP 201 |
+| Account recovery | PASS | Recovery code issued and public reset returned 200; old password rejected |
+| Setu synchronization | PASS | Browser sync returned accepted receipt and lost-receipt GET returned 200 |
+| Saathi consent | PASS | Owner grant 201, helper draft 200, owner revoke 200 |
+| Browser voice upload | PASS | Actual faster-whisper transcription returned 200 and populated editable complaint in 7470 ms |
 
 ## Persisted lifecycle
 

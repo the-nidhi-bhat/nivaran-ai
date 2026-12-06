@@ -62,6 +62,8 @@ textarea { resize: vertical; }
 .fileButton { display:inline-flex; align-items:center; border:1px solid #9aa79d; background:var(--paper); padding:.55rem .75rem; border-radius:6px; cursor:pointer; }.fileButton input { width:1px; height:1px; opacity:0; position:absolute; }
 .tableWrap { overflow:auto; }table { width:100%; border-collapse:collapse; }th,td { text-align:left; border-bottom:1px solid var(--line); padding:.65rem; }
 .jsonPanel { margin:.8rem 0 0; max-height:420px; overflow:auto; background:#16231d; color:#dceacb; padding:1rem; border-radius:6px; font-size:.82rem; white-space:pre-wrap; }
+.profileGrid { display:grid; grid-template-columns:repeat(3,1fr); gap:.75rem; margin:1rem 0; }
+.profileGrid span { display:grid; border:1px solid var(--line); background:#f5f7f2; padding:.75rem; border-radius:6px; }
 .empty { color:#69736b; border:1px dashed var(--line); padding:1rem; }
 @media (max-width: 850px) {
   .publicHeader { height:auto; min-height:74px; flex-wrap:wrap; padding:.75rem 1rem; }.publicHeader nav { order:3; width:100%; margin:0; overflow:auto; }
