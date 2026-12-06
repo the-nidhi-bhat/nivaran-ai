@@ -13,9 +13,9 @@ import './portal.css';
 
 type Member = {token: string; user: Account; expire: () => void};
 const menu = [
-  ['/citizen/dashboard','Dashboard'], ['/citizen','Report Grievance'], ['/citizen/dashboard#recent','My Grievances'],
-  ['/citizen/dashboard#drafts','My Drafts'], ['/citizen/dashboard#notifications','Notifications'],
-  ['/setu','Setu Offline'], ['/account/security','Profile and Settings'], ['/help','Help'],
+  ['/citizen/dashboard','Dashboard'], ['/citizen','Report Grievance'], ['/citizen/grievances','My Grievances'],
+  ['/citizen/dashboard#drafts','My Drafts'], ['/citizen/notifications','Notifications'],
+  ['/citizen/setu','Setu Offline'], ['/citizen/profile','Profile and Settings'], ['/help','Help'],
 ] as const;
 
 function Workspace({token, user, children}: Member & {children: React.ReactNode}) {
