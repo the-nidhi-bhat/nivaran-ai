@@ -106,3 +106,85 @@ versions and `npm run build` completed successfully with Next.js 15.5.29.
 The production build generated all 17 static pages. `npm ci` reported two
 dependency vulnerabilities (one moderate and one high); no forced dependency
 upgrade was performed.
+
+## Structured-category diagnosis and model-free correction — 7 December 2026
+
+The recovered application benchmark contains 12 intake requests: 11 returned
+genuine nonempty model advisories, one timed out into fallback. The native log
+shows 12 completion tasks launched, one canceled, plus the separate rejected
+unauthenticated request. It records no raw completion bodies. The 11 accepted
+results are valid enough to yield validated advisory fields: detected language
+appears in 11/11, retained summaries in 4/11, clarification questions in 5/11,
+and location hints in 4/11. These are application-level surviving fields, not
+proof that every extracted fact was correct.
+
+The completed native tasks report `truncated=0`; the timed-out task was
+canceled, so its completion status is not established. The prior client used
+`response_format: {"type":"json_object"}`. This required JSON syntax, not the
+presence or validity of `category_id`. The prompt asked for an ID or null, and
+the validator silently omitted absent, null, wrong-type or non-Category-Master
+IDs. Because no raw completion was retained, the evidence cannot distinguish
+those cases or rule out an alternate field name. It does establish that there
+were no validated model category IDs. Non-category JSON parsing worked for all
+11 accepted advisories, so malformed JSON or a wholly incompatible chat
+template is not supported as the primary explanation. A field-level prompt or
+model capability issue remains possible. The deterministic category suggestion
+in the benchmark came from the existing deterministic intake pipeline and is
+not Qwen classification evidence.
+
+The pinned llama.cpp b13024 `tools/server/README.md` documents `response_format`
+JSON Schema as grammar-constrained generation and accepts the OpenAI wrapper
+used here. Its schema-to-grammar tests cover enum values including `null`,
+nullable types, required properties and `additionalProperties: false`.
+The native adapter now requires `category_id`, constrains it to the sorted IDs
+loaded from Category Master plus explicit `null`, and disallows unknown
+properties. Other known extraction properties remain optional. Server-side
+Category Master validation remains in place. Safe `category_output_status`
+telemetry reports only `valid`, `abstained`, `missing`, `invalid_identifier`,
+`invalid_type`, or `invalid_json`; raw invalid values are not logged or returned.
+This schema improves output validity but cannot guarantee the semantic category
+is correct.
+
+Focused model-free adapter, intake and API regressions passed: 82 tests in
+168.87 seconds. The schema-constrained genuine Qwen run is still outstanding;
+do not claim a model quality improvement until it runs with exclusive access
+and at least 4 GiB available system RAM.
+
+At the final resource check, 3.49 GiB system RAM was available, the GPU was
+idle with 6,001 MiB free, and no competing project inference process existed.
+The RAM gate therefore remains blocked. After it clears and exclusive use is
+confirmed, use the existing audited Python, verified GGUF and b13024 runtime;
+do not download or rebuild them. In PowerShell from the repository root:
+
+```powershell
+$python = "$env:TEMP\nivaran-v4-audit-8e60394\Scripts\python.exe"
+if ((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory -lt 4194304) { throw 'Insufficient available RAM' }
+$env:NIVARAN_LLAMA_SERVER_KEY = (& $python -c 'import secrets; print(secrets.token_hex(32))')
+$env:LLAMA_API_KEY = $env:NIVARAN_LLAMA_SERVER_KEY
+$env:NIVARAN_LLM_RUNTIME = 'llama_cpp'
+$env:NIVARAN_LLM_PROVIDER = 'local'
+$env:NIVARAN_LLM_MODEL = 'nivaran-qwen15-q4km'
+$env:NIVARAN_LLM_MAX_TOKENS = '256'
+$env:NIVARAN_LLM_TIMEOUT = '60'
+$env:NIVARAN_LLM_CACHE = '0'
+$server = Start-Process "$env:LOCALAPPDATA\nivaran-local\llama-b13024\runtime\llama-server.exe" -ArgumentList @('-m', "$env:LOCALAPPDATA\nivaran-local\models\qwen2.5-1.5b-instruct-q4_k_m.gguf", '--alias', $env:NIVARAN_LLM_MODEL, '--host', '127.0.0.1', '--port', '12947', '-c', '2048', '-np', '1', '-ngl', '99') -PassThru -WindowStyle Hidden
+# Verify server readiness and unauthenticated rejection without printing credentials.
+$env:NIVARAN_USE_E5 = '0'
+& $python scripts\benchmark_intake_candidate.py
+Stop-Process -Id $server.Id
+```
+
+Only after the server process has exited, and in a separate resource window,
+recheck the 4 GiB gate and run the same public development retrieval controls:
+
+```powershell
+$env:NIVARAN_USE_E5 = '1'
+$env:NIVARAN_EMBED_MODEL_REVISION = '614241f622f53c4eeff9890bdc4f31cfecc418b3'
+$env:HF_HUB_OFFLINE = '1'
+& $python scripts\benchmark_final_case_memory.py bm25
+& $python scripts\benchmark_final_case_memory.py dense
+& $python scripts\benchmark_final_case_memory.py hybrid
+```
+
+Record each command's measured results and actual E5 retrieval mode before
+selecting a configuration. These commands do not access sealed evaluation data.

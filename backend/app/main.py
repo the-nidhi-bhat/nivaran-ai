@@ -1071,6 +1071,7 @@ def create_app(db_path=None,data_dir=None):
                 'provider': llm_advisory.get('provider'),
                 'model_id': llm_advisory.get('model_id'),
                 'latency_ms': llm_advisory.get('latency_ms'),
+                'category_output_status': llm_advisory.get('category_output_status'),
                 'structured': llm_advisory.get('structured', {}),
                 'error': llm_advisory.get('error'),
                 'advisory_only': True,

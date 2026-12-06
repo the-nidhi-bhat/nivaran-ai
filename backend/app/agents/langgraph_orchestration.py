@@ -206,6 +206,7 @@ def intake_node(state: ComplaintState) -> Dict[str, Any]:
             "latency_ms": llm_result.latency_ms,
             "structured": llm_result.structured,
             "error": llm_result.error,
+            "category_output_status": llm_result.category_output_status,
         }
         if llm_result.ok and llm_result.structured:
             s = llm_result.structured

@@ -91,6 +91,14 @@ Private evidence supports restart-persistent versioning, SHA-256 integrity metad
 
 ## Request / response contract
 
+`POST /api/intake/draft` includes advisory-only `llm_advisory.category_output_status`.
+For a parsed local model response, the value is `valid`, `abstained`, `missing`,
+`invalid_identifier`, `invalid_type`, or `invalid_json`. It never exposes an
+unvalidated category value; it is `null` when no local response was parsed.
+`valid` is not policy authorization: the Category Master and deterministic
+workflow remain authoritative, and citizens must explicitly confirm a server
+draft before routing.
+
 Create draft:
 ```json
 {"description":"The water supply pipe has been leaking for several days.","category_id":"C003","broad_location":"Adibatti","district_code":"527","subdistrict_code":"5436","locality_code":"VILLAGE:597533"}

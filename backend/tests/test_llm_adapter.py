@@ -7,7 +7,14 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.llm.adapter import LLMAdapter, _extract_json, _validate_structured, _load_allowed_categories
+from app.llm.adapter import (
+    LLMAdapter,
+    _category_output_status,
+    _extract_json,
+    _load_allowed_categories,
+    _native_response_schema,
+    _validate_structured,
+)
 
 
 def test_extract_json_plain():
@@ -63,6 +70,31 @@ def test_validate_structured_strips_forbidden_fields(tmp_path):
     for k in ["auto_close","is_sensitive","human_review_required","policy_override","authorized","role"]:
         assert k not in out
     assert out["category_id"] == "C001"
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (None, "invalid_json"),
+        ({}, "missing"),
+        ({"category_id": None}, "abstained"),
+        ({"category_id": " "}, "abstained"),
+        ({"category_id": "C999"}, "invalid_identifier"),
+        ({"category_id": 7}, "invalid_type"),
+        ({"category_id": "c001"}, "valid"),
+    ],
+)
+def test_category_output_status_is_safe_and_explicit(data, expected):
+    assert _category_output_status(data, {"C001"}) == expected
+
+
+def test_native_response_schema_uses_category_master_with_null_abstention():
+    schema = _native_response_schema({"C001", "C017"})
+
+    assert schema["properties"]["category_id"]["enum"] == ["C001", "C017", None]
+    assert schema["required"] == ["category_id"]
+    assert schema["additionalProperties"] is False
+    assert schema["properties"]["multiple_issues"]["type"] == ["boolean", "null"]
 
 
 def test_adapter_disabled_provider(monkeypatch):
@@ -320,6 +352,8 @@ def test_oversized_local_advisory_declines_before_generation(monkeypatch):
 def test_native_worker_requires_matching_completion_metadata(monkeypatch, model, expected):
     from unittest.mock import MagicMock
 
+    allowed = _load_allowed_categories()
+    category_id = sorted(allowed)[0]
     monkeypatch.setenv("NIVARAN_LLM_RUNTIME", "llama_cpp")
     monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "local")
     monkeypatch.setenv("NIVARAN_LLM_MODEL", "candidate")
@@ -330,9 +364,41 @@ def test_native_worker_requires_matching_completion_metadata(monkeypatch, model,
     response = connection.getresponse.return_value
     response.status = 200
     response.read.return_value = json.dumps({"model": model, "usage": {"completion_tokens": 8},
-        "choices": [{"message": {"content": '{"priority":"LOW"}'}}]}).encode()
+        "choices": [{"message": {"content": json.dumps({"category_id": category_id, "priority": "LOW"})}}]}).encode()
     result = LLMAdapter().generate("Synthetic local control")
     assert result.real_call is expected
     assert result.ok is expected
+    if expected:
+        assert result.category_output_status == "valid"
+        request = json.loads(connection.request.call_args.kwargs["body"])
+        response_format = request["response_format"]
+        assert response_format["type"] == "json_schema"
+        schema = response_format["json_schema"]["schema"]
+        assert schema["properties"]["category_id"]["enum"] == [*sorted(allowed), None]
+        assert schema["required"] == ["category_id"]
     constructor.assert_called_once_with("127.0.0.1", 12947, timeout=30)
     connection.close.assert_called_once()
+
+
+def test_native_response_validation_still_rejects_unlisted_category(monkeypatch):
+    from unittest.mock import MagicMock
+
+    monkeypatch.setenv("NIVARAN_LLM_RUNTIME", "llama_cpp")
+    monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "local")
+    monkeypatch.setenv("NIVARAN_LLM_MODEL", "candidate")
+    monkeypatch.setenv("NIVARAN_LLAMA_SERVER_KEY", "x" * 32)
+    connection = MagicMock()
+    monkeypatch.setattr("app.llm.adapter.http.client.HTTPConnection", lambda *args, **kwargs: connection)
+    response = connection.getresponse.return_value
+    response.status = 200
+    response.read.return_value = json.dumps({
+        "model": "candidate",
+        "usage": {"completion_tokens": 8},
+        "choices": [{"message": {"content": '{"category_id":"C999","priority":"LOW"}'}}],
+    }).encode()
+
+    result = LLMAdapter().generate("Synthetic local control")
+
+    assert result.real_call is True
+    assert result.category_output_status == "invalid_identifier"
+    assert "category_id" not in result.structured
