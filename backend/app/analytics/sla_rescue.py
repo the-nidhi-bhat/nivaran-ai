@@ -142,5 +142,5 @@ def assess_pre_breach(
         "alert_count": len(alerts),
         "alerts": alerts,
         "automatic_actions_taken": 0,
-        "persistence_contract": "POST /api/sla-alerts (documented, not implemented)",
+        "persistence_contract": "POST /api/officer/sla/scan",
     }

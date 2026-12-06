@@ -1,0 +1,10 @@
+{
+  "release": "NIVARAN AI GitHub Starter v0.2",
+  "date": "2026-11-27",
+  "scope": "synthetic Nanded district starter; expansion-ready design, not all India data",
+  "files": 102,
+  "functional_status": "backend+basic Next source; AI integrations not connected",
+  "python_tests": "26 passed",
+  "frontend_next_build": "not verified \u2014 npm registry EAI_AGAIN",
+  "archive_layout": "flat repository root; extract into existing cloned repository"
+}

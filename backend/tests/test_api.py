@@ -74,3 +74,31 @@ def test_citizen_dispute_reopens_not_auto_closes(client):
 def test_unknown_category_rejected(client):
     r=client.post('/api/grievances',json={'description':'An unknown category complaint requiring a real response','category_id':'C999','broad_location':'Demo'})
     assert r.status_code==422
+
+
+def test_intake_emergency_guidance_never_claims_dispatch(client):
+    r = client.post('/api/intake/draft', json={
+        'description': 'The exposed electrical wire is shocking people near the tap.',
+        'language': 'en',
+        'broad_location': 'Nanded',
+    })
+    assert r.status_code == 200
+    body = r.json()
+    assert body['emergency_assessment']['detected'] is True
+    assert body['emergency_assessment']['human_review_required'] is True
+    assert body['emergency_assessment']['service_dispatch_claim'] is False
+    assert 'does not dispatch' in body['emergency_assessment']['guidance']
+
+
+def test_routine_confirm_persists_mock_dispatch_outcome(client):
+    g = new_grievance(client)
+    gid = g['grievance_id']
+    r = client.post(f'/api/grievances/{gid}/confirm', json={'citizen_token': g['citizen_token']})
+    assert r.status_code == 200
+
+    q = client.get('/api/officer/queue', headers=client.admin_headers).json()
+    work_orders = [row for row in q['work_orders'] if row['grievance_id'] == gid]
+    assert len(work_orders) == 1
+
+    detail = client.get(f'/api/grievances/{gid}', headers={'X-Citizen-Token': g['citizen_token']}).json()
+    assert any(event['action'] == 'MOCK_WEBHOOK_EXECUTED' for event in detail['audit'])

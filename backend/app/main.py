@@ -763,6 +763,7 @@ def create_app(db_path=None,data_dir=None):
         voice_asr_available = available('faster_whisper') and available('app.voice.transcribe')
         langfuse_configured = bool(os.getenv('LANGFUSE_PUBLIC_KEY') and os.getenv('LANGFUSE_SECRET_KEY'))
         trace_dir_configured = bool(os.getenv('NIVARAN_TRACE_DIR'))
+        otlp_configured = bool(os.getenv('NIVARAN_OTLP_ENDPOINT'))
         try:
             from .db import get_schema_version
             with connect(path) as con:
@@ -805,8 +806,14 @@ def create_app(db_path=None,data_dir=None):
                     'mode': 'local_sanitized_trace' if trace_dir_configured else 'in_response_only',
                 },
                 'external_observability': {
-                    'configured': langfuse_configured,
-                    'mode': 'langfuse_env_configured' if langfuse_configured else 'not_configured',
+                    'configured': bool(langfuse_configured or otlp_configured),
+                    'mode': (
+                        'otlp_http_configured'
+                        if otlp_configured
+                        else 'langfuse_env_configured'
+                        if langfuse_configured
+                        else 'not_configured'
+                    ),
                 },
                 'sla': {
                     'mode': 'deterministic_historical_baseline',
@@ -824,6 +831,41 @@ def create_app(db_path=None,data_dir=None):
     def departments():
         with connect(path) as con:
             return [dict(r) for r in con.execute('SELECT department_id,department_name,source,service_scope,jurisdiction_type,jurisdiction_mapping,contact_channel,mock_webhook_id FROM departments ORDER BY department_id')]
+
+    def _emergency_assessment(description: str, language: str | None) -> dict:
+        """Deterministic emergency guidance. It never dispatches services or claims response."""
+        text = (description or '').strip().lower()
+        english_terms = (
+            'fire', 'unconscious', 'not breathing', 'bleeding heavily',
+            'electric shock', 'exposed wire', 'live wire', 'gas leak',
+            'heart attack', 'snake bite', 'building collapse', 'people trapped',
+            'electrical wire', 'shocking people', 'dangling cable',
+        )
+        hindi_terms = ('आग', 'बेहोश', 'सांस नहीं', 'ज्यादा खून', 'करंट', 'गैस रिसाव', 'दिल का दौरा')
+        marathi_terms = ('आग', 'बेशुद्ध', 'श्वास', 'जास्त रक्तस्त्राव', 'करंट', 'गॅस गळती', 'हृदय')
+        terms = english_terms + hindi_terms + marathi_terms
+        detected = any(term in text for term in terms)
+        if not detected:
+            return {
+                'detected': False,
+                'human_review_required': False,
+                'guidance': None,
+                'service_dispatch_claim': False,
+            }
+
+        safe_language = language if language in {'en', 'hi', 'mr'} else 'en'
+        guidance = {
+            'en': 'This may be an emergency. Contact your local emergency services immediately if anyone is in immediate danger. Stay away from hazards. This prototype does not dispatch services.',
+            'hi': 'यह आपातस्थिति हो सकती है। तत्काल खतरा हो तो तुरंत स्थानीय आपातकालीन सेवाओं से संपर्क करें। खतरे से दूर रहें। यह प्रोटोटाइप सेवाएं भेज नहीं सकता।',
+            'mr': 'हे आपत्कालीन परिस्थिती असू शकते. तत्काळ धोका असल्यास स्थानिक आपत्कालीन सेवांना लगेच संपर्क करा. धोक्यापासून दूर राहा. हा प्रोटोटाइप सेवा पाठवू शकत नाही.',
+        }
+        return {
+            'detected': True,
+            'human_review_required': True,
+            'guidance': guidance[safe_language],
+            'service_dispatch_claim': False,
+            'protected_routing': True,
+        }
 
     def _safe_retrieval_evidence(draft: dict) -> dict:
         """Return retrieval evidence summary without raw complaint text."""
@@ -929,6 +971,7 @@ def create_app(db_path=None,data_dir=None):
         llm_advisory = draft.get('llm_advisory') or {}
         retrieval_evidence = _safe_retrieval_evidence(draft)
         safe_language = language.strip().lower() if language and language.strip().lower() in {'en', 'hi', 'mr'} else None
+        emergency = _emergency_assessment(editable.get('description', ''), safe_language)
         trace('intake_recommendation', {
             'component': 'intake',
             'scenario': 'editable_recommendation',
@@ -944,6 +987,7 @@ def create_app(db_path=None,data_dir=None):
             'detected_language': safe_language,
             'real_call': bool(llm_advisory.get('real_call', False)),
             'fallback_used': not bool(llm_advisory.get('real_call', False)),
+            'severity': 'emergency' if emergency['detected'] else 'routine',
         })
         return {
             'status': 'DRAFT_RECOMMENDATION',
@@ -969,6 +1013,7 @@ def create_app(db_path=None,data_dir=None):
             'missing_fields': missing_fields,
             'open_questions': draft.get('open_questions', []),
             'editable_draft': editable,
+            'emergency_assessment': emergency,
             'retrieval_evidence': retrieval_evidence,
             'graph_execution': graph_execution,
             'llm_advisory': {
@@ -1567,6 +1612,29 @@ def create_app(db_path=None,data_dir=None):
                         if unresolved_jurisdiction else
                         f"Mock assignment to {row['responsible_department_id']} created."
                     ))
+                if not decision.human_review and not unresolved_jurisdiction:
+                    work_order_id = con.execute(
+                        "SELECT work_order_id FROM work_orders WHERE grievance_id=?",
+                        (gid,),
+                    ).fetchone()['work_order_id']
+                    webhook_id = con.execute(
+                        "SELECT mock_webhook_id FROM departments WHERE department_id=?",
+                        (row['responsible_department_id'],),
+                    ).fetchone()['mock_webhook_id']
+                    event_key = f'mock-webhook-dispatched:{work_order_id}'
+                    con.execute(
+                        """INSERT INTO notifications(
+                            notification_id, grievance_id, channel, event_key, state, created_at
+                           ) VALUES (?, ?, 'mock_government_dispatch', ?, 'SIMULATED_DELIVERED', ?)
+                           ON CONFLICT(grievance_id, channel, event_key) DO NOTHING""",
+                        ('NOTIF-' + uuid.uuid4().hex[:8].upper(), gid, event_key, timestamp()),
+                    )
+                    log(
+                        con, gid, 'SYSTEM_ROUTER', 'MOCK_WEBHOOK_EXECUTED',
+                        'SIMULATED_DISPATCH',
+                        f"No external delivery occurred; mock_webhook_id={webhook_id} "
+                        f"work_order_id={work_order_id}",
+                    )
                 persist_citizen_notification(con, gid, 'case-confirmed')
             result = {
                 'grievance_id':gid,'status':status,'policy_rule':policy_rule,'due_at':due,

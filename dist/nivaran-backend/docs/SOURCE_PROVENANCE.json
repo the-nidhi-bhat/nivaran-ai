@@ -1,0 +1,25 @@
+{
+  "as_of": "2026-11-27",
+  "source": "User-provided HackFusion 4.0 synthetic sample dataset pack",
+  "scope": "District-level illustrative Nanded, Maharashtra; not a real Indian government dataset",
+  "csvs": {
+    "grievance_category_master.csv": {
+      "sha256": "ac74d7cf079cba9f1d4d668151be216285b42eac82a6e021c1fd0c6404e74c94",
+      "records": 30,
+      "size_bytes": 7690
+    },
+    "mock_grievance_history.csv": {
+      "sha256": "75c0dc27811ea86db86975f81e061a1940b7dbb8a1eeadf1c02e0b1754d3418e",
+      "records": 800,
+      "size_bytes": 242780
+    },
+    "department_directory.csv": {
+      "sha256": "b4d2be047f36ad622db6fdedd98284b4c3b20996321df671a4a9e21b162938b1",
+      "records": 20,
+      "size_bytes": 8521
+    }
+  },
+  "duplicate_category_uploads_deduplicated": true,
+  "department_directory_now_present": true,
+  "no_official_contacts_or_real_integrations": true
+}

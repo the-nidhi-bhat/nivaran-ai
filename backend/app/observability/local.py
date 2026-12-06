@@ -1,4 +1,9 @@
 import json, logging, os, re, threading, time
+import urllib.request
+import urllib.error
+import ipaddress
+import socket
+from urllib.parse import urlparse
 from pathlib import Path
 from typing import Any
 
@@ -35,22 +40,69 @@ def _scrub(value: Any) -> Any:
 def sanitize(payload: dict[str, Any]) -> dict[str, Any]:
     return {k: _scrub(v) for k, v in (payload or {}).items() if k in _ALLOWED}
 
+def _authorized_otlp_endpoint(endpoint: str) -> bool:
+    try:
+        parsed = urlparse(endpoint)
+        if parsed.scheme != "https" or not parsed.hostname:
+            return False
+        address = ipaddress.ip_address(socket.gethostbyname(parsed.hostname))
+        return not (
+            address.is_private
+            or address.is_loopback
+            or address.is_link_local
+            or address.is_reserved
+            or address.is_multicast
+        )
+    except (OSError, TypeError, ValueError):
+        return False
+
 def trace(event: str, payload: dict[str, Any] | None = None) -> None:
-    """Write sanitized local JSONL trace. No-op unless NIVARAN_TRACE_DIR is set."""
+    """Write sanitized local JSONL trace and optionally export to OTLP/HTTP."""
     trace_dir = os.getenv("NIVARAN_TRACE_DIR", "").strip()
-    if not trace_dir:
-        return
     event_name = event if _EVENT_RE.fullmatch(event) else "invalid_event"
     timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     rec = sanitize(payload or {})
     rec["ts"] = timestamp
     rec["event"] = event_name
     try:
-        p = Path(trace_dir)
-        p.mkdir(parents=True, exist_ok=True)
-        line = json.dumps(rec, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        with _LOCK:
-            with (p / "nivaran_trace.jsonl").open("a", encoding="utf-8") as f:
-                f.write(line + "\n")
+        if trace_dir:
+            p = Path(trace_dir)
+            p.mkdir(parents=True, exist_ok=True)
+            line = json.dumps(rec, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+            with _LOCK:
+                with (p / "nivaran_trace.jsonl").open("a", encoding="utf-8") as f:
+                    f.write(line + "\n")
     except (OSError, TypeError, ValueError, UnicodeError) as exc:
         _LOGGER.warning("local_trace_write_failed error_type=%s", type(exc).__name__)
+
+    endpoint = os.getenv("NIVARAN_OTLP_ENDPOINT", "").strip()
+    if not endpoint:
+        return
+    if not _authorized_otlp_endpoint(endpoint):
+        _LOGGER.warning("otlp_export_failed error_type=ENDPOINT_NOT_AUTHORIZED")
+        return
+    try:
+        body = json.dumps({
+            "resourceLogs": [{
+                "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "nivaran-backend"}}]},
+                "scopeLogs": [{"logRecords": [{
+                    "timeUnixNano": str(int(time.time() * 1e9)),
+                    "severityText": "INFO",
+                    "body": {"stringValue": json.dumps(rec, ensure_ascii=False)},
+                }]}],
+            }]
+        }).encode("utf-8")
+        req = urllib.request.Request(endpoint, data=body, method="POST")
+        req.add_header("Content-Type", "application/json")
+        headers = os.getenv("NIVARAN_OTLP_HEADERS", "").strip()
+        for item in headers.split(","):
+            if "=" in item:
+                key, value = item.split("=", 1)
+                key = key.strip()
+                if re.fullmatch(r"[A-Za-z0-9_-]+", key) and value.strip():
+                    req.add_header(key, value.strip())
+        with urllib.request.urlopen(req, timeout=2) as response:
+            if getattr(response, "status", 200) >= 400:
+                _LOGGER.warning("otlp_export_failed error_type=HTTP_%s", response.status)
+    except (OSError, TimeoutError, urllib.error.URLError, ValueError) as exc:
+        _LOGGER.warning("otlp_export_failed error_type=%s", type(exc).__name__)
