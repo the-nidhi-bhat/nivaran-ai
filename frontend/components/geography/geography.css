@@ -1,0 +1,15 @@
+.geo-selector { min-width: 0; border: 1px solid var(--v4-border, #d1d7df); border-radius: 6px; padding: .75rem; }
+.geo-selector legend { font-weight: 700; padding-inline: .25rem; }
+.geo-selector details { margin-block: .55rem; }
+.geo-selector summary { cursor: pointer; color: var(--v4-navy, #082b4c); font-weight: 650; }
+.geo-levels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.geo-level select { width: 100%; }
+.geo-search, .geo-level { margin-block: .5rem; }
+.geo-country { margin-bottom: .5rem; }
+.geo-selected, .geo-pages { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.geo-pages { margin-top: .4rem; font-size: .8rem; }
+.geo-pages .v4-button { min-height: 2rem; padding: .2rem .45rem; }
+.geo-results { list-style: none; margin: .35rem 0; padding: 0; }
+.geo-results li { margin-bottom: .25rem; overflow-wrap: anywhere; }
+.geo-results button { width: 100%; justify-content: flex-start; text-align: start; }
+@media (max-width: 540px) { .geo-levels { grid-template-columns: 1fr; } }

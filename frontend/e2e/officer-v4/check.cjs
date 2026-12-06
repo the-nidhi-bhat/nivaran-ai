@@ -17,7 +17,7 @@ const evidence = 'Synthetic site inspection recorded for the leaking valve.';
 async function login(page, identifier, destination) {
   await page.goto(base + '/login');
   await page.getByLabel('Username or email').fill(identifier);
-  await page.getByLabel('Password').fill(fixture.password);
+  await page.getByLabel('Password', {exact: true}).fill(fixture.password);
   const loginResponse = page.waitForResponse(response => response.url().endsWith('/api/auth/login') && response.request().method() === 'POST');
   await page.getByRole('button', {name: 'Sign in', exact: true}).click();
   assert.equal((await loginResponse).status(), 200, 'Real login succeeded');

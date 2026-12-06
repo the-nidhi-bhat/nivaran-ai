@@ -1,45 +1,38 @@
-"use client";
+'use client';
 
-import {useState} from "react";
-import styles from "../../citizen/service.module.css";
-
-const API = process.env.NEXT_PUBLIC_NIVARAN_API_BASE || "http://127.0.0.1:8000";
+import {useState} from 'react';
+import Link from 'next/link';
+import AuthFrame, {AccountError, NewPasswordFields, useAccountAction} from '@/components/account/AuthFrame';
+import {useAccountCopy} from '@/components/account/copy';
+import {Alert, Button, Field} from '@/components/design-system/Primitives';
+import {recoverPassword} from '@/lib/account';
 
 export default function RecoveryPage() {
-  const [code, setCode] = useState("");
-  const [password, setPassword] = useState("");
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setMessage("");
-    setError("");
-    try {
-      const response = await fetch(`${API}/api/auth/recover`, {
-        method:"POST",
-        headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({recovery_code:code,new_password:password}),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || "Recovery failed");
-      setMessage("Password replaced and existing sessions revoked.");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Recovery failed");
-    }
-  }
-
-  return (
-    <main className={styles.wrap}>
-      <h1>Account recovery</h1>
-      <p>Use a one-time recovery code issued by an authenticated account or authorized staff process.</p>
-      <form onSubmit={submit} className={styles.form}>
-        <label>Recovery code<input value={code} onChange={e=>setCode(e.target.value)} required /></label>
-        <label>New password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={12} /></label>
-        {message && <p role="status">{message}</p>}
-        {error && <p role="alert">{error}</p>}
-        <button type="submit">Replace password</button>
-      </form>
-    </main>
-  );
+  const {t} = useAccountCopy();
+  const action = useAccountAction();
+  const [done, setDone] = useState(false);
+  return <AuthFrame title="Account recovery">
+    <div className="v4-card account-stack">
+      {done ? <Alert>{t('Password updated. Sign in with the new password.')}</Alert> : <>
+        <p>{t('Enter a recovery code saved from your account. Staff also need authorization from their provisioning administrator.')}</p>
+        <form className="account-form" onSubmit={event => {
+          event.preventDefault();
+          const fields = new FormData(event.currentTarget);
+          const password = String(fields.get('new_password'));
+          if (password !== fields.get('confirmation')) return action.setError('Passwords must match.');
+          void action.run(async () => {
+            await recoverPassword(String(fields.get('recovery_code')).trim(), password);
+            setDone(true);
+          });
+        }}>
+          <Field label={t('Recovery code')}><input name="recovery_code" autoComplete="off" required minLength={16} maxLength={128}/></Field>
+          <NewPasswordFields/>
+          <AccountError message={action.error}/>
+          <Button type="submit" variant="primary" disabled={action.busy}>{t(action.busy ? 'Processing…' : 'Reset password')}</Button>
+        </form>
+        <p>{t('Email and SMS recovery are unavailable. Contact your provisioning administrator for staff recovery assistance.')}</p>
+      </>}
+      <Link href="/login">{t('Sign in')}</Link>
+    </div>
+  </AuthFrame>;
 }
