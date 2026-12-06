@@ -39,9 +39,9 @@ export function caseDate(value: string | null | undefined, locale: string, withT
   return new Intl.DateTimeFormat(locale, {dateStyle: 'medium', timeZone: 'Asia/Kolkata', ...(withTime ? {timeStyle: 'short'} : {})}).format(parsed);
 }
 
-export default function CommandQueue({token, userId, view, status, alerts, onView, onStatus, onSelect, onExpired, selectedId, compact}: {
+export default function CommandQueue({token, userId, view, status, alerts, onView, onStatus, onSelect, onOpen, onExpired, selectedId, compact}: {
   token: string; userId: number; view: QueueView; status: string; alerts?: readonly SlaAlert[];
-  onView: (view: QueueView) => void; onStatus: (status: string) => void; onSelect: (record: OfficerCase) => void;
+  onView: (view: QueueView) => void; onStatus: (status: string) => void; onSelect: (record: OfficerCase) => void; onOpen: (record: OfficerCase) => void;
   onExpired: () => void; selectedId?: string; compact?: boolean;
 }) {
   const {locale, t} = useOfficerCopy();
@@ -148,7 +148,7 @@ export default function CommandQueue({token, userId, view, status, alerts, onVie
           <tbody role="rowgroup">{result.data.cases.map(item => {
             const risk = alerts?.find(alert => alert.grievance_id === item.grievance_id);
             return <tr role="row" key={item.grievance_id} data-selected={item.grievance_id === selectedId}>
-              <td role="cell" className="command-case-id"><button type="button" onClick={() => onSelect(item)}>{item.grievance_id}</button>
+              <td role="cell" className="command-case-id"><button type="button" onClick={() => onOpen(item)}>{item.grievance_id}</button>
                 {protectedCase(item) && <Badge tone="amber"><ShieldAlert size={13} aria-hidden="true"/>{t('Protected')}</Badge>}</td>
               <td role="cell" className="command-case-category">{caseCategory(item, locale)}</td>
               <td role="cell" className="command-case-location">{protectedCase(item) ? t('Withheld') : item.broad_location || '—'}</td>

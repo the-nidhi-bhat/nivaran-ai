@@ -341,3 +341,23 @@ html[data-easy="true"] .command-sidebar :is(a, button) { min-height: 2.75rem; }
   .command-pagination .v4-button { min-height: 2.4rem; min-width: 2.2rem; }
 }
 @media (prefers-reduced-motion: reduce) { .officer-command * { scroll-behavior: auto; } }
+
+
+.operational-workspace { display: grid; gap: .75rem; min-width: 0; overflow-wrap: anywhere; }
+.operational-workspace .operation-facts { margin-block: .6rem; grid-template-columns: minmax(6rem, 33%) minmax(0, 1fr); }
+.operational-workspace h3 { margin: .7rem 0 .3rem; font-size: 1.03rem; }
+.operational-workspace p { margin: .35rem 0; }
+.operation-flags, .operation-links { display: flex; align-items: center; flex-wrap: wrap; gap: .38rem; }
+.operation-links { margin-top: .65rem; }
+.operation-records { margin: .45rem 0 0; padding-inline-start: 1.2rem; }
+.operation-records > li { padding: .35rem 0; border-bottom: 1px solid var(--v4-border); }
+.operation-records > li:last-child { border-bottom: 0; }
+.operation-form { display: grid; gap: .45rem; border-top: 1px solid var(--v4-border); margin: .55rem 0 0; padding: .55rem 0 0; }
+.operation-form button { justify-self: start; }
+.operation-form textarea { width: 100%; resize: vertical; }
+.operational-workspace select { width: 100%; }
+.operational-workspace .v4-alert .v4-button { margin-block: .3rem; }
+@media (max-width: 800px) {
+  .operational-workspace { order: -2; }
+  .command-workspace:has(.operational-workspace) .command-rail > .v4-card { order: 0; }
+}

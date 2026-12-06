@@ -13,7 +13,7 @@ out.mkdir(parents=True)
 geography = out / 'geography.sqlite3'
 os.environ.update(NIVARAN_CORS_ORIGINS='http://127.0.0.1:3000',
                   NATIONAL_DB_PATH=str(geography), NIVARAN_DB_PATH=str(out / 'demo.sqlite3'),
-                  NIVARAN_LLM_PROVIDER='none', HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',
+                  NIVARAN_RESOLUTION_EVIDENCE='{"C017":["text"]}', NIVARAN_LLM_PROVIDER='none', HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',
                   NIVARAN_AUTH_BOOTSTRAP_TOKEN=secrets.token_urlsafe(40))
 
 from backend.tests.test_auth import _create_geography_snapshot
@@ -80,8 +80,26 @@ with TestClient(app) as client:
     queue = require(client.get('/api/officer/queue', headers=auth(officer)), 200).json()
     assert queue['pagination']['total'] == 12
     assert all(item['grievance_id'] != ids[11] for item in queue['cases'])
+    reviewer = require(client.post('/api/auth/staff', headers=auth(admin), json={
+        **staff, 'username': 'protected-v4-qa', 'email': 'protected-v4-qa@example.test',
+        'display_name': 'Demo Protected Reviewer', 'department_assignment': 'D017',
+    }), 201).json()['user']
+    require(client.post(f"/api/auth/staff/{reviewer['user_id']}/review-delegations", headers=auth(admin), json={
+        'district_code': 'D001', 'reason': 'Synthetic test delegation for protected case review.',
+    }), 201)
+    protected = require(client.post('/api/grievances', headers=auth(citizen_login), json={
+        'description': 'Synthetic confidential complaint. Private marker: only-owner@example.test.',
+        'category_id': 'C017', 'broad_location': 'Protected synthetic locality',
+        'district_code': 'D001', 'subdistrict_code': 'S001', 'locality_code': 'L001',
+    }), 201).json()
+    protected_id = protected['grievance_id']
+    require(client.post(f'/api/grievances/{protected_id}/confirm', headers=auth(citizen_login),
+                       json={'citizen_token': protected['citizen_token']}), 200)
+    require(client.get(f'/api/officer/grievances/{protected_id}/workbench', headers=auth(officer)), 403)
     print('Seeded 12 authorized cases and one out-of-scope case.', flush=True)
     (out / 'browser-input.json').write_text(json.dumps({'officer': staff['username'], 'citizen': citizen['username'], 'password': password,
-                                                        'evidenceCase': ids[-1], 'outsideCase': ids[11]}), encoding='utf-8')
+                                                        'evidenceCase': ids[-1], 'outsideCase': ids[11], 'disputedCase': ids[10],
+                                                        'closedCase': ids[9], 'protectedCase': protected_id,
+                                                        'protectedOfficer': reviewer['username']}), encoding='utf-8')
 print(f'Browser fixture input: {out / "browser-input.json"}', flush=True)
 uvicorn.run(app, host='127.0.0.1', port=8124, log_level='warning')

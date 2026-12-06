@@ -23,3 +23,13 @@ The Reports menu opens the existing Trust Trail and audit view. Case at a Glance
 From the repository root, run `python frontend/e2e/officer-v4/serve_fixture.py` in the backend virtual environment with the dependencies in `backend/requirements.txt` installed. This starts an isolated synthetic API on port 8124 and prints the path to a freshly generated browser fixture under the ignored `test-results/` directory.
 
 In another terminal, set `NEXT_PUBLIC_NIVARAN_API_BASE=http://127.0.0.1:8124`, then build and start the frontend in production mode on port 3000. With Playwright Chromium installed, run `node frontend/e2e/officer-v4/check.cjs <browser-input.json path>` from the repository root. The script writes screenshots beside the generated fixture. Stop both servers after the run. The fixture credentials, databases, and screenshots are local test outputs.
+
+
+## Officer operational workflow
+
+- Case Workbench and Human Review use the selected case’s authorized queue row and workbench response. The jurisdiction shown is the signed-in staff scope. Protected descriptions, locality, staff identifiers and evidence captions stay withheld in these views.
+- Policy Decision Certificate uses `GET /api/trust/cases/{gid}`. The local chain check, event outcome, and policy version come from the backend. Case department, staff jurisdiction and action availability describe current context. Free-text reasoning is shown only when a matching authorized timeline entry exists.
+- Human Review posts approval, rejection or escalation to the existing review endpoint. For authorized dispute clearance it uses the existing `clear_dispute` action. Approval for a reopened case can create a corrective order. Clarification requests and direct classification correction have no supported officer mutation.
+- Work Orders uses the workbench order, evidence and assignment history data. Claim, evidence metadata, completion assertions and corrective action use the existing write endpoints. Successful responses trigger a fresh case, queue and dashboard read. The current contract does not expose standalone progress notes or initial work instructions.
+- ProofLock distinguishes completion assertions from citizen verification. A `CLOSED` status requires a matching current-order verification decision in the valid local ledger before the interface labels it citizen-verified. Protected cases can only request human closure through the server’s protected approval endpoint. Only citizens submit verification.
+- Workbench evidence uses authorized metadata. The response does not list private image version references. Arbitrary external attachment URLs and image substitutes are excluded.
