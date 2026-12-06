@@ -102,3 +102,27 @@ def test_routine_confirm_persists_mock_dispatch_outcome(client):
 
     detail = client.get(f'/api/grievances/{gid}', headers={'X-Citizen-Token': g['citizen_token']}).json()
     assert any(event['action'] == 'MOCK_WEBHOOK_EXECUTED' for event in detail['audit'])
+
+
+def test_protected_disclosure_requires_protected_draft_category(client):
+    payload = {"description": "A pothole and harassment at the stop.", "broad_location": "Demo Taluka"}
+    assert client.post("/api/grievances", json=dict(payload, category_id="C001")).status_code == 422
+    assert client.post("/api/grievances", json=dict(payload, category_id="C017")).status_code == 201
+
+
+def test_intake_envelope_bounded_before_json_parsing(client):
+    from app.main import IntakeBodyLimit
+
+    response = client.post("/api/intake/draft", content=iter([b" " * IntakeBodyLimit.limit_bytes, b" "]),
+                           headers={"Content-Type": "application/json"})
+    assert response.status_code == 413
+    assert client.post("/api/intake/draft", json={"description": ""}).status_code == 422
+
+
+def test_draft_edit_preserves_disclosure_safeguards(client):
+    g = new_grievance(client, "C017", "Harassment beside the pothole at the stop.")
+    response = client.patch(f"/api/grievances/{g['grievance_id']}", json={"category_id": "C001"},
+                            headers={"X-Citizen-Token": g["citizen_token"]})
+    assert response.status_code == 422
+    confirmed = client.post(f"/api/grievances/{g['grievance_id']}/confirm", json={"citizen_token": g["citizen_token"]})
+    assert confirmed.json()["status"] == "HUMAN_REVIEW"

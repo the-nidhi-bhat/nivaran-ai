@@ -281,6 +281,45 @@ def log(con,grievance_id,actor,action,rule_code,reason):
                 (str(uuid.uuid4()),grievance_id,actor,action,rule_code,redact(reason),timestamp()))
 
 
+class IntakeBodyLimit:
+    """Bound incoming intake and agent bodies before JSON or graph processing."""
+
+    limit_bytes = 128 * 1024
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if (scope["type"] != "http" or scope["method"] != "POST"
+                or not scope["path"].startswith(("/api/intake/", "/api/agent/"))):
+            await self.app(scope, receive, send)
+            return
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            if len(body) + len(chunk) > self.limit_bytes:
+                await JSONResponse({"detail": "Request body exceeds intake limit"}, status_code=413)(
+                    scope, receive, send
+                )
+                return
+            body.extend(chunk)
+            if not message.get("more_body"):
+                break
+
+        delivered = False
+        async def replay():
+            nonlocal delivered
+            if delivered:
+                return await receive()
+            delivered = True
+            return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+        await self.app(scope, replay, send)
+
+
 def create_app(db_path=None,data_dir=None):
     default_db = Path(__file__).resolve().parents[2] / 'nivarandemo.sqlite3'
     raw = db_path or os.environ.get('NIVARAN_DB_PATH')
@@ -519,6 +558,7 @@ def create_app(db_path=None,data_dir=None):
                                 headers={"Cache-Control": "no-store"})
         return await request_validation_exception_handler(request, exc)
 
+    app.add_middleware(IntakeBodyLimit)
     app.include_router(geography_router)
     app.include_router(auth_router)
     app.include_router(operations_router)
@@ -936,7 +976,7 @@ def create_app(db_path=None,data_dir=None):
         candidate = draft.get('candidate_category_id')
         hint_applied = False
         hint_flags = None
-        if category_hint:
+        if category_hint and not draft.get('is_protected'):
             hint = str(category_hint).strip().upper()
             master_path = os.path.join(os.environ.get('NIVARAN_DATA_DIR', DEFAULT_DATA_DIR), 'grievance_category_master.csv')
             try:
@@ -1281,6 +1321,23 @@ def create_app(db_path=None,data_dir=None):
     ):
         return draft_record(payload, actor)
 
+    def require_disclosure_safeguards(con, description, category_id):
+        from .intake.classifier import protected_phrase_matches
+        master_rows = [dict(row) for row in con.execute(
+            "SELECT category_id, sensitive, identity_hiding, auto_resolution_allowed FROM categories"
+        )]
+        disclosures = protected_phrase_matches(description, master_rows)
+        if disclosures:
+            flags = {row["category_id"]: row for row in master_rows}
+            selected = flags[category_id]
+            for cid in disclosures:
+                required = flags[cid]
+                if ((required["sensitive"] and not selected["sensitive"])
+                        or (required["identity_hiding"] and not selected["identity_hiding"])
+                        or (not required["auto_resolution_allowed"] and selected["auto_resolution_allowed"])):
+                    raise HTTPException(422, "Choose a category with protected handling for this disclosure.")
+
+
     def draft_record(payload, actor, existing=None, helper_id=None):
         from fastapi.responses import JSONResponse
         if actor is not None and actor.role != 'citizen':
@@ -1378,6 +1435,7 @@ def create_app(db_path=None,data_dir=None):
                 ).fetchone():
                     raise HTTPException(409, 'Workflow thread is already linked to a grievance')
 
+                require_disclosure_safeguards(con, norm_desc, payload.category_id)
                 gid = 'NIV-' + uuid.uuid4().hex[:10].upper()
                 token = secrets.token_urlsafe(24)
                 try:
@@ -1468,6 +1526,7 @@ def create_app(db_path=None,data_dir=None):
                     'SELECT 1 FROM categories WHERE category_id=?', (category_id,)
                 ).fetchone():
                     raise HTTPException(422, 'Unknown category. Choose a category from the loaded master.')
+                require_disclosure_safeguards(con, description, category_id)
                 geography_payload = {
                     'district_code': (
                         payload.district_code if 'district_code' in supplied else row['district_code']
@@ -1568,6 +1627,7 @@ def create_app(db_path=None,data_dir=None):
                     verify_token(row,body.citizen_token, grievance_id=gid)
                 if row['status']!='DRAFT':
                     raise HTTPException(409,'This ticket is already confirmed')
+                require_disclosure_safeguards(con, row['description_private'], row['category_id'])
                 decision=requires_human_review(policy_from(row),row['category_confidence'])
                 unresolved_jurisdiction = case_scope_from_row(row) is None
                 status='HUMAN_REVIEW' if decision.human_review or unresolved_jurisdiction else 'ASSIGNED'
