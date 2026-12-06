@@ -563,7 +563,10 @@ def create_app(db_path=None,data_dir=None):
             'latency_ms': round((time.perf_counter() - started) * 1000, 2),
         })
         return response
-    allowed = os.getenv('NIVARAN_CORS_ORIGINS','http://localhost:3000,http://127.0.0.1:3000').split(',')
+    allowed = os.getenv(
+        'NIVARAN_CORS_ORIGINS',
+        'http://localhost:3000,http://127.0.0.1:3000,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175',
+    ).split(',')
     app.add_middleware(CORSMiddleware, allow_origins=allowed,allow_credentials=False,
                        allow_methods=['GET','POST','PATCH','DELETE','OPTIONS'],
                        allow_headers=['Content-Type','Authorization','X-Citizen-Token','X-Demo-Admin-Key','X-Auth-Bootstrap-Token'])

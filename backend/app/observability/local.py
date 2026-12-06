@@ -64,6 +64,29 @@ def trace(event: str, payload: dict[str, Any] | None = None) -> None:
     rec = sanitize(payload or {})
     rec["ts"] = timestamp
     rec["event"] = event_name
+    langfuse_public = os.getenv("LANGFUSE_PUBLIC_KEY", "").strip()
+    langfuse_secret = os.getenv("LANGFUSE_SECRET_KEY", "").strip()
+    if langfuse_public and langfuse_secret:
+        try:
+            from langfuse import Langfuse
+            client = Langfuse(
+                public_key=langfuse_public,
+                secret_key=langfuse_secret,
+                host=os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com").strip(),
+            )
+            with client.start_as_current_observation(
+                name=event_name,
+                as_type="span",
+                input=None,
+                output=rec,
+                metadata={"synthetic": True, "component": rec.get("component")},
+            ) as span:
+                span.update(output=rec)
+                if os.getenv("LANGFUSE_TRACE_PUBLIC", "0").strip() == "1":
+                    client.set_current_trace_as_public()
+            client.flush()
+        except (ImportError, OSError, RuntimeError, TimeoutError, ValueError, TypeError) as exc:
+            _LOGGER.warning("langfuse_export_failed error_type=%s", type(exc).__name__)
     try:
         if trace_dir:
             p = Path(trace_dir)
