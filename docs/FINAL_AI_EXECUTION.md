@@ -93,3 +93,16 @@ Fresh recovery verification:
 This run did not perform dense or hybrid E5 evaluation and did not access sealed
 labels. Dense and hybrid remain blocked behind a separate authorized E5 window
 with at least 4 GiB available RAM.
+
+## Copilot final local verification on 6 December 2026
+
+The external geographic handoff database was located and verified with SHA-256
+`c09502915ec2c572b2f6e56b374778cc9fc78090d23a6bbda12fc5c7afdf197e`.
+With `NATIONAL_DB_PATH` set to that read-only asset, the complete backend suite
+passed 308 tests in 1,011.49 seconds.
+
+The frontend had no installed dependencies, so `npm ci` restored the lockfile
+versions and `npm run build` completed successfully with Next.js 15.5.29.
+The production build generated all 17 static pages. `npm ci` reported two
+dependency vulnerabilities (one moderate and one high); no forced dependency
+upgrade was performed.
