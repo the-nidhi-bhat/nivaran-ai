@@ -5,13 +5,15 @@ from __future__ import annotations
 import json
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DEST = ROOT / "dist" / "nivaran-backend"
 
-COPY_DIRS = ("backend", "data", "scripts", "docs", "evals")
+# Evaluation inputs and reports are deliberately excluded from backend handoffs.
+COPY_DIRS = ("backend", "data", "scripts", "docs")
 COPY_FILES = (
     "README.md",
     ".env.example",
@@ -35,13 +37,7 @@ def prune(destination: Path) -> None:
     for path in destination.rglob("__pycache__"):
         if path.is_dir():
             shutil.rmtree(path)
-    for relative in (
-        "docs/integration/screenshots",
-        "evals/holdout_ids.csv",
-        "evals/train_ids.csv",
-        "evals/duplicate_gold_template.csv",
-        "evals/evaluation_report.json",
-    ):
+    for relative in ("docs/integration/screenshots", "docs/PACKAGE_README.json"):
         path = destination / relative
         if path.is_dir():
             shutil.rmtree(path)
@@ -60,11 +56,11 @@ def write_openapi(destination: Path) -> None:
     sys.path.insert(0, str(ROOT / "backend"))
     from app.main import create_app
 
-    app = create_app(str(ROOT / ".package-openapi.sqlite3"))
-    spec = app.openapi()
+    with tempfile.TemporaryDirectory(prefix="nivaran-package-openapi-") as temporary:
+        app = create_app(str(Path(temporary) / "openapi.sqlite3"))
+        spec = app.openapi()
     output = destination / "openapi.json"
     output.write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
-    Path(ROOT / ".package-openapi.sqlite3").unlink(missing_ok=True)
 
 
 def write_package_readme(destination: Path) -> None:

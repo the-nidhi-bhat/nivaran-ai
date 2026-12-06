@@ -1,5 +1,45 @@
 # NIVARAN AI Fresh Regression Report
 
+## Candidate verification checkpoint — 7 December 2026
+
+Code under test: `feature/v4-final-ai` at `29c17b65f7d79bcd229b02dffee6ca3f4dd6f64a`.
+The 6 December complete backend command, run with the verified read-only
+geographic database configured, passed **308 tests in 1,011.49 seconds**.
+After the native structured-output correction, the focused adapter, intake and
+API command passed **82 tests in 168.87 seconds**. The unchanged complete suite
+was not repeated.
+
+The Next.js production build passed on 6 December and generated 17 static
+pages. A 7 December development-server smoke check loaded all 14 implemented
+Next.js routes with HTTP 200; the backend was offline, and `/api/categories`
+returned connection refused, so that smoke check alone was not browser/API
+end-to-end acceptance.
+
+On 7 December, the QA worktree's 34 Playwright tests were run against the
+current candidate's Next.js development server and FastAPI backend, with a new
+isolated synthetic SQLite database and generated demo credentials. The matching
+QA-worktree Playwright CLI was used. Result: **5 passed, 23 failed, 6 skipped
+in 24.0 minutes**. Failures predominantly timed out waiting for expected UI/API
+responses or controls; the run is evidence of incomplete candidate integration,
+not a completed 41-view acceptance pass. The production-only Setu test was
+skipped. No QA branch source was merged. The separate 14-route HTTP smoke check
+is not counted as functional coverage.
+
+The native Qwen benchmark still has **0 validated category identifiers from 11
+genuine calls** in the recovered pre-correction run. The JSON-Schema constraint
+change has passed model-free tests only; no post-correction model quality
+result is available. See `docs/FINAL_AI_EXECUTION.md` for exact benchmark and
+resource gates.
+
+This checkpoint does not certify human speech accuracy, Langfuse ingestion,
+public trace access, E5 dense/hybrid retrieval, or independent Phase B scoring.
+Those are separate blockers, not implied by the test totals above.
+
+The standalone backend package builder was exercised on this candidate. Its
+output contained generated OpenAPI with 105 paths and excluded `evals/`,
+database/log files and non-example environment files. A persistent ZIP
+artifact was created for delivery and is not checked into Git.
+
 ## Group 4 P0 release gate (2026-12-05)
 
 | Gate | Status | Evidence |

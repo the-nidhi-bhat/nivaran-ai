@@ -188,3 +188,13 @@ $env:HF_HUB_OFFLINE = '1'
 
 Record each command's measured results and actual E5 retrieval mode before
 selecting a configuration. These commands do not access sealed evaluation data.
+
+## Final candidate delivery checkpoint — 7 December 2026
+
+The source branch remained `feature/v4-final-ai` at `29c17b65f7d79bcd229b02dffee6ca3f4dd6f64a` while delivery verification was run. No source was merged from the separate QA branch.
+
+The QA worktree's 34 Playwright tests ran against the candidate's Next.js development frontend and FastAPI backend using a fresh synthetic SQLite database, generated local test credentials, `E2E_BASE_URL=http://127.0.0.1:3000`, `BACKEND_URL=http://127.0.0.1:8001`, one worker, and a 60-second timeout. Result: 5 passed, 23 failed, 6 skipped in 24.0 minutes. Failures included timeouts waiting for expected UI/API responses, controls and page loads. The production-only Setu case was skipped. This is not a completed 41-view acceptance pass. The test servers were stopped after the run and ports 8001, 3000 and 5174 were verified clear.
+
+The standalone package builder was run with the audited Python 3.11 environment. Generated OpenAPI contained 105 paths. The verified archive omitted the entire `evals/` tree, SQLite/database/log artifacts and non-example environment files. The persistent delivery artifact is `nivaran-backend-final.zip`; its exact size is supplied with the artifact handoff and it is not checked into Git.
+
+AI measurements did not change: the historical pre-schema Qwen run still has 11 genuine nonempty calls and zero validated category IDs; the corrected schema has only model-free verification. Dense E5 and hybrid retrieval were not run because the last recorded available RAM was 3.49 GiB, below the required 4 GiB gate. No new heavy inference was started. No sealed evaluation material was accessed.
