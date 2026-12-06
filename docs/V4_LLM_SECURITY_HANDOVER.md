@@ -127,3 +127,22 @@ Use git diff --name-status 82bb3762d3524b087407f5ccad260a278aadccc5..cbf8cd4c7ba
 The final CPU candidate returned Belagavi under Belagavi district, Gokak under Belagavi, Nanded under Nanded, and Bhokar under Nanded through the geography hierarchy endpoint. Cross-jurisdiction authorization was tested separately with scoped synthetic accounts. A retained Windows test database inherited local user/group permissions, Local System full control and Administrators full control. The test file had no explicit Everyone ACE. Effective permissions on a deployed database and its private evidence directory still require a deployment-specific check.
 
 The findings map to object and function authorization, authentication and resource consumption in the OWASP API Security Top 10. Deterministic policy and server-side action authorization are the relevant controls for prompt injection and excessive agency. [OWASP API Security Top 10](https://owasp.org/API-Security/editions/2023/en/0x11-t10/) · [OWASP prompt injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) · [OWASP excessive agency](https://genai.owasp.org/llmrisk/llm062025-excessive-agency/)
+
+## Transfer and endpoint fallback evidence
+
+The pinned GGUF transfer reached 184,742,529 of 1,117,320,736 bytes within the 600-second transfer window. Its partial file remains outside Git. It has no verified full-file digest. The native runtime archive completed verification. Resume the same pinned transfer with HTTP range support and verify the complete digest before use. At the latest resource check 2,597,424 KiB of system RAM and 5,860 MiB of VRAM were available. The owner had not confirmed an exclusive GPU window.
+
+Two actual POST /api/intake/draft calls used the local native configuration, E5 disabled and an isolated synthetic database. A missing inference credential produced HTTP 200, LangGraph, error_fallback, real_call=false and submitted=false. A 1,760-character complaint produced HTTP 200, LangGraph, input_limit_fallback, real_call=false and submitted=false. Neither request loaded a model.
+
+The effective CPU environment used this focused test command for storage remediation:
+
+    python -m pytest -p no:cacheprovider backend/tests/test_database_reliability.py -k "backup or restore" -q --tb=line
+
+The final adapter verification used:
+
+    python -m pytest -p no:cacheprovider backend/tests/test_llm_adapter.py -q --tb=line
+
+The published history and local outgoing scans used:
+
+    gitleaks git --no-banner --redact=100 --log-opts="--no-textconv origin/integration/nivaran-v4-unified origin/qa/nivaran-v4-functional" .
+    gitleaks git --no-banner --redact=100 --log-opts="--no-textconv 82bb376..HEAD" .
