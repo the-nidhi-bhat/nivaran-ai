@@ -245,6 +245,7 @@ class ProtectedReviewDelegationBody(BaseModel):
 
 
 class BootstrapAdminBody(RegisterBody):
+    bootstrap_token: str | None = Field(default=None, min_length=32, max_length=128)
     authorized_region_code: str | None = Field(default=None, max_length=32)
     authorized_district_code: str | None = Field(default=None, max_length=32)
     authorized_subdistrict_code: str | None = Field(default=None, max_length=32)
@@ -713,12 +714,12 @@ def bootstrap_admin(
     payload: BootstrapAdminBody,
     request: Request,
     response: Response,
-    bootstrap_token: Annotated[str | None, Header(alias="X-Auth-Bootstrap-Token")] = None,
 ) -> dict:
     """Provision the first regional administrator using an explicit one-time secret."""
     configured_token = os.environ.get("NIVARAN_AUTH_BOOTSTRAP_TOKEN", "")
     if len(configured_token) < 32:
         raise HTTPException(503, "Secure administrator bootstrap is not configured")
+    bootstrap_token = request.headers.get("x-auth-bootstrap-token") or payload.bootstrap_token
     if not bootstrap_token or not hmac.compare_digest(bootstrap_token, configured_token):
         raise HTTPException(403, "Administrator bootstrap authorization required")
 

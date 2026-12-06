@@ -413,16 +413,17 @@ _lexical_aliases: dict[str, list[str]] = {}
 _lexical_fallback_ready = False
 
 _MULTILINGUAL_CATEGORY_ALIASES: dict[str, tuple[str, ...]] = {
-    "C001": ("pothole", "potholes", "damaged road", "broken road", "gadde", "gaddha", "khadda", "gaddhe", "gad khe", "roadd", "sadak", "rasta"),
-    "C003": ("pipeline leakage", "pipe leak", "water pipe", "paani pipe", "paani ki pipeline", "पाइपलाइन", "पाइप", "लीक", "पाण्याच्या पाइपलाइनमधून", "गळती"),
+    "C001": ("pothole", "potholes", "damaged road", "broken road", "gadde", "gaddha", "khadda", "gaddhe", "gad khe", "roadd", "sadak", "rasta", "गड्ढे", "गड्ढा", "खड्डे", "खड्डा"),
+    "C003": ("pipeline leakage", "pipe leak", "water pipe", "paani pipe", "paani ki pipeline", "पाइपलाइन", "पाइप", "लीक", "पाण्याच्या पाइपलाइनमधून", "गळती", "पाण्याची पाइपलाइन"),
     "C004": ("irregular water supply", "no water supply", "water not coming", "पानी नहीं", "पाणी येत नाही"),
-    "C008": ("blocked drainage", "drainage", "drain", "nali", "नाली", "गटार"),
-    "C009": ("street light", "streetlight", "light not working", "स्ट्रीट लाइट", "स्ट्रीटलाइट", "लाईट"),
-    "C020": ("school infrastructure", "government school", "school building", "school roof", "शाळा", "स्कूल"),
-    "C021": ("bus stop", "public transport", "बस थांबा", "बसस्टॉप"),
-    "C023": ("irrigation", "canal maintenance", "सिंचन", "कालवा"),
-    "C025": ("ration shop", "ration", "monthly food supplies", "राशन", "राशन दुकान"),
-    "C027": ("flood", "storm damage", "पाणी भराव", "पाणी भरले"),
+    "C006": ("garbage", "garbage collection", "waste collection", "trash", "कचरा", "कचरा नहीं उठाया", "कचरा संकलित"),
+    "C008": ("blocked drainage", "drainage", "drain", "nali", "नाली", "नालियां", "गटार"),
+    "C009": ("street light", "streetlight", "light not working", "स्ट्रीट लाइट", "स्ट्रीटलाइट", "लाईट", "दिवा"),
+    "C020": ("school infrastructure", "government school", "school building", "school roof", "शाळा", "स्कूल", "छत", "शासकीय शाळेचे", "सरकारी स्कूल"),
+    "C021": ("bus stop", "public transport", "बस थांबा", "बसस्टॉप", "बस स्टॉप", "बसथांबा", "बसथांब्यावर", "खेड्यातील बस"),
+    "C023": ("irrigation", "canal maintenance", "सिंचन", "कालवा", "नहर"),
+    "C025": ("ration shop", "ration", "monthly supply", "monthly food supplies", "राशन", "राशन दुकान", "रेशन्"),
+    "C027": ("flood", "flooded", "storm damage", "canal overflow", "overflowed", "पाणी भराव", "पाणी भरले", "बाढ़", "नहर", "नहर का पानी", "कालवा ओव्हरफ्लो", "ओव्हरफ्लो"),
     "C028": ("wrong department", "misrouted", "wrongly routed", "गलत विभाग"),
     "C029": ("repeated unresolved", "same complaint again", "बार बार", "पुन्हा पुन्हा"),
 }
@@ -444,6 +445,22 @@ def _deterministic_multilingual_match(raw_description: str, master: list[dict]) 
     """
     text = embed.normalize_text(raw_description).lower()
     valid_ids = {str(entry["category_id"]) for entry in master}
+    direct_category_phrases = (
+        ("C008", ("drain", "nali", "नाली", "गटार")),
+        ("C006", ("garbage", "kachra", "कचरा", "trash")),
+        ("C001", ("pothole", "gadde", "gaddha", "gaddhe", "खड्ड", "गड्ढ")),
+        ("C021", ("bus stop", "busstop", "बस स्टॉप", "बसथांब")),
+        ("C020", ("school roof", "government school", "school building", "शाळेचे", "स्कूल")),
+        ("C027", ("flood", "overflow", "overflows", "badh", "बाढ़", "नहर", "ओव्हरफ्लो")),
+    )
+    direct_matches = [
+        cat_id for cat_id, phrases in direct_category_phrases
+        if cat_id in valid_ids and any(phrase in text for phrase in phrases)
+    ]
+    if "C008" in direct_matches:
+        return "C008"
+    if len(direct_matches) == 1:
+        return direct_matches[0]
     matches: dict[str, int] = {}
     for cat_id, aliases in _MULTILINGUAL_CATEGORY_ALIASES.items():
         if cat_id not in valid_ids:
@@ -833,9 +850,15 @@ def classify_complaint_with_policy(
             "category_id": protected_match,
             "similarity": 0.88,
         }
-    elif override_cat is None and deterministic_cat:
+    elif deterministic_cat:
         override_cat = deterministic_cat
         deterministic_match = True
+        is_protected_meaning = False
+        ev = {
+            "method": "deterministic_multilingual",
+            "category_id": deterministic_cat,
+            "similarity": 0.88,
+        }
 
     MIN_MARGIN = 0.02
     low_conf = top_sim < MIN_CONFIDENCE
