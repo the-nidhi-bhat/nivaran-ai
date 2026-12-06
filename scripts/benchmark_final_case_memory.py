@@ -22,7 +22,7 @@ def main():
     parser.add_argument("strategy", choices=["bm25", "dense", "hybrid"])
     strategy = parser.parse_args().strategy
     built = index.build_corpus() if strategy == "bm25" else index.load_or_build()
-    by_id = dict(zip(built["ids"], built["passages"]))
+    by_id = {row["grievance_id"]: passage for row, passage in zip(built["records"], built["passages"], strict=True)}
     recalls = {k: [] for k in (1, 3, 5)}
     reciprocal, elapsed, rejections = [], [], []
     for target, text in CONTROLS + [(None, q) for q in NEGATIVES]:
