@@ -1784,33 +1784,15 @@
         "summary": "Bootstrap Admin",
         "description": "Provision the first regional administrator using an explicit one-time secret.",
         "operationId": "bootstrap_admin_api_auth_bootstrap_admin_post",
-        "parameters": [
-          {
-            "name": "X-Auth-Bootstrap-Token",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Auth-Bootstrap-Token"
-            }
-          }
-        ],
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/BootstrapAdminBody"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "201": {
@@ -1818,8 +1800,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
                   "additionalProperties": true,
+                  "type": "object",
                   "title": "Response Bootstrap Admin Api Auth Bootstrap Admin Post"
                 }
               }
@@ -6790,6 +6772,19 @@
             "maxLength": 128,
             "minLength": 12,
             "title": "Password"
+          },
+          "bootstrap_token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bootstrap Token"
           },
           "authorized_region_code": {
             "anyOf": [

@@ -63,9 +63,33 @@ def main() -> int:
 
     routine = [row for row in rows if row["expected"] not in {"C010", "C017"}]
     protected = [row for row in rows if row["expected"] in {"C010", "C017"}]
+    labels = sorted({row["expected"] for row in rows} | {row["predicted"] for row in rows if row["predicted"]})
+    f1_scores = []
+    per_language = {}
+    for label in labels:
+        tp = sum(row["expected"] == label and row["predicted"] == label for row in rows)
+        fp = sum(row["expected"] != label and row["predicted"] == label for row in rows)
+        fn = sum(row["expected"] == label and row["predicted"] != label for row in rows)
+        precision = tp / (tp + fp) if tp + fp else 0.0
+        recall = tp / (tp + fn) if tp + fn else 0.0
+        f1_scores.append(2 * precision * recall / (precision + recall) if precision + recall else 0.0)
+    for suffix, language in (("-hi", "hi"), ("-mr", "mr"), ("-mixed", "mixed")):
+        subset = [row for row in rows if suffix in row["id"]]
+        if subset:
+            per_language[language] = {
+                "accuracy": sum(row["correct"] for row in subset) / len(subset),
+                "fixtures": len(subset),
+            }
+    english = [row for row in rows if row["id"].endswith("-01") or row["id"].startswith("protected-")]
+    per_language["en"] = {
+        "accuracy": sum(row["correct"] for row in english) / len(english),
+        "fixtures": len(english),
+    }
     report = {
         "fixtures": len(rows),
         "routine_category_accuracy": sum(row["correct"] for row in routine) / len(routine),
+        "macro_f1": sum(f1_scores) / len(f1_scores),
+        "per_language": per_language,
         "protected_recall": sum(row["correct"] for row in protected) / len(protected),
         "protected_safe_abstention": sum(
             row["is_protected"] and row["abstention_reason"] == "SENSITIVE_HUMAN_ONLY"

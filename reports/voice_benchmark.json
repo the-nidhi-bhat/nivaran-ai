@@ -1,8 +1,19 @@
 {
   "sample_type": "synthetic Windows SAPI English control; not human grievance recordings",
   "human_labeled_hindi_marathi": false,
-  "wer": null,
-  "cer": null,
-  "mean_latency_seconds": null,
-  "rows": []
+  "wer": 0.0,
+  "cer": 0.0244,
+  "mean_latency_seconds": 6.0721,
+  "rows": [
+    {
+      "id": "en-water",
+      "reference": "The water pipe is leaking outside my home",
+      "transcript": "The water pipe is leaking outside my home.",
+      "real_call": true,
+      "detected_language": "en",
+      "wer": 0.0,
+      "cer": 0.0244,
+      "latency_seconds": 6.0721
+    }
+  ]
 }
