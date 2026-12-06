@@ -233,6 +233,11 @@ def test_bootstrap_and_staff_provisioning_require_explicit_authorization(auth_cl
     assert unavailable.status_code == 503
 
     monkeypatch.setenv("NIVARAN_AUTH_BOOTSTRAP_TOKEN", BOOTSTRAP_TOKEN)
+    missing = client.post("/api/auth/bootstrap-admin", json=payload)
+    assert missing.status_code == 403
+    body_secret = dict(payload, bootstrap_token=BOOTSTRAP_TOKEN)
+    body_only = client.post("/api/auth/bootstrap-admin", json=body_secret)
+    assert body_only.status_code == 422
     denied = client.post(
         "/api/auth/bootstrap-admin",
         json=payload,

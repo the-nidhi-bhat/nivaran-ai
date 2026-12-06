@@ -6773,19 +6773,6 @@
             "minLength": 12,
             "title": "Password"
           },
-          "bootstrap_token": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 128,
-                "minLength": 32
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bootstrap Token"
-          },
           "authorized_region_code": {
             "anyOf": [
               {

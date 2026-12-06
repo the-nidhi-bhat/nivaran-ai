@@ -70,7 +70,6 @@ def main() -> int:
         "authorized_district_code": "485",
         "delegated_roles": ["officer", "auditor"],
         "max_direct_staff": 20,
-        "bootstrap_token": args.bootstrap_token,
     }, extra_headers={"X-Auth-Bootstrap-Token": args.bootstrap_token})
     admin_token = admin["access_token"]
     officer = provision_or_login(args.base_url, "/api/auth/staff", {
