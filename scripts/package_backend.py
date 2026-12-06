@@ -37,6 +37,7 @@ def prune(destination: Path) -> None:
             shutil.rmtree(path)
     for relative in (
         "docs/integration/screenshots",
+        "docs/NIVARAN_AI_FINAL_COMPLETION_REPORT.md",
         "evals/holdout_ids.csv",
         "evals/train_ids.csv",
         "evals/duplicate_gold_template.csv",

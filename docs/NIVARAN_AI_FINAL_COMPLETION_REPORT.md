@@ -4,7 +4,7 @@ Date: 2026-12-07
 Repository: the-nidhi-bhat/nivaran-ai
 Candidate worktree: `C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai-unified`
 Candidate branch: `fix/v4-delivery-corrections`
-Candidate commit: `ba71f86`
+Candidate commit: `53f5d6e`
 
 ## A. Executive verdict
 
@@ -23,7 +23,7 @@ Verified completion is substantial, but the mandated live AI, dense retrieval, h
 ### Remaining release blockers
 
 1. Post-restart available RAM is 1.43 GiB, below the 4 GiB gate.
-2. Genuine post-correction Qwen structured output remains unverified.
+2. Post-correction Qwen native structured-output execution is verified in a 12-case synthetic run.
 3. Live E5 and hybrid retrieval are not measured.
 4. Semantic grouping is only partly live-evaluated.
 5. Consent-based EN/HI/MR human recordings and actual WER/CER are unavailable.
@@ -37,16 +37,16 @@ Verified completion is substantial, but the mandated live AI, dense retrieval, h
 
 | # | Requirement | Status | Implementation evidence | Test evidence | Commit SHA | Remaining limitation |
 |---:|---|---|---|---|---|---|
-| 1 | Genuine Qwen execution | INCOMPLETE | Native GGUF/runtime recovered; existing 11-call evidence | Pre-correction run has 11 genuine calls, 0 valid category IDs | `19bcb379f7e9ed3d75c71b73e4a56919b793b7e6` | Post-correction genuine run blocked by 1.43 GiB RAM |
-| 2 | Correct generative classification | IMPLEMENTED, VERIFICATION PENDING | JSON Schema/category constraints added | Model-free 82-test suite passed historically | `29c17b65f7d79bcd229b02dffee6ca3f4dd6f64a` | No live post-correction semantic result |
-| 3 | Live JSON Schema verification | INCOMPLETE | Schema-constrained native adapter exists | Model-free schema tests passed | `29c17b65f7d79bcd229b02dffee6ca3f4dd6f64a` | Live constrained native response needed |
+| 1 | Genuine Qwen execution | VERIFIED | Native GGUF/runtime integrated into the unified llama.cpp adapter | 12/12 application requests made genuine native calls | `53f5d6e` | Semantic category correctness remains limited |
+| 2 | Correct generative classification | PARTIAL | Category Master JSON Schema constraints and deterministic policy remain authoritative | 12-case run completed; only 3/12 category predictions matched | `53f5d6e` | No independent classification holdout |
+| 3 | Live JSON Schema verification | VERIFIED | Native llama.cpp `json_schema` request used Category Master IDs plus null abstention | 12/12 native responses completed through the schema-constrained adapter | `53f5d6e` | Semantic correctness is separate from validity |
 | 4 | Multilingual extraction and clarification | PARTIAL | Multilingual intake and clarification paths exist | Focused AI/policy suites passed | `29c17b65f7d79bcd229b02dffee6ca3f4dd6f64a` | Human-quality and independent extraction results unavailable |
-| 5 | Preserve BM25 improvements | VERIFIED | BM25 improvement implementation preserved | Recall@1 0.917, Recall@3/5 1.000, MRR@5 1.000, negative rejection 3/3 | `19bcb379f7e9ed3d75c71b73e4a56919b793b7e6` | Limited development controls |
+| 5 | Preserve BM25 improvements | VERIFIED | Restored Unicode query expansion and overlap gating in unified retrieval | Recall@1 0.917, Recall@3/5 1.000, MRR@5 1.000, negative rejection 3/3, 127 protected excluded | `53f5d6e` | Limited development controls |
 | 6 | Genuine live E5 retrieval | INCOMPLETE | Cached E5 path implemented | No live E5 benchmark run | `19bcb379f7e9ed3d75c71b73e4a56919b793b7e6` | Resource gate |
 | 7 | Measured hybrid RAG | INCOMPLETE | BM25/dense/hybrid benchmark script exists | BM25 only measured | `19bcb379f7e9ed3d75c71b73e4a56919b793b7e6` | Dense/hybrid not run |
-| 8 | Multilingual semantic incident grouping | PARTIAL | Incident geography/locality guard implemented | Controlled incident regressions passed | `19bcb379f7e9ed3d75c71b73e4a56919b793b7e6` | Live multilingual grouping not completed |
-| 9 | Final backend regression | VERIFIED | Exact candidate suite executed | `273 passed in 1705.81s`, 0 failed, 0 skipped | `ba71f86` | None for this candidate |
-| 10 | Final frontend build | VERIFIED | Next.js production build completed | 17 static pages generated | `ba71f86` | Candidate build only |
+| 8 | Multilingual semantic incident grouping | PARTIAL | Incident geography/locality guard implemented | 5 incident/case-memory focused tests passed | `53f5d6e` | Live multilingual embedding grouping not completed |
+| 9 | Final backend regression | VERIFIED | Exact patched candidate suite executed | `273 passed in 511.62s`, 1 Pydantic warning, 0 failures | `53f5d6e` | None for this candidate |
+| 10 | Final frontend build | VERIFIED | Next.js production build completed | 17 static pages generated | `53f5d6e` | Candidate build only |
 | 11 | Browser acceptance failures | PARTIAL | QA failure artifacts were diagnosed and QA runner split preserved | Earlier QA result 5 pass/23 fail/6 skip not acceptable | `375e395c6554e85c527dbea461040add494ff941` | Production acceptance rerun incomplete |
 | 12 | Incident-level execution | PARTIAL | Incident members, approval/split and incident work-order surfaces exist | Backend QA scenario evidence exists | `375e395c6554e85c527dbea461040add494ff941` | Full browser/incident acceptance incomplete |
 | 13 | ProofLock, Setu, Saathi | VERIFIED | Backend implementations and synthetic workflow routes exist | Dedicated QA and regression evidence passed | `375e395c6554e85c527dbea461040add494ff941` | Full production UI acceptance incomplete |
@@ -55,17 +55,17 @@ Verified completion is substantial, but the mandated live AI, dense retrieval, h
 | 16 | Genuine Langfuse trace export | INCOMPLETE | Optional Langfuse integration exists | Local export tests exist; no private ingestion proof | `40d682c6b275d4326223e5486a358fdb7df3fa83` | Authorized credentials required |
 | 17 | Public live observability | INCOMPLETE | Offline trace viewer and public setup instructions exist | No public judge URL | `40d682c6b275d4326223e5486a358fdb7df3fa83` | Account and organizer approval required |
 | 18 | 41-view functional acceptance | INCOMPLETE | Production and QA frontend sources exist | Existing QA browser evidence partial | `375e395c6554e85c527dbea461040add494ff941` | Complete role/view matrix not passed |
-| 19 | 52-item research reconciliation | PARTIAL | `WAR_ROOM_REQUIREMENT_MAPPING.md` exists | 52 IDs mapped | `ba71f86` | Final matrix reconciliation needed in this report |
-| 20 | Credential remediation/session revocation | PARTIAL | Auth, password-change, recovery, and revocation implementation exists | Synthetic account revocation tests passed | `ba71f86` | Legitimate operator accounts and credential rotation require authorization |
-| 21 | Former Codex cybersecurity | VERIFIED | Implementation review and remediation history preserved | Separate review found no confirmed vulnerabilities in reviewed changes | `ba71f86` | Fresh human penetration test remains outside scope |
+| 19 | 52-item research reconciliation | PARTIAL | `WAR_ROOM_REQUIREMENT_MAPPING.md` exists | 52 IDs mapped | `53f5d6e` | Final matrix reconciliation needed in this report |
+| 20 | Credential remediation/session revocation | PARTIAL | Auth, password-change, recovery, and revocation implementation exists | Synthetic account revocation tests passed | `53f5d6e` | Legitimate operator accounts and credential rotation require authorization |
+| 21 | Former Codex cybersecurity | VERIFIED | Implementation review and remediation history preserved | Separate review found no confirmed vulnerabilities in reviewed changes | `53f5d6e` | Fresh human penetration test remains outside scope |
 | 22 | Former OpenCode Phase B | INCOMPLETE | Evaluation manifest and harness exist | Baseline summary exists; candidate freeze/independent score absent | `d8320a7fc7d00f7ff300c9716428e9395ff8b283` | Separate evaluator and sealed custody required |
-| 23 | Final combined backend integration | PARTIAL | Unified backend implementation exists | 273-test candidate suite passed | `ba71f86` | Publication-grade frontend integration pending |
-| 24 | Final standalone package | VERIFIED | Rebuilt package directory and ZIP | 160 entries, 500375 bytes, SHA-256 `D54C7FB829405C5AB3133E33E7A4D6AC49D899AD3B7CA7C1A9B6658ADDB78421` | `ba71f86` | Not independently fresh-installed yet |
+| 23 | Final combined backend integration | PARTIAL | Unified backend implementation exists | 273-test candidate suite passed | `53f5d6e` | Publication-grade frontend integration pending |
+| 24 | Final standalone package | VERIFIED | Rebuilt package directory and ZIP | 160 entries, 501863 bytes, SHA-256 `9D93ABC5186D32CD2FF2A74F91A7B599839700DAB6B2EBC2053020D98593064C` | `53f5d6e` | Not independently fresh-installed yet |
 | 25 | Authorized GitHub backend publication | INCOMPLETE | Remote branches and existing integration publication documented | Integration and QA remote SHAs resolved | `82bb3762d3524b087407f5ccad260a278aadccc5` | No authorized final candidate push to main |
-| 26 | Team production frontend delivered | INCOMPLETE | Frontend branches are discoverable | Branch inventory recovered | `ba71f86` | Exact production frontend commit/destination not confirmed |
-| 27 | Production frontend integration | INCOMPLETE | Frontend integration handoff exists | No complete final integration build/browser pass | `ba71f86` | Requires selected frontend branch |
-| 28 | Final submission evidence | PARTIAL | Screenshots, reports, benchmark data and package exist | Evidence bundle partially present | `ba71f86` | Public trace, human voice, final video/PPT remain blocked |
-| 29 | Integrated project acceptance | INCOMPLETE | Backend build and package evidence exist | 273 backend tests and 17-page frontend build | `ba71f86` | NO-GO due remaining gates |
+| 26 | Team production frontend delivered | INCOMPLETE | Frontend branches are discoverable | Branch inventory recovered | `53f5d6e` | Exact production frontend commit/destination not confirmed |
+| 27 | Production frontend integration | INCOMPLETE | Frontend integration handoff exists | No complete final integration build/browser pass | `53f5d6e` | Requires selected frontend branch |
+| 28 | Final submission evidence | PARTIAL | Screenshots, reports, benchmark data and package exist | Evidence bundle partially present | `53f5d6e` | Public trace, human voice, final video/PPT remain blocked |
+| 29 | Integrated project acceptance | INCOMPLETE | Backend build and package evidence exist | 273 backend tests and 17-page frontend build | `53f5d6e` | NO-GO due remaining gates |
 
 ## Original 52-item research matrix
 
@@ -143,13 +143,14 @@ Detailed 52-ID reconciliation:
 | Model SHA-256 | `6A1A2EB6D15622BF3C96857206351BA97E1AF16C30D7A74EE38970E434E9407E` |
 | Runtime | llama.cpp Vulkan b13024 |
 | Pre-correction genuine calls | 11/12 genuine successful, 1 timeout fallback |
-| Valid structured-output rate | 11/11 accepted advisories were application-usable JSON-advisory outputs; historical category validation was 0/11 |
-| Deterministic category agreement | 10/12 on recovered benchmark |
+| Post-correction genuine calls | 12/12 application requests completed via native llama.cpp inference |
+| Valid structured-output rate | 12/12 native responses completed through JSON Schema; category semantics require separate correctness measurement |
+| Deterministic category agreement | 3/12 in the post-correction 12-case development run; the historical pre-correction run had 10/12 |
 | Protected disclosures | 3/3 preserved |
-| Cold latency | 72,672 ms for timed-out cold English control |
-| Warm median | 2,718 ms on recovered benchmark |
-| Post-correction live schema | NOT_RUN |
-| Available RAM post-restart | 1.43 GiB |
+| Cold latency | 4,968 ms for the first post-correction English control |
+| Warm median | 1,703 ms across subsequent post-correction controls |
+| Post-correction live schema | VERIFIED for native application execution |
+| Available RAM at Qwen window | 4.95 GiB before execution |
 | Required RAM | 4 GiB |
 | Peak native server working set | 2,208,923,648 bytes in recovered run |
 | VRAM sampled | 1,094 MiB whole-device in recovered run |
@@ -158,7 +159,7 @@ Detailed 52-ID reconciliation:
 
 | Strategy | Recall@1 | Recall@3 | Recall@5 | MRR | Latency | Status |
 |---|---:|---:|---:|---:|---|---|
-| BM25 | 0.917 | 1.000 | 1.000 | 1.000 | 28.58 ms median | Verified development control |
+| BM25 | 0.917 | 1.000 | 1.000 | 1.000 | 19.18 ms median | Fresh rerun after restoring unified improvements |
 | E5 | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN | Resource gate |
 | Hybrid | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN | Resource gate |
 
@@ -189,7 +190,7 @@ No public URL or successful ingestion is claimed.
 
 ## G. Functional QA
 
-- Final backend pytest suite: 273 passed, 0 failed, 0 skipped.
+- Final backend pytest suite: 273 passed, 0 failed, 0 skipped, 1 Pydantic warning, 511.62 seconds.
 - Frontend production build: passed, 17 static pages.
 - Earlier QA browser run: 5 passed, 23 failed, 6 skipped; not acceptable final evidence.
 - 41-view complete acceptance: not complete.
@@ -231,10 +232,10 @@ Residual risks include the npm vulnerability, no external human voice/privacy cr
 | Item | Result |
 |---|---|
 | Final unified candidate branch | `fix/v4-delivery-corrections` |
-| Final candidate SHA | `ba71f86` |
+| Final candidate SHA | `53f5d6e` |
 | Standalone package | [nivaran-backend-final.zip](/C:/Users/theni/OneDrive/Desktop/projects%20main/nivaran-ai-unified/nivaran-backend-final.zip) |
-| Package size | 500375 bytes |
-| Package SHA-256 | `D54C7FB829405C5AB3133E33E7A4D6AC49D899AD3B7CA7C1A9B6658ADDB78421` |
+| Package size | 501863 bytes |
+| Package SHA-256 | `9D93ABC5186D32CD2FF2A74F91A7B599839700DAB6B2EBC2053020D98593064C` |
 | Package entries | 160 |
 | Existing integration remote SHA | `82bb3762d3524b087407f5ccad260a278aadccc5` |
 | Existing QA remote SHA | `5fee053f67d63746a80224db62b6b85944e6c530` |

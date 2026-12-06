@@ -5,6 +5,7 @@ from collections import Counter
 import math
 import re
 import time
+import unicodedata
 from typing import Iterable
 
 from app.observability.local import trace
@@ -45,16 +46,29 @@ def _base(**overrides) -> dict:
 
 
 def _tokens(text: str) -> list[str]:
-    return [
-        token.casefold()
-        for token in re.findall(r"[\w]+", embed.normalize_text(text), flags=re.UNICODE)
-        if len(token) > 1 and token.casefold() not in _STOPWORDS
-    ]
+    normalized = embed.normalize_text(text).casefold()
+    words = "".join(ch if unicodedata.category(ch)[0] in {"L", "M", "N"} else " " for ch in normalized)
+    return [word for word in words.split() if len(word) > 1 and word not in _STOPWORDS]
+
+
+_QUERY_TERMS = {
+    "रेशन": "ration",
+    "राशन": "ration",
+    "rashan": "ration",
+    "शौचालय": "toilet",
+    "shauchalay": "toilet",
+    "साफ": "cleaned",
+    "कचरा": "litter",
+    "kachra": "litter",
+    "पशुवैद्य": "veterinary",
+    "pashu": "veterinary",
+}
 
 
 def _bm25_scores(query: str, passages: list[str], *, k1: float = 1.5, b: float = 0.75) -> list[float]:
     """Return Okapi BM25 scores; tokens preserve Unicode scripts."""
     query_terms = set(_tokens(query))
+    query_terms.update(_QUERY_TERMS[token] for token in tuple(query_terms) if token in _QUERY_TERMS)
     documents = [_tokens(passage) for passage in passages]
     if not query_terms or not documents:
         return [0.0] * len(documents)
@@ -68,6 +82,9 @@ def _bm25_scores(query: str, passages: list[str], *, k1: float = 1.5, b: float =
     for document in documents:
         frequencies = Counter(document)
         score = 0.0
+        if len(query_terms) >= 3 and len(query_terms.intersection(frequencies)) < 2:
+            scores.append(score)
+            continue
         for term in query_terms:
             frequency = frequencies.get(term, 0)
             if not frequency:
