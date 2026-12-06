@@ -381,3 +381,40 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 
 ### Release verdict
 - NO-GO for mandatory P0 release completeness. GO only for the executable offline backend candidate and honest blocked-item handoff.
+
+## 2026-12-07 (Copilot recovery and final release verification)
+
+### Repository state
+- Unified worktree: `C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai-unified`
+- Branch before restart: `fix/v4-delivery-corrections`
+- HEAD: `c8c9618bba4365bd944072afc1d58ce1b8346cd6`
+- Remote origin: `https://github.com/the-nidhi-bhat/nivaran-ai.git`
+- Remote `main` tip recovered: `5b6b7645ab1ae3fc0299a3604b3b949e888143b8`
+- Remote integration tip recovered: `82bb3762d3524b087407f5ccad260a278aadccc5`
+
+### Verified in this batch
+- Separate implementation security review: no confirmed vulnerabilities in the reviewed changes.
+- Complete backend regression:
+  `PYTHONPATH=backend HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 NIVARAN_LLM_PROVIDER=none NIVARAN_USE_E5=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 NATIONAL_DB_PATH=C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai-v4-preparation\data\handoff\nivaran_geographic_handoff_v2.db py -3.11 -u -m pytest backend/tests --failed-first -q --tb=short`
+- Result: `273 passed in 1705.81 seconds`, no failures or skips.
+- Geographic asset remains outside Git and was configured read-only by the existing test environment.
+- Unified frontend production build: passed; Next.js 15.5.29 generated 17 static pages.
+- `npm audit --omit=dev`: 2 vulnerabilities (1 moderate, 1 high) in PostCSS through Next.js; the reported forced fix requires Next.js 16.5.0 and was not applied.
+- Python `pip_audit -r backend/requirements.txt`: no known vulnerabilities found.
+- Human voice recordings: no consenting EN/HI/MR 3+3+3 pilot files were found.
+- Langfuse: no authorized account or public URL was configured; no live public trace is claimed.
+
+### RAM gate and restart handoff
+- Pre-restart free physical memory: 3.61 GiB, below the required 4 GiB gate.
+- RTX 3050 GPU memory was idle at 6001 MiB free and 0% utilization.
+- A Playwright test-server process owned by this session was identified and stopped before reboot.
+- No llama-server, Qwen, E5 or Whisper project process was left running.
+- After restart, first verify the 4 GiB gate, then run Qwen, E5/hybrid, semantic grouping and Whisper only in sequential resource windows.
+- Do not repeat completed 273-test backend work or the 17-page frontend build unless source changes invalidate them.
+
+### External operator actions still required
+- Confirm a safe Windows restart completed.
+- Provide human EN/HI/MR recordings through the documented local consent protocol, or accept them as `EXTERNAL BLOCKER`.
+- Configure authorized Langfuse credentials privately, or accept live observability as `EXTERNAL BLOCKER`.
+- Confirm the intended backend publication branch and authorization for the operator's GitHub account.
+- Supply or confirm the exact delivered frontend branch/commit and production deployment target.
