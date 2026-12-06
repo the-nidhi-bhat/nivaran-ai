@@ -1,6 +1,8 @@
 """Provider-independent LLM adapter with structured output, validation, and safe fallback."""
 from __future__ import annotations
 
+import csv
+import hashlib
 import json
 import math
 import os
@@ -10,12 +12,12 @@ import sys
 import threading
 import time
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 _ALLOWED_PRIORITIES = {"CRITICAL", "HIGH", "MEDIUM", "LOW"}
 _ALLOWED_SENTIMENTS = {"negative", "neutral", "positive", "distressed", "angry", "urgent"}
-_CATEGORY_CACHE: dict[str, Any] = {"path": None, "mtime": None, "ids": set()}
+
 
 
 def _default_data_dir() -> str:
@@ -24,30 +26,21 @@ def _default_data_dir() -> str:
     return os.getenv("NIVARAN_DATA_DIR") or os.path.normpath(os.path.join(here, "..", "..", "..", "data"))
 
 
+def _category_labels(data_dir: str | None = None) -> dict[str, str]:
+    path = os.path.join(data_dir or _default_data_dir(), "grievance_category_master.csv")
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as source:
+            return {
+                row["category_id"]: (row.get("subcategory") or row.get("category") or "")[:64]
+                for row in csv.DictReader(source)
+                if re.fullmatch(r"C[0-9]{3,}", row.get("category_id") or "")
+            }
+    except (OSError, csv.Error, UnicodeError):
+        return {}
+
+
 def _load_allowed_categories(data_dir: str | None = None) -> set[str]:
-    """Load active Category Master IDs from the authoritative CSV. Fail-closed on read errors."""
-    base = data_dir or _default_data_dir()
-    csv_path = os.path.join(base, "grievance_category_master.csv")
-    try:
-        mtime = os.path.getmtime(csv_path)
-    except Exception:
-        # Fall back to cached IDs if available; otherwise empty (fail-closed)
-        return set(_CATEGORY_CACHE.get("ids") or set())
-    if _CATEGORY_CACHE.get("path") == csv_path and _CATEGORY_CACHE.get("mtime") == mtime:
-        return set(_CATEGORY_CACHE["ids"])
-    ids: set[str] = set()
-    try:
-        import csv
-        with open(csv_path, newline="", encoding="utf-8-sig") as fp:
-            reader = csv.DictReader(fp)
-            for row in reader:
-                cid = str(row.get("category_id") or "").strip().upper()
-                if re.fullmatch(r"C\d{3,}", cid):
-                    ids.add(cid)
-    except Exception:
-        return set(_CATEGORY_CACHE.get("ids") or set())
-    _CATEGORY_CACHE.update({"path": csv_path, "mtime": mtime, "ids": ids})
-    return set(ids)
+    return set(_category_labels(data_dir))
 
 
 @dataclass
@@ -121,9 +114,6 @@ def _validate_structured(data: dict[str, Any] | None, allowed_categories: set[st
         cat = cat.strip().upper()
         if allowed and cat in allowed:
             out["category_id"] = cat
-        elif not allowed and re.fullmatch(r"C\d{3,}", cat):
-            # No category master available - keep as advisory hint but mark unverified
-            out["category_id_unverified"] = cat
 
     # Confidence - clamp to [0,1], advisory only
     conf = data.get("confidence")
@@ -339,7 +329,7 @@ class LLMAdapter:
             self._local_model_id = model_id
             return self._local_pipeline
         except Exception as exc:
-            self._local_load_error = f"{type(exc).__name__}: {str(exc)[:200]}"
+            self._local_load_error = type(exc).__name__
             return None
 
     def _generate_local(self, prompt: str) -> LLMResult:
@@ -364,7 +354,7 @@ class LLMAdapter:
                 try:
                     completed = subprocess.run(
                         [worker_python, worker_script],
-                        input=json.dumps({"prompt": prompt[:1500]}, ensure_ascii=False),
+                        input=json.dumps({"prompt": prompt[:4096]}, ensure_ascii=True),
                         text=True,
                         capture_output=True,
                         timeout=max(5, self.timeout + 15),
@@ -458,7 +448,7 @@ class LLMAdapter:
                 return LLMResult(
                     ok=False, real_call=False, provider="local", model_id=self.model_id,
                     mode="error_fallback", latency_ms=int((time.time() - t0) * 1000),
-                    error=f"{type(exc).__name__}: {str(exc)[:200]}",
+                    error=type(exc).__name__,
                 )
         finally:
             self._infer_lock.release()
@@ -485,12 +475,13 @@ class LLMAdapter:
             )
         cache_key = None
         if self._cache_enabled:
-            cm_mtime = _CATEGORY_CACHE.get("mtime")
-            cache_key = f"{self.provider}|{self.model_id}|{cm_mtime}|{hash(prompt)}"
+            cache_key = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
             cached = self._cache.get(cache_key)
             if cached is not None and cached.ok:
-                return cached
+                return replace(cached, real_call=False, mode="cached_advisory", latency_ms=0)
         result = self._generate_local(prompt)
+        if result.real_call and not result.structured:
+            result = replace(result, ok=False, error="No valid structured advisory")
         if self._cache_enabled and cache_key and result.ok:
             # Store without raw text/preview to reduce sensitive retention
             safe = LLMResult(
@@ -538,10 +529,8 @@ class LLMAdapter:
 
     def analyze_grievance(self, description: str, language: str = "en", broad_location: str = "") -> LLMResult:
         """Analyze a grievance description and return structured advisory extraction."""
-        allowed = sorted(_load_allowed_categories())
-        cat_hint = ", ".join(allowed[:30]) if allowed else "active Category Master IDs"
-        if len(allowed) > 30:
-            cat_hint += ", ..."
+        labels = _category_labels()
+        cat_hint = ", ".join(f"{cid}={label}" for cid, label in sorted(labels.items()))
         prompt = (
             "Analyze this citizen grievance and return JSON with keys: "
             f"category_id (one of active Category Master IDs [{cat_hint}] or null), "
@@ -552,8 +541,8 @@ class LLMAdapter:
             "detected_language (en/hi/mr/mixed). "
             "Only extract facts present in the complaint. Do not invent location, incident, or duration. "
             "Do NOT make policy decisions. Do NOT authorize actions.\n\n"
-            f"Language hint: {language}\n"
-            f"Broad location: {broad_location}\n"
+            f"Language hint: {language[:16]}\n"
+            f"Broad location: {broad_location[:120]}\n"
             f"Complaint: {description[:1500]}"
         )
         result = self.generate(prompt)

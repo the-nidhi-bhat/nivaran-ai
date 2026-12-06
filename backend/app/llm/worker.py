@@ -9,7 +9,7 @@ def main() -> int:
     started = time.time()
     try:
         request = json.loads(sys.stdin.read())
-        prompt = str(request.get("prompt") or "")[:1500]
+        prompt = str(request.get("prompt") or "")[:4096]
         model_id = os.getenv("NIVARAN_LLM_MODEL", "Qwen/Qwen2.5-1.5B-Instruct")
         max_tokens = max(1, min(int(os.getenv("NIVARAN_LLM_MAX_TOKENS", "256")), 256))
         timeout = max(1, int(os.getenv("NIVARAN_LLM_TIMEOUT", "30")))

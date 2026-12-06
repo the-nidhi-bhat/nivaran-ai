@@ -220,9 +220,9 @@ def intake_node(state: ComplaintState) -> Dict[str, Any]:
                 draft["llm_suggested_category_confidence"] = s.get("confidence", 0.0)
             if s.get("clarifying_questions") and not draft.get("open_questions"):
                 draft["open_questions"] = s["clarifying_questions"]
-            draft["llm_advisory"] = llm_advisory
+        draft["llm_advisory"] = llm_advisory
     except Exception as exc:
-        llm_advisory = {"mode": "error_fallback", "real_call": False, "error": str(exc)[:200]}
+        llm_advisory = {"mode": "error_fallback", "real_call": False, "error": type(exc).__name__}
         draft["llm_advisory"] = llm_advisory
 
     candidate = draft.get("candidate_category_id")

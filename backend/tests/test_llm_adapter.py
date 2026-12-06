@@ -281,3 +281,28 @@ def test_prompt_fields_preserve_negative_and_ground_full_location():
     assert _ground_structured(result, "Main Road is flooded")["location_hint"] == "Main Road"
     assert "location_hint" not in _ground_structured(result, "Station Road is flooded")
     assert "location_hint" not in _ground_structured({"location_hint": "!!!"}, "Station Road")
+
+
+def test_missing_master_after_successful_read_is_fail_closed(tmp_path):
+    master = tmp_path / "grievance_category_master.csv"
+    master.write_text("category_id,category\nC001,Roads\n", encoding="utf8")
+    assert _load_allowed_categories(str(tmp_path)) == {"C001"}
+    assert _load_allowed_categories(str(tmp_path / "missing")) == set()
+    assert _validate_structured({"category_id": "C001"}, set()) == {}
+
+
+def test_cached_advisory_records_no_fresh_inference(monkeypatch):
+    from app.llm.adapter import LLMResult
+
+    monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "local")
+    monkeypatch.setenv("NIVARAN_LLM_CACHE", "1")
+    adapter = LLMAdapter()
+    calls = []
+    def generate(prompt):
+        calls.append(prompt)
+        return LLMResult(True, True, "local", "test", "llm_inference", 20, structured={"priority": "HIGH"})
+    monkeypatch.setattr(adapter, "_generate_local", generate)
+    assert adapter.generate("example").real_call
+    cached = adapter.generate("example")
+    assert len(calls) == 1
+    assert (cached.real_call, cached.mode, cached.latency_ms) == (False, "cached_advisory", 0)
