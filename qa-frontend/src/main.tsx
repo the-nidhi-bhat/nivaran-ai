@@ -7,12 +7,50 @@ type Notice = { kind: "success" | "error" | "info"; text: string } | null;
 
 const API_DEFAULT = "http://127.0.0.1:8001";
 
+function readStoredSession(): Session | null {
+  try {
+    const raw = localStorage.getItem("qa_session");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.access_token !== "string" || typeof parsed.role !== "string") return null;
+    return parsed as Session;
+  } catch {
+    localStorage.removeItem("qa_session");
+    return null;
+  }
+}
+
+class QaErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: string | null }
+> {
+  state = { error: null as string | null };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { error: error instanceof Error ? error.message : "The QA interface stopped unexpectedly." };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <main className="recoveryShell" role="alert">
+          <div className="formCard">
+            <h1>NIVARAN QA needs to restart</h1>
+            <p>The interface stopped before it could complete the requested action.</p>
+            <pre className="jsonPanel">{this.state.error}</pre>
+            <button className="primary" onClick={() => window.location.reload()}>Reload interface</button>
+            <button onClick={() => { localStorage.removeItem("qa_session"); window.location.assign("/"); }}>Clear session and restart</button>
+          </div>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function App() {
   const [apiBase, setApiBase] = useState(localStorage.getItem("qa_api") || API_DEFAULT);
-  const [session, setSession] = useState<Session | null>(() => {
-    const raw = localStorage.getItem("qa_session");
-    return raw ? JSON.parse(raw) : null;
-  });
+  const [session, setSession] = useState<Session | null>(readStoredSession);
   const [view, setView] = useState("landing");
   const [notice, setNotice] = useState<Notice>(null);
   const [result, setResult] = useState<Record<string, unknown> | unknown[] | null>(null);
@@ -472,7 +510,13 @@ if (!rootElement) throw new Error("QA root element is missing");
 const existingRoot = (rootElement as HTMLElement & { __nivaranRoot?: ReturnType<typeof createRoot> }).__nivaranRoot;
 const root = existingRoot || createRoot(rootElement);
 (rootElement as HTMLElement & { __nivaranRoot?: ReturnType<typeof createRoot> }).__nivaranRoot = root;
-root.render(<React.StrictMode><App /></React.StrictMode>);
+root.render(
+  <React.StrictMode>
+    <QaErrorBoundary>
+      <App />
+    </QaErrorBoundary>
+  </React.StrictMode>,
+);
 
 type ApiFn = (path: string, options?: RequestInit) => Promise<any>;
 
