@@ -2569,18 +2569,25 @@ def create_app(db_path=None,data_dir=None):
     def officer_audit(actor: Actor = Depends(get_actor)):
         require_roles(actor, 'officer', 'regional_admin', 'auditor')
         with connect(path) as con:
-            ids = {
-                row['grievance_id']
+            cases = {
+                row['grievance_id']: row
                 for row in visible_case_rows(con, actor, 'audit.read')
             }
+            ids = set(cases)
             if not ids:
                 return []
             placeholders = ','.join('?' for _ in ids)
-            return [dict(row) for row in con.execute(
+            events = [dict(row) for row in con.execute(
                 f'''SELECT * FROM audit_events WHERE grievance_id IN ({placeholders})
                     ORDER BY created_at DESC LIMIT 200''',
                 sorted(ids),
             )]
+        for event in events:
+            case = cases[event['grievance_id']]
+            if case['sensitive'] or case['identity_hiding']:
+                event['actor'] = '[REDACTED_PROTECTED_AUDIT_ACTOR]'
+                event['reason'] = '[REDACTED_PROTECTED_AUDIT_REASON]'
+        return events
 
     @app.get('/api/officer/insights')
     def officer_insights(

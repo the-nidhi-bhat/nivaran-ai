@@ -460,3 +460,12 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - Git hook verification at the checkpoint: `git config --show-origin --get core.hooksPath` was unset; the resolved hooks directory contained only `*.sample` files, with no executable hooks installed. The recent ledger/evaluation commits `a91c962` and `8dfe818` were invoked with the command-scoped `-c core.hooksPath=NUL` override; since no active hooks existed, no installed hook was bypassed. The override did not alter repository configuration.
 - Restart preservation check: branch `integration/nivaran-v4-final` at `8dfe81891a8987258cf6b418567af31c7ad37f15`; no tracked changes; package ZIP remains at `dist/nivaran-backend-consolidated-final.zip` (393,438 bytes, SHA-256 `31ABD34AC7716637216EF0FB3F3CD890E7C9B22F893FFEBDAC9CDFC84278C246`) and its extracted tree has 131 files / 1,698,484 bytes. Both untracked package artifacts are present on disk.
 - Host memory at 07:46 local time: 15.71 GiB total, **2.77 GiB free**, still below the 4 GiB gate. The operator approved one controlled Windows restart after this evidence was saved; no restart has yet occurred.
+
+### Follow-up: protected officer audit response
+- Observed checkout for this continuation: `integration/nivaran-v4-final`, HEAD `42c9a9f7af461b4203cb45247833dfe5b0a60f63`. This does not match the previously recorded restart checkpoint; no reset or checkout was performed.
+- `/api/officer/audit` now redacts `actor` and `reason` for cases whose Category Master policy marks `sensitive` or `identity_hiding`. The new regression checks actual response JSON/text, verifies protected identifiers and caller-supplied reason are absent, and confirms ordinary audit details remain visible.
+- `python -m pytest backend/tests/test_governance.py -k officer_audit_redacts_protected_actor_and_reason_in_raw_response -q` — **1 passed, 4 deselected in 14.93s**.
+- `python -m pytest backend/tests/test_governance.py -q` — **5 passed in 64.18s**.
+- Fresh independent security review of the audit-redaction changes — no vulnerabilities reported (review scope: the reviewed changes, not a complete backend audit).
+- Current memory check: 15.71 GiB total, 2.20 GiB free, below the 4 GiB inference gate. No inference or restart was started.
+- `git diff --check` — passed. The verified change is ready for commit. Existing untracked package ZIP and extracted package tree were preserved.

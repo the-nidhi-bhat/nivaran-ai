@@ -170,6 +170,68 @@ def test_admin_incident_metrics_and_auditor_audit_are_jurisdiction_scoped(client
     ).status_code == 403
 
 
+def test_officer_audit_redacts_protected_actor_and_reason_in_raw_response(client):
+    citizen = register(client, "governance-raw-audit-citizen")
+    ordinary_case = create_case(client, citizen, location=BELAGAVI_CITY)
+    protected_case = create_case(
+        client, citizen, location=BELAGAVI_CITY, category="C017"
+    )
+    confirm_case(client, citizen, ordinary_case)
+    confirm_case(client, citizen, protected_case)
+
+    with closing(connect(client.app.state.db_path)) as con:
+        with con:
+            for event_id, grievance_id, actor, reason in (
+                (
+                    "ordinary-audit-event",
+                    ordinary_case["grievance_id"],
+                    "USER:987654",
+                    "Ordinary audit reason remains visible.",
+                ),
+                (
+                    "protected-audit-event",
+                    protected_case["grievance_id"],
+                    "USER:987655",
+                    "Protected caller-supplied reason must not leak.",
+                ),
+            ):
+                con.execute(
+                    """INSERT INTO audit_events
+                       (event_id, grievance_id, actor, action, rule_code, reason, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        event_id,
+                        grievance_id,
+                        actor,
+                        "review",
+                        "TEST",
+                        reason,
+                        datetime.now().astimezone().isoformat(),
+                    ),
+                )
+
+    auditor = create_test_staff(client, role="auditor", scope=BELAGAVI_CITY)
+    response = client.get("/api/officer/audit", headers=auditor)
+    assert response.status_code == 200, response.text
+    events = {event["event_id"]: event for event in response.json()}
+
+    assert events["ordinary-audit-event"]["actor"] == "USER:987654"
+    assert (
+        events["ordinary-audit-event"]["reason"]
+        == "Ordinary audit reason remains visible."
+    )
+    assert (
+        events["protected-audit-event"]["actor"]
+        == "[REDACTED_PROTECTED_AUDIT_ACTOR]"
+    )
+    assert (
+        events["protected-audit-event"]["reason"]
+        == "[REDACTED_PROTECTED_AUDIT_REASON]"
+    )
+    assert "987655" not in response.text
+    assert "Protected caller-supplied reason must not leak." not in response.text
+
+
 def test_department_service_areas_bound_officer_access_and_deactivation(client):
     admin = create_test_staff(
         client,
