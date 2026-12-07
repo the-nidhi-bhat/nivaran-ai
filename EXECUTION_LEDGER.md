@@ -498,3 +498,15 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - Added `POST /api/notifications/{notification_id}/acknowledge` for citizen, officer, regional administrator and auditor callers.
 - Updated the citizen notification center to persist individual acknowledgement and remove the prior unsupported-backend notice.
 - Focused verification: 2 new regressions passed; cross-user notification denial, repeat acknowledgement idempotency, persistent ACKNOWLEDGED state, scoped search, pagination and empty-result behavior were exercised.
+
+### 2026-12-07 Expanded integrated verification
+- Privacy, geographic dataset, protected review and private evidence suite: 66 passed.
+- Citizen portal, ProofLock, officer operations, dispute/SLA and integration suite: 39 passed.
+- Setu, Saathi, Trust Trail and research workflow suite: 5 passed.
+- Live frontend/back-end health: both passed on ports 3000 and 8000.
+- Live four-role browser login: 4/4 passed.
+- npm production audit: zero vulnerabilities.
+- Python `pip-audit`: no known vulnerabilities.
+- Complete backend suite with E5 disabled: 327 passed, 3 skipped, 1 failed.
+- Failure: `test_retrieval.py::test_repeated_index_loading_uses_cache` requires live E5 and raises `ModelUnavailable` when E5 is disabled. Available RAM was below the 4 GiB gate, so no heavy model process was started.
+- Voice WER/CER, public observability and live E5/hybrid evidence remain external/resource blockers.

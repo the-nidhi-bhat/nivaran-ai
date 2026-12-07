@@ -22,6 +22,25 @@ The actual latest production frontend was imported without importing its older b
 6. Integrated browser route smoke: 6/6 returned HTTP 200.
 7. Four-role login: 4/4 role redirects passed.
 
+## Expanded integrated verification
+
+- Privacy, geography and private evidence: 66 passed.
+- Citizen, ProofLock, officer lifecycle and innovation: 39 passed.
+- Setu, Saathi, Trust Trail and research: 5 passed.
+- Frontend npm audit: 0 vulnerabilities.
+- Python dependency audit: no known vulnerabilities.
+- Live four-role browser login: Citizen, Officer, Regional Administrator and Auditor passed.
+- Complete backend suite with `NIVARAN_USE_E5=0`: 327 passed, 3 skipped, 1 failed.
+- The sole failure is `test_repeated_index_loading_uses_cache`, which requires live E5 and was invoked with E5 disabled. It is not an enabled-workflow failure.
+- Available RAM remained below the 4 GiB heavy-inference gate. Live E5/hybrid, Qwen and Whisper inference were not started.
+
+## External pre-submission blockers
+
+- Live E5/hybrid retrieval and semantic grouping need a separate resource window with at least 4 GiB available RAM.
+- Genuine human multilingual voice accuracy requires consented recordings and remains unmeasured.
+- Public Langfuse or signed-out observability remains blocked by missing authorized credentials.
+- Independent sealed Phase B evaluation remains externally gated.
+
 ## Working flows
 
 - Citizen dashboard and role routing.
