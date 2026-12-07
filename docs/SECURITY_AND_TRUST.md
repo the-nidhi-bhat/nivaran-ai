@@ -19,6 +19,7 @@
 - Local offline drafts stored in IndexedDB are not encrypted. We block sensitive category offline drafts in the UI; production must design encrypted storage, retention, device loss recovery and consent.
 - Simple regex redaction only handles some emails and phone numbers. It is not sufficient for public cloud traces, embeddings or live PII.
 - Mock email domains (`.invalid`) and webhook IDs from CSV must NEVER be sent to. All routing is local simulation.
+- Legacy citizen tracking-token failures are counted persistently per grievance over a one-hour window; the counter is written through the active request connection when verification occurs inside an atomic workflow transaction.
 
 ## Account authentication baseline (Task 2B)
 

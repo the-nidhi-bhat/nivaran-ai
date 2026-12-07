@@ -18,7 +18,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import create_app, verify_token, _FAILED_TOKEN_ATTEMPTS, _is_token_rate_limited
+from app.main import create_app, verify_token, _is_token_rate_limited
 from backend.tests.auth_support import attach_test_case_scope, create_test_staff
 
 
@@ -78,6 +78,11 @@ def test_confirm_invalid_token_403(client):
     assert r.status_code == 403
     with sqlite3.connect(client.app.state.db_path) as db:
         assert db.execute("SELECT status FROM grievances").fetchall() == [("DRAFT",)]
+        assert db.execute(
+            """SELECT COUNT(*) FROM auth_token_failure_attempts
+               WHERE grievance_id=?""",
+            (g["grievance_id"],),
+        ).fetchone() == (1,)
         for table in ("work_orders", "notifications", "closure_contracts"):
             assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,), table
 
@@ -384,27 +389,43 @@ def test_invalid_order_id_format_422(client):
 # Brute-force rate limiter (unit-level)
 # ---------------------------------------------------------------------------
 
-def test_token_rate_limiter_blocks_after_threshold():
+def test_token_rate_limiter_blocks_after_threshold(client):
     gid = "NIV-RATELIMIT01"
-    try:
-        _FAILED_TOKEN_ATTEMPTS[gid] = [time.time()] * 50
-        assert _is_token_rate_limited(gid) is True
-    finally:
-        _FAILED_TOKEN_ATTEMPTS.pop(gid, None)
+    with sqlite3.connect(client.app.state.db_path) as db:
+        db.executemany(
+            "INSERT INTO auth_token_failure_attempts(grievance_id, failed_at) VALUES (?, ?)",
+            [(gid, time.time())] * 50,
+        )
+    assert _is_token_rate_limited(client.app.state.db_path, gid) is True
 
-    assert _is_token_rate_limited("NIV-NONEXISTENT") is False
+    assert _is_token_rate_limited(client.app.state.db_path, "NIV-NONEXISTENT") is False
 
 
-def test_verify_token_rate_limited_returns_429():
+def test_token_rate_limiter_is_shared_by_app_instances(client):
+    gid = "NIV-RATELIMIT03"
+    db_path = client.app.state.db_path
+    with sqlite3.connect(db_path) as db:
+        db.executemany(
+            "INSERT INTO auth_token_failure_attempts(grievance_id, failed_at) VALUES (?, ?)",
+            [(gid, time.time())] * 50,
+        )
+    second_app = create_app(db_path)
+    with TestClient(second_app):
+        assert _is_token_rate_limited(second_app.state.db_path, gid) is True
+
+
+def test_verify_token_rate_limited_returns_429(client):
     from fastapi import HTTPException
     gid = "NIV-RATELIMIT02"
-    try:
-        _FAILED_TOKEN_ATTEMPTS[gid] = [time.time()] * 50
-        with pytest.raises(HTTPException) as exc:
-            verify_token(None, "token", grievance_id=gid)
-        assert exc.value.status_code == 429
-    finally:
-        _FAILED_TOKEN_ATTEMPTS.pop(gid, None)
+    db_path = client.app.state.db_path
+    with sqlite3.connect(db_path) as db:
+        db.executemany(
+            "INSERT INTO auth_token_failure_attempts(grievance_id, failed_at) VALUES (?, ?)",
+            [(gid, time.time())] * 50,
+        )
+    with pytest.raises(HTTPException) as exc:
+        verify_token(None, "token", grievance_id=gid, db_path=db_path)
+    assert exc.value.status_code == 429
 
 
 #--------------------------------------------------------------------------

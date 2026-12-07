@@ -88,7 +88,8 @@ def atomic_transaction(con: sqlite3.Connection):
         yield con
         con.execute('COMMIT')
     except BaseException:
-        con.execute('ROLLBACK')
+        if con.in_transaction:
+            con.execute('ROLLBACK')
         raise
 
 

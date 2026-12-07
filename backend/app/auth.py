@@ -165,6 +165,17 @@ def ensure_auth_schema(db_path: str) -> None:
                     (AUTH_SCHEMA_VERSION, _utc_iso()),
                 )
 
+            con.execute(
+                """CREATE TABLE IF NOT EXISTS auth_token_failure_attempts (
+                    grievance_id TEXT NOT NULL,
+                    failed_at REAL NOT NULL
+                )"""
+            )
+            con.execute(
+                """CREATE INDEX IF NOT EXISTS idx_auth_token_failures_case_time
+                   ON auth_token_failure_attempts(grievance_id, failed_at)"""
+            )
+
             required_columns = {
                 "users": {
                     "user_id", "username", "email", "password_hash", "role",

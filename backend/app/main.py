@@ -95,36 +95,62 @@ WORK_ORDER_ID_RE = re.compile(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 )
 
-# In-memory brute-force guard for citizen token verification.
-# Key: grievance_id -> list of failure timestamps (monotonic seconds).
-_FAILED_TOKEN_ATTEMPTS: dict[str, list[float]] = {}
 _MAX_FAILED_TOKEN_ATTEMPTS = 50
 _TOKEN_ATTEMPT_WINDOW_SECONDS = 60 * 60  # 1 hour
 
 
-def _prune_attempts(gid: str, now_ts: float) -> None:
-    attempts = _FAILED_TOKEN_ATTEMPTS.get(gid)
-    if attempts is None:
-        return
+def _is_token_rate_limited(
+    db_path: str, gid: str, con: sqlite3.Connection | None = None
+) -> bool:
+    cutoff = time.time() - _TOKEN_ATTEMPT_WINDOW_SECONDS
+    if con is None:
+        with connect(db_path) as read_con:
+            count = read_con.execute(
+                """SELECT COUNT(*) FROM auth_token_failure_attempts
+                   WHERE grievance_id=? AND failed_at > ?""",
+                (gid, cutoff),
+            ).fetchone()[0]
+    else:
+        count = con.execute(
+            """SELECT COUNT(*) FROM auth_token_failure_attempts
+               WHERE grievance_id=? AND failed_at > ?""",
+            (gid, cutoff),
+        ).fetchone()[0]
+    return count >= _MAX_FAILED_TOKEN_ATTEMPTS
+
+
+def _record_token_failure(
+    db_path: str, gid: str, con: sqlite3.Connection | None = None
+) -> None:
+    now_ts = time.time()
     cutoff = now_ts - _TOKEN_ATTEMPT_WINDOW_SECONDS
-    while attempts and attempts[0] < cutoff:
-        attempts.pop(0)
-    if not attempts:
-        _FAILED_TOKEN_ATTEMPTS.pop(gid, None)
+    def record_attempt(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            "DELETE FROM auth_token_failure_attempts WHERE failed_at <= ?",
+            (cutoff,),
+        )
+        count = connection.execute(
+            """SELECT COUNT(*) FROM auth_token_failure_attempts
+               WHERE grievance_id=? AND failed_at > ?""",
+            (gid, cutoff),
+        ).fetchone()[0]
+        if count >= _MAX_FAILED_TOKEN_ATTEMPTS:
+            raise HTTPException(
+                429, 'Too many failed tracking attempts; try again later'
+            )
+        connection.execute(
+            """INSERT INTO auth_token_failure_attempts(grievance_id, failed_at)
+               VALUES (?, ?)""",
+            (gid, now_ts),
+        )
 
-
-def _is_token_rate_limited(gid: str) -> bool:
-    now_ts = time.time()
-    attempts = _FAILED_TOKEN_ATTEMPTS.get(gid, [])
-    _prune_attempts(gid, now_ts)
-    return len(attempts) >= _MAX_FAILED_TOKEN_ATTEMPTS
-
-
-def _record_token_failure(gid: str) -> None:
-    now_ts = time.time()
-    attempts = _FAILED_TOKEN_ATTEMPTS.setdefault(gid, [])
-    _prune_attempts(gid, now_ts)
-    attempts.append(now_ts)
+    if con is not None:
+        record_attempt(con)
+        con.commit()
+        return
+    with connect(db_path, isolation_level=None) as attempt_con:
+        with atomic_transaction(attempt_con):
+            record_attempt(attempt_con)
 
 
 def validate_gid(gid: str) -> None:
@@ -137,13 +163,21 @@ def validate_order_id(order_id: str) -> None:
         raise HTTPException(422,'Invalid work order ID format')
 
 
-def verify_token(row, citizen_token: str, grievance_id: str | None = None):
+def verify_token(
+    row,
+    citizen_token: str,
+    grievance_id: str | None = None,
+    db_path: str | None = None,
+    con: sqlite3.Connection | None = None,
+):
     # Rate-limit repeated failed attempts against a single grievance ID.
-    if grievance_id and _is_token_rate_limited(grievance_id):
+    if grievance_id and not db_path:
+        raise ValueError("db_path is required for tracking-token rate limiting")
+    if grievance_id and _is_token_rate_limited(db_path, grievance_id, con):
         raise HTTPException(429,'Too many failed tracking attempts; try again later')
     if not row:
         if grievance_id:
-            _record_token_failure(grievance_id)
+            _record_token_failure(db_path, grievance_id, con)
         raise HTTPException(403,'Invalid tracking credentials')
     try:
         stored_hash = row['token_sha256']
@@ -155,11 +189,11 @@ def verify_token(row, citizen_token: str, grievance_id: str | None = None):
             ok = hmac.compare_digest(sha256(citizen_token.encode()).hexdigest(), stored_hash)
     except Exception:
         if grievance_id:
-            _record_token_failure(grievance_id)
+            _record_token_failure(db_path, grievance_id, con)
         raise HTTPException(403,'Invalid tracking credentials')
     if not ok:
         if grievance_id:
-            _record_token_failure(grievance_id)
+            _record_token_failure(db_path, grievance_id, con)
         raise HTTPException(403,'Invalid tracking credentials')
 
 
@@ -1508,13 +1542,13 @@ def create_app(db_path=None,data_dir=None):
                 ).fetchone()
                 if row is None:
                     if actor is None:
-                        verify_token(None, x_citizen_token or '', grievance_id=gid)
+                        verify_token(None, x_citizen_token or '', grievance_id=gid, db_path=app.state.db_path, con=con)
                     raise HTTPException(404, 'Grievance not found')
                 legacy_tracking = require_citizen_case(
                     actor, row, bool(x_citizen_token)
                 )
                 if legacy_tracking:
-                    verify_token(row, x_citizen_token or '', grievance_id=gid)
+                    verify_token(row, x_citizen_token or '', grievance_id=gid, db_path=app.state.db_path, con=con)
 
                 current_scope = case_scope_from_row(row)
                 unresolved_human_review = (
@@ -1631,11 +1665,11 @@ def create_app(db_path=None,data_dir=None):
                                    WHERE g.grievance_id=?''',(gid,)).fetchone()
                 if not row:
                     if actor is None:
-                        verify_token(None, body.citizen_token, grievance_id=gid)
+                        verify_token(None, body.citizen_token, grievance_id=gid, db_path=app.state.db_path, con=con)
                     raise HTTPException(404, 'Grievance not found')
                 legacy_tracking = require_citizen_case(actor, row, bool(body.citizen_token))
                 if legacy_tracking:
-                    verify_token(row,body.citizen_token, grievance_id=gid)
+                    verify_token(row,body.citizen_token, grievance_id=gid, db_path=app.state.db_path, con=con)
                 if row['status']!='DRAFT':
                     raise HTTPException(409,'This ticket is already confirmed')
                 require_disclosure_safeguards(con, row['description_private'], row['category_id'])
@@ -1946,13 +1980,13 @@ def create_app(db_path=None,data_dir=None):
             ).fetchone()
             if not row:
                 if actor is None:
-                    verify_token(None, x_citizen_token or '', grievance_id=gid)
+                    verify_token(None, x_citizen_token or '', grievance_id=gid, db_path=app.state.db_path, con=con)
                 raise HTTPException(404, 'Grievance not found')
             legacy_tracking = require_citizen_case(
                 actor, row, bool(x_citizen_token)
             )
             if legacy_tracking:
-                verify_token(row,x_citizen_token or '', grievance_id=gid)
+                verify_token(row,x_citizen_token or '', grievance_id=gid, db_path=app.state.db_path, con=con)
             info=dict(row)
             info.pop('token_sha256',None)
             info.pop('draft_request_secret_hash', None)
@@ -2022,13 +2056,13 @@ def create_app(db_path=None,data_dir=None):
                 ).fetchone()
                 if row is None:
                     if actor is None:
-                        verify_token(None, x_citizen_token or '', grievance_id=gid)
+                        verify_token(None, x_citizen_token or '', grievance_id=gid, db_path=app.state.db_path, con=con)
                     raise HTTPException(404, 'Grievance not found')
                 legacy_tracking = require_citizen_case(
                     actor, row, bool(x_citizen_token)
                 )
                 if legacy_tracking:
-                    verify_token(row, x_citizen_token or '', grievance_id=gid)
+                    verify_token(row, x_citizen_token or '', grievance_id=gid, db_path=app.state.db_path, con=con)
                 if row['status'] in {'DRAFT', 'CLOSED'}:
                     raise HTTPException(
                         409,
@@ -2106,13 +2140,13 @@ def create_app(db_path=None,data_dir=None):
             ).fetchone()
             if row is None:
                 if actor is None:
-                    verify_token(None, x_citizen_token or '', grievance_id=gid)
+                    verify_token(None, x_citizen_token or '', grievance_id=gid, db_path=app.state.db_path, con=con)
                 raise HTTPException(404, 'Grievance not found')
             legacy_tracking = require_citizen_case(
                 actor, row, bool(x_citizen_token)
             )
             if legacy_tracking:
-                verify_token(row, x_citizen_token or '', grievance_id=gid)
+                verify_token(row, x_citizen_token or '', grievance_id=gid, db_path=app.state.db_path, con=con)
             evidence = [
                 dict(item)
                 for item in con.execute(
@@ -2152,11 +2186,11 @@ def create_app(db_path=None,data_dir=None):
                     WHERE g.grievance_id=?''',(gid,)).fetchone()
                 if not row:
                     if actor is None:
-                        verify_token(None, body.citizen_token, grievance_id=gid)
+                        verify_token(None, body.citizen_token, grievance_id=gid, db_path=app.state.db_path, con=con)
                     raise HTTPException(404, 'Grievance not found')
                 legacy_tracking = require_citizen_case(actor, row, bool(body.citizen_token))
                 if legacy_tracking:
-                    verify_token(row,body.citizen_token, grievance_id=gid)
+                    verify_token(row,body.citizen_token, grievance_id=gid, db_path=app.state.db_path, con=con)
                 if row['status']=='DRAFT':
                     raise HTTPException(409,'Confirm complaint first')
                 if row['status']=='CLOSED':
@@ -2724,11 +2758,11 @@ def create_app(db_path=None,data_dir=None):
                     ).fetchone()
                     if not row:
                         if actor is None:
-                            verify_token(None, token, grievance_id=gid)
+                            verify_token(None, token, grievance_id=gid, db_path=app.state.db_path, con=con)
                         raise HTTPException(404,'Grievance not found')
                     legacy_tracking = require_citizen_case(actor, row, bool(token))
                     if legacy_tracking:
-                        verify_token(row, token, grievance_id=gid)
+                        verify_token(row, token, grievance_id=gid, db_path=app.state.db_path, con=con)
                     if row['status'] != 'DRAFT':
                         raise HTTPException(409,'Grievance not in DRAFT status')
                     decision = requires_human_review(
@@ -3151,6 +3185,10 @@ def create_app(db_path=None,data_dir=None):
                    WHERE m.incident_id = ?''',
                 (incident_id,),
             ).fetchall()
+            review_ids = {
+                row['grievance_id']
+                for row in visible_case_rows(con, actor, 'review.read')
+            }
         return {
             'incident_id': group['incident_id'],
             'status': group['status'],
@@ -3159,9 +3197,21 @@ def create_app(db_path=None,data_dir=None):
             'members': [
                 {
                     **dict(member),
-                    'description_redacted': '[PROTECTED]' if (
-                        member['sensitive'] or member['identity_hiding']
+                    'description_redacted': (
+                        '[IDENTITY-PROTECTED]' if member['identity_hiding']
+                        else '[PROTECTED]'
+                    ) if (
+                        (member['sensitive'] or member['identity_hiding'])
+                        and member['grievance_id'] not in review_ids
                     ) else member['description_redacted'],
+                    'broad_location': (
+                        member['broad_location']
+                        if not (member['sensitive'] or member['identity_hiding'])
+                        or member['grievance_id'] in review_ids
+                        else '[IDENTITY-PROTECTED]'
+                        if member['identity_hiding']
+                        else '[PROTECTED]'
+                    ),
                 }
                 for member in members
             ],
@@ -3429,6 +3479,10 @@ def create_app(db_path=None,data_dir=None):
                    WHERE m.incident_id = ?''',
                 (incident_id,),
             ).fetchall()
+            review_ids = {
+                row['grievance_id']
+                for row in visible_case_rows(con, actor, 'review.read')
+            }
         if not members:
             raise HTTPException(404,'No members found for incident group')
         return {
@@ -3436,9 +3490,21 @@ def create_app(db_path=None,data_dir=None):
             'members': [
                 {
                     **dict(member),
-                    'description_redacted': '[PROTECTED]' if (
-                        member['sensitive'] or member['identity_hiding']
+                    'description_redacted': (
+                        '[IDENTITY-PROTECTED]' if member['identity_hiding']
+                        else '[PROTECTED]'
+                    ) if (
+                        (member['sensitive'] or member['identity_hiding'])
+                        and member['grievance_id'] not in review_ids
                     ) else member['description_redacted'],
+                    'broad_location': (
+                        member['broad_location']
+                        if not (member['sensitive'] or member['identity_hiding'])
+                        or member['grievance_id'] in review_ids
+                        else '[IDENTITY-PROTECTED]'
+                        if member['identity_hiding']
+                        else '[PROTECTED]'
+                    ),
                 }
                 for member in members
             ],

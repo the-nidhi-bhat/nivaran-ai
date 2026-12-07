@@ -78,6 +78,45 @@ def create_protected_case(client, citizen):
     return case, dict(category)
 
 
+def test_incident_endpoints_redact_protected_locality_in_raw_json(client):
+    citizen = register(client)
+    case, category = create_protected_case(client, citizen)
+    admin = create_test_staff(
+        client,
+        role="regional_admin",
+        scope=BELAGAVI,
+        provisioning_roles=("officer", "auditor"),
+    )
+    auditor = create_test_staff(client, role="auditor", scope=BELAGAVI)
+    incident_id = "INC-PROTECTED-LOCALITY"
+    created = client.post(
+        "/api/incident-groups",
+        headers=admin,
+        json={"incident_id": incident_id, "rationale": "Protected locality test"},
+    )
+    assert created.status_code == 201, created.text
+    with closing(connect(client.app.state.db_path)) as con:
+        with con:
+            con.execute(
+                "INSERT INTO incident_members(incident_id, grievance_id) VALUES (?, ?)",
+                (incident_id, case["grievance_id"]),
+            )
+
+    for path in (
+        f"/api/incident-groups/{incident_id}",
+        f"/api/incident-members/{incident_id}",
+    ):
+        response = client.get(path, headers=auditor)
+        assert response.status_code == 200, response.text
+        member = response.json()["members"][0]
+        expected_marker = (
+            "[IDENTITY-PROTECTED]"
+            if category["identity_hiding"]
+            else "[PROTECTED]"
+        )
+        assert member["broad_location"] == expected_marker
+        assert member["broad_location"] != "Belagavi"
+        assert "Belagavi" not in response.text
 def test_protected_review_requires_explicit_delegation_and_stays_human(client):
     citizen = register(client)
     case, category = create_protected_case(client, citizen)
