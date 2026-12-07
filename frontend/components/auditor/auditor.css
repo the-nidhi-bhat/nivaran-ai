@@ -1,0 +1,7 @@
+.auditor-shell .operation-facts { margin-block:.65rem }
+.auditor-shell details { max-width:min(30rem,65vw); white-space:normal }
+.auditor-shell details dd { overflow-wrap:anywhere }
+.auditor-shell :is(.admin-top,.admin-content) { min-width:0 }
+.auditor-shell .admin-metrics { grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)) }
+.auditor-shell .admin-content nav { gap:.45rem }
+.auditor-shell .command-facts { grid-template-columns:minmax(7rem,32%) minmax(0,1fr) }

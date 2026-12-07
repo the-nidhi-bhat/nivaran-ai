@@ -127,6 +127,7 @@ export const stages:Record<string,readonly [string,string,string]> = {
   DRAFT:['Draft','मसौदा','मसुदा'], ASSIGNED:['Assigned','विभाग को सौंपी गई','विभागाला सोपवली'],
   HUMAN_REVIEW:['Human review','अधिकारी द्वारा समीक्षा','अधिकाऱ्याकडून तपासणी'], REOPENED:['Reopened','दोबारा खोली गई','पुन्हा उघडली'],
   CLOSED:['Closed','बंद','बंद'], AWAITING_CITIZEN:['Awaiting your verdict','आपके निर्णय की प्रतीक्षा','तुमच्या निर्णयाची प्रतीक्षा'],
+  PARTIALLY_RESOLVED:['Partially resolved','आंशिक समाधान','अंशतः निराकरण'],
 };
 export const nextSteps:typeof stages = {
   DRAFT:['Return to your report and confirm the draft.','अपने फ़ॉर्म में मसौदे की पुष्टि करें।','अर्जावर परत जाऊन मसुद्याची पुष्टी करा.'],
@@ -135,4 +136,5 @@ export const nextSteps:typeof stages = {
   REOPENED:['Your dispute is in the follow-up queue.','आपकी आपत्ति आगे की कार्रवाई के लिए दर्ज है।','तुमची हरकत पुढील कारवाईसाठी नोंदली आहे.'],
   CLOSED:['The case is closed. Keep the reference and this decision history.','शिकायत बंद है। क्रमांक और निर्णय का इतिहास संभालकर रखें।','तक्रार बंद आहे. क्रमांक आणि निर्णयाचा इतिहास जपून ठेवा.'],
   AWAITING_CITIZEN:['An officer recorded completion. Check the actual problem and give your verdict.','अधिकारी ने काम पूरा बताया है। समस्या जाँचकर अपना निर्णय दें।','अधिकाऱ्यांनी काम पूर्ण झाल्याची नोंद केली आहे. समस्या तपासून तुमचा निर्णय द्या.'],
+  PARTIALLY_RESOLVED:['Part of the problem was fixed. Corrective work is required before closure.','समस्या का कुछ भाग ठीक हुआ है। बंद करने से पहले सुधारात्मक कार्य आवश्यक है।','समस्येचा काही भाग सुटला आहे. बंद करण्यापूर्वी सुधारात्मक काम आवश्यक आहे.'],
 };

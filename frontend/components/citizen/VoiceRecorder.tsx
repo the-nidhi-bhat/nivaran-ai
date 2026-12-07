@@ -15,6 +15,9 @@ type Props = {
 export default function VoiceRecorder({locale, onTranscript, disabled = false}: Props) {
   const t = copy(locale);
   const [recording, setRecording] = useState(false);
+  const [duration,setDuration] = useState(0);
+  const [detected,setDetected] = useState('');
+  const began = useRef(0);
   const [preview, setPreview] = useState('');
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [consent, setConsent] = useState(false);
@@ -25,15 +28,36 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
   const [needsReview, setNeedsReview] = useState(false);
   const rec = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
+  const active = useRef(false);
   const chunks = useRef<BlobPart[]>([]);
 
-  useEffect(() => () => {
-    if (rec.current?.state === 'recording') rec.current.stop();
-    stream.current?.getTracks().forEach(track => track.stop());
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      if (rec.current?.state === 'recording') {
+        rec.current.ondataavailable = null;
+        rec.current.onstop = null;
+        rec.current.stop();
+      }
+      stream.current?.getTracks().forEach(track => track.stop());
+      chunks.current = [];
+    };
   }, []);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
+  useEffect(() => {
+    if (!recording) return;
+    const timer = window.setInterval(() => {
+      const seconds = Math.floor((performance.now()-began.current)/1000);
+      setDuration(seconds);
+      if (seconds>=180 && rec.current?.state==='recording') rec.current.stop();
+    },500);
+    return () => window.clearInterval(timer);
+  },[recording]);
+
   function clearAudio() {
+    setDuration(0);setDetected('');
     if (preview) URL.revokeObjectURL(preview);
     setPreview('');
     setAudioBlob(null);
@@ -58,6 +82,8 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
       setPreview('');
       setAudioBlob(null);
       const s = await navigator.mediaDevices.getUserMedia({audio: true});
+      if (!active.current) {s.getTracks().forEach(track => track.stop());return;}
+      setConsent(false);
       stream.current = s;
       chunks.current = [];
       const r = new MediaRecorder(s);
@@ -72,6 +98,7 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
         setRecording(false);
         if (blob.size === 0) setError(t.voice_no_speech);
       };
+      setDuration(0);setDetected('');began.current=performance.now();
       r.start();
       setRecording(true);
     } catch {
@@ -111,7 +138,13 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
     try {
       setMessage(t.voice_transcribing);
       const data = await postVoiceTranscribe(audioBlob, true, locale);
+      setDetected(data.detected_language ?? '');
       const text = (data.editable_transcript || data.transcript || '').trim();
+      if (data.status === 'MODEL_UNAVAILABLE') {
+        setError(t.voice_error_generic);
+        setMessage('');
+        return;
+      }
       const noSpeech = data.status === 'EMPTY_AUDIO' || (!text && !data.real_call);
       if (noSpeech) {
         setError(data.message || t.voice_no_speech);
@@ -171,6 +204,7 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
         </div>
       </div>
 
+      {(recording||preview) && <p className="micro">{['Recording duration','रिकॉर्डिंग अवधि','रेकॉर्डिंग कालावधी'][{en:0,hi:1,mr:2}[locale]]} · {duration} s</p>}
       {preview && <audio controls src={preview} aria-label={t.voice_play_label} style={{width: '100%', marginTop: 8}}/>}
 
       {audioBlob && !recording && (
@@ -207,6 +241,7 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
 
       {transcript && (
         <div style={{marginTop: 10, display: 'grid', gap: 8}}>
+          {detected && <p className="micro">{['Detected language','पहचानी गई भाषा','ओळखलेली भाषा'][{en:0,hi:1,mr:2}[locale]]} · {detected}</p>}
           <label className="field" style={{display: 'grid', gap: 4}}>
             <span className="micro"><strong>{t.voice_transcript_label}</strong>{needsReview ? ` — ${t.voice_needs_review}` : ''}</span>
             <textarea

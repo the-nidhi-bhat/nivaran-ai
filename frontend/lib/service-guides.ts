@@ -1,4 +1,4 @@
-export const guides = {
+﻿export const guides = {
   "help": {
     "head": [
       "Saathi · Assisted filing",
@@ -21,9 +21,9 @@ export const guides = {
         "How to file together",
         "साथ में शिकायत कैसे करें",
         "मदतीने तक्रार कशी करावी",
-        "Ask first. Type the citizen’s own account, read it back, then let the citizen give consent and confirm. Helper consent is a screen control in this demo. Helper identity is unverified.",
-        "पहले अनुमति लें। नागरिक की बात लिखें और पढ़कर सुनाएं। नागरिक स्वयं सहमति देकर पुष्टि करें। डेमो में सहमति केवल स्क्रीन पर ली जाती है। सहायक की पहचान सत्यापित नहीं होती।",
-        "आधी परवानगी घ्या. नागरिकाचे म्हणणे लिहा आणि वाचून दाखवा. नागरिकाने स्वतः संमती देऊन पुष्टी करावी. डेमोमध्ये संमती स्क्रीनवर घेतली जाते. मदतनीसाची ओळख पडताळली जात नाही."
+        "Ask first. Type the citizen’s own account, read it back, then let the citizen give consent and confirm. Saathi records an expiring grant from the citizen to another signed-in demo account. The citizen can revoke it.",
+        "पहले अनुमति लें। नागरिक की बात लिखें और पढ़कर सुनाएं। नागरिक स्वयं सहमति देकर पुष्टि करें। साथी दूसरे साइन इन किए गए डेमो खाते को समयबद्ध अनुमति देता है। नागरिक इसे वापस ले सकते हैं।",
+        "आधी परवानगी घ्या. नागरिकाचे म्हणणे लिहा आणि वाचून दाखवा. नागरिकाने स्वतः संमती देऊन पुष्टी करावी. साथी दुसऱ्या साइन इन केलेल्या डेमो खात्यास मुदतबद्ध परवानगी देतो. नागरिक ती रद्द करू शकतात."
       ],
       [
         "accessibility",
@@ -48,7 +48,7 @@ export const guides = {
         "What if the repair didn’t work?",
         "मरम्मत नहीं हुई तो?",
         "दुरुस्ती झाली नसेल तर?",
-        "Open Track with your reference and token. Choose the unresolved option and explain what still needs attention. The server records your dispute.",
+        "Sign in to track your case. Older unowned reports require their private tracking code. If a repair did not work, choose the unresolved option to record a dispute.",
         "शिकायत नंबर और निजी कोड से स्थिति खोलें। अनसुलझा विकल्प चुनें और बताएं कि क्या बाकी है। सर्वर आपकी आपत्ति दर्ज करता है।",
         "तक्रार क्रमांक आणि खाजगी कोड वापरून स्थिती पाहा. समस्या सुटली नाही हा पर्याय निवडा आणि उरलेली अडचण सांगा. सर्व्हर तुमची हरकत नोंदवतो."
       ]
@@ -140,9 +140,9 @@ export const guides = {
         "1. Describe and review",
         "१. लिखें और जांचें",
         "१. लिहा आणि तपासा",
-        "Write the issue, locality and category. Review the details. Creating an online draft gives you a private token. Confirm when ready.",
-        "समस्या, इलाका और श्रेणी लिखें और जांचें। ऑनलाइन मसौदा बनने पर निजी कोड मिलता है। तैयार होने पर पुष्टि करें।",
-        "समस्या, परिसर आणि वर्ग लिहून तपासा. ऑनलाइन मसुदा तयार झाल्यावर खाजगी कोड मिळतो. तयार असाल तेव्हा पुष्टी करा."
+        "Describe the issue, check the locality and category, and review any advisory suggestions. Save an account draft and confirm it when ready.",
+        "समस्या बताएं, इलाका और श्रेणी जांचें तथा सुझावों की समीक्षा करें। खाते में मसौदा सहेजें और तैयार होने पर पुष्टि करें।",
+        "समस्या सांगा, परिसर आणि वर्ग तपासा व सूचना पाहा. खात्यात मसुदा जतन करा आणि तयार झाल्यावर पुष्टी करा."
       ],
       [
         "route",
@@ -167,9 +167,9 @@ export const guides = {
         "4. Give your verdict",
         "४. अपनी राय दें",
         "४. तुमचे मत द्या",
-        "Track with your reference and token. Confirm a repair or dispute the outcome. The server checks closure policy before changing the case state.",
-        "नंबर और निजी कोड से स्थिति देखें। मरम्मत की पुष्टि करें या आपत्ति दर्ज करें। स्थिति बदलने से पहले सर्वर नियम जांचता है।",
-        "क्रमांक आणि कोड वापरून स्थिती पाहा. दुरुस्तीची पुष्टी करा किंवा हरकत नोंदवा. स्थिती बदलण्याआधी सर्व्हर नियम तपासतो."
+        "Sign in and track with your reference. Confirm a repair or dispute the outcome. The server checks closure policy before changing the case state.",
+        "साइन इन करके शिकायत नंबर से स्थिति देखें। मरम्मत की पुष्टि करें या आपत्ति दर्ज करें। स्थिति बदलने से पहले सर्वर नियम जांचता है।",
+        "साइन इन करून क्रमांकाने स्थिती पाहा. दुरुस्तीची पुष्टी करा किंवा हरकत नोंदवा. स्थिती बदलण्याआधी सर्व्हर नियम तपासतो."
       ]
     ]
   },

@@ -1,3 +1,4 @@
+import {commandCopy} from './command-copy';
 import {useLocale} from '@/lib/locale-context';
 
 const translations = {
@@ -218,11 +219,11 @@ export function useOfficerCopy() {
   const {locale} = useLocale();
   function t(message: string) {
     if (locale === 'en') return message;
-    const entry = (translations as Record<string, readonly [string, string]>)[message];
+    const entry = Object.prototype.hasOwnProperty.call(commandCopy, message) ? commandCopy[message] : Object.prototype.hasOwnProperty.call(translations, message) ? (translations as Record<string, readonly [string, string]>)[message] : undefined;
     return entry ? entry[locale === 'hi' ? 0 : 1] : message;
   }
   function statusLabel(code: string) {
-    return Object.prototype.hasOwnProperty.call(translations, code) ? t(code) : code;
+    return t(code);
   }
   return {locale, t, statusLabel};
 }

@@ -1,49 +1,47 @@
-"use client";
+'use client';
 
-import {useState} from "react";
-import Link from "next/link";
-import styles from "../citizen/service.module.css";
-
-const API = process.env.NEXT_PUBLIC_NIVARAN_API_BASE || "http://127.0.0.1:8000";
+import {useState} from 'react';
+import Link from 'next/link';
+import AuthFrame, {AccountError, NewPasswordFields, useAccountAction} from '@/components/account/AuthFrame';
+import {useAccountCopy} from '@/components/account/copy';
+import GeographicSelector from '@/components/geography/GeographicSelector';
+import {Button, Field} from '@/components/design-system/Primitives';
+import {registerCitizen, startSession} from '@/lib/account';
+import {locationFields, type GeographicSelection} from '@/lib/geography';
 
 export default function RegisterPage() {
-  const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setMessage("");
-    setError("");
-    try {
-      const response = await fetch(`${API}/api/auth/register`, {
-        method:"POST",
-        headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({username,email,password}),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || "Registration failed");
-      setMessage("Citizen account created. Sign in to continue.");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Registration failed");
-    }
-  }
-
-  return (
-    <main className={styles.wrap}>
-      <h1>Create citizen account</h1>
-      <p>Public registration creates a citizen account only. Privileged roles require controlled provisioning.</p>
-      <form onSubmit={submit} className={styles.form}>
-        <label>Username<input value={username} onChange={e=>setUsername(e.target.value)} required minLength={3} /></label>
-        <label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required /></label>
-        <label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={12} /></label>
-        {message && <p role="status">{message}</p>}
-        {error && <p role="alert">{error}</p>}
-        <button type="submit">Create account</button>
+  const {t, locale} = useAccountCopy();
+  const action = useAccountAction();
+  const [residence, setResidence] = useState<GeographicSelection>({});
+  return <AuthFrame title="Create citizen account" wide>
+    <div className="v4-card account-stack">
+      <p>{t('Citizen accounts are self-service. Staff accounts are provisioned by authorized administrators.')}</p>
+      <form className="account-form" onSubmit={event => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        const password = String(fields.get('new_password'));
+        if (password !== fields.get('confirmation')) return action.setError('Passwords must match.');
+        if (residence.region && !residence.district) return action.setError('Choose a district or clear the residential location.');
+        void action.run(async () => {
+          const result = await registerCitizen({
+            username: String(fields.get('username')).trim(), email: String(fields.get('email')).trim(), password,
+            display_name: String(fields.get('display_name')).trim() || undefined,
+            preferred_language: locale, ...locationFields(residence),
+          });
+          window.location.replace(startSession(result, 'citizen'));
+        });
+      }}>
+        <div className="account-grid">
+          <Field label={t('Username')}><input name="username" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,63}" autoComplete="username" minLength={3} maxLength={64}/></Field>
+          <Field label={t('Email')}><input name="email" required type="email" autoComplete="email" minLength={5} maxLength={128}/></Field>
+        </div>
+        <Field label={t('Full name (optional)')}><input name="display_name" autoComplete="name" maxLength={100}/></Field>
+        <NewPasswordFields/>
+        <GeographicSelector value={residence} onChange={setResidence} legend={t('Residential location (optional)')} disabled={action.busy} showReferences={false}/>
+        <AccountError message={action.error}/>
+        <Button type="submit" variant="primary" disabled={action.busy}>{t(action.busy ? 'Processing…' : 'Create account')}</Button>
       </form>
-      <p><Link href="/login">Sign in</Link></p>
-    </main>
-  );
+      <Link href="/login">{t('Sign in')}</Link>
+    </div>
+  </AuthFrame>;
 }

@@ -1,55 +1,31 @@
-"use client";
+'use client';
 
-import {useState} from "react";
-import Link from "next/link";
-import styles from "../citizen/service.module.css";
-
-const API = process.env.NEXT_PUBLIC_NIVARAN_API_BASE || "http://127.0.0.1:8000";
+import Link from 'next/link';
+import AuthFrame, {AccountError, PasswordField, useAccountAction} from '@/components/account/AuthFrame';
+import {useAccountCopy} from '@/components/account/copy';
+import {Button, Field} from '@/components/design-system/Primitives';
+import {signIn, startSession} from '@/lib/account';
 
 export default function LoginPage() {
-  const [identifier, setIdentifier] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const response = await fetch(`${API}/api/auth/login`, {
-        method: "POST",
-        headers: {"Content-Type":"application/json"},
-        body: JSON.stringify({identifier, password}),
-        cache:"no-store",
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || "Login failed");
-      sessionStorage.setItem("nivaran_access_token", data.access_token);
-      const role = data.user?.role;
-      const destination =
-        role === "officer" ? "/officer" :
-        role === "regional_admin" ? "/admin" :
-        role === "auditor" ? "/auditor" : "/citizen/dashboard";
-      window.location.assign(destination);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Login failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <main className={styles.wrap}>
-      <h1>Sign in</h1>
-      <p>Use a synthetic acceptance account or a locally provisioned account.</p>
-      <form onSubmit={submit} className={styles.form}>
-        <label>Username or email<input value={identifier} onChange={e=>setIdentifier(e.target.value)} autoComplete="username" required /></label>
-        <label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required /></label>
-        {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+  const {t} = useAccountCopy();
+  const action = useAccountAction();
+  return <AuthFrame title="Sign in">
+    <div className="v4-card account-stack">
+      <p>{t('Use your citizen account or credentials issued by your organization.')}</p>
+      <form className="account-form" onSubmit={event => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        void action.run(async () => {
+          const destination = startSession(await signIn(String(fields.get('identifier')).trim(), String(fields.get('password'))));
+          window.location.replace(destination);
+        });
+      }}>
+        <Field label={t('Username or email')}><input name="identifier" autoComplete="username" required minLength={3} maxLength={128}/></Field>
+        <PasswordField label="Password" name="password" autoComplete="current-password" required maxLength={128}/>
+        <AccountError message={action.error}/>
+        <Button type="submit" variant="primary" disabled={action.busy}>{t(action.busy ? 'Processing…' : 'Sign in')}</Button>
       </form>
-      <p><Link href="/register">Create citizen account</Link> · <Link href="/account/recovery">Recover account</Link></p>
-    </main>
-  );
+      <div className="account-links"><Link href="/register">{t('Create citizen account')}</Link><Link href="/account/recovery">{t('Forgot password?')}</Link><Link href="/account/security">{t('Account security')}</Link></div>
+    </div>
+  </AuthFrame>;
 }

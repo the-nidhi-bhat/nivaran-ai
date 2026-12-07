@@ -1,0 +1,33 @@
+﻿.public-page { background:var(--v4-surface);color:var(--v4-text) }
+.public-wrap { width:min(100% - 2rem,72rem);margin-inline:auto }
+.public-hero { background:linear-gradient(90deg,#082b4cf5 12%,#082b4cda 48%,#082b4c64),url('/officer-vidhana-soudha.jpg') center 54%/cover;color:white;padding:clamp(3.5rem,9vw,7.5rem) 0 }
+.public-hero h1 { color:white;margin:.2rem 0;font-size:clamp(2.4rem,6.5vw,5.2rem);line-height:1.06 }
+.public-intro { max-width:46rem;font-size:clamp(1.05rem,2vw,1.3rem);margin-block:.8rem 1.6rem }
+.public-actions { display:flex;flex-wrap:wrap;gap:.65rem }
+.public-section { padding-block:clamp(1.35rem,4vw,2.8rem) }
+.public-section h2 { margin:.15rem 0 1rem;font-size:clamp(1.5rem,3vw,2rem) }
+.public-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.7rem }
+.public-grid article :is(h3,p) { margin:.25rem 0 .4rem }
+.public-shortcut { display:flex;align-items:center;gap:.65rem;color:var(--v4-navy) }
+.public-shortcut:hover { background:#eaf0f6 }
+.public-shortcut svg { flex:none }
+.public-band { background:white;border-block:1px solid var(--v4-border) }
+.public-steps { padding-inline-start:1.4rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.85rem 1.7rem }
+.public-steps li::marker { color:var(--v4-blue);font-weight:700 }
+.public-steps p { margin:.2rem 0 }
+body:has(.public-page) .service-header { background:#082b4c;border-color:#123d65 }
+body:has(.public-page) .service-bar { color:white;background:#082b4c }
+body:has(.public-page) .service-header :is(.service-brand,.service-demo,.language-select,.service-tools button) { color:white }
+body:has(.public-page) .service-tools button { background:#123d65;border-color:#7891a9 }
+body:has(.public-page) .service-tools select { color:white;background:#123d65;border-color:#7891a9 }
+body:has(.public-page) .service-links { background:#123d65 }
+body:has(.public-page) .service-links a { color:white }
+body:has(.public-page) .service-links a:is(:hover,[aria-current=page]) { color:#082b4c;background:#ffb000 }
+body:has(.public-page) .service-header :focus-visible { outline-color:#ffb000 }
+body:has(.public-page) .service-footer { background:#082b4c;color:white }
+body:has(.public-page) .service-footer a { color:white }
+.public-page .info-hero { background:var(--v4-navy);color:white;border-inline-start:4px solid var(--v4-amber) }
+.public-page .info-hero :is(h1,p,small) { color:white }
+.public-page .info-row { border:1px solid var(--v4-border);background:white }
+.public-page .info-cta { background:var(--v4-amber);color:var(--v4-navy) }
+@media(prefers-reduced-motion:reduce) { html:has(.public-page) { scroll-behavior:auto } }
