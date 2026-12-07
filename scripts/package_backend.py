@@ -12,8 +12,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DEST = ROOT / "dist" / "nivaran-backend"
 
-# Evaluation inputs and reports are deliberately excluded from backend handoffs.
-COPY_DIRS = ("backend", "data", "scripts", "docs")
+# Keep evaluator-only and internal handoff documents out of standalone packages.
+COPY_DIRS = ("backend", "data", "scripts")
+PACKAGE_DOCS = (
+    "API_CONTRACT.md",
+    "ARCHITECTURE.md",
+    "CONTRIBUTING.md",
+    "DEMO_SCRIPTS.md",
+    "HUMAN_VOICE_PROTOCOL.md",
+    "KNOWN_LIMITATIONS.md",
+    "PRODUCT_SCOPE.md",
+    "SECURITY_AND_TRUST.md",
+    "START_HERE.md",
+)
 COPY_FILES = (
     "README.md",
     ".env.example",
@@ -25,6 +36,15 @@ def copy_tree(source: Path, destination: Path) -> None:
     if not source.exists():
         return
     shutil.copytree(source, destination, dirs_exist_ok=True)
+
+
+def copy_documentation(source: Path, destination: Path) -> None:
+    for relative in PACKAGE_DOCS:
+        path = source / relative
+        if path.is_file():
+            target = destination / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
 
 
 def prune(destination: Path) -> None:
@@ -40,6 +60,11 @@ def prune(destination: Path) -> None:
     for relative in (
         "docs/integration/screenshots",
         "docs/NIVARAN_AI_FINAL_COMPLETION_REPORT.md",
+        "docs/INDEPENDENT_EVALUATION_MANIFEST.md",
+        "docs/FINAL_AI_QWEN_DEVELOPMENT.json",
+        "docs/FINAL_AI_EXECUTION.md",
+        "docs/TEST_REPORT.md",
+        "docs/V4_LLM_SECURITY_HANDOVER.md",
         "evals/holdout_ids.csv",
         "evals/train_ids.csv",
         "evals/duplicate_gold_template.csv",
@@ -141,6 +166,7 @@ def main(argv: list[str] | None = None) -> int:
 
     for directory in COPY_DIRS:
         copy_tree(ROOT / directory, destination / directory)
+    copy_documentation(ROOT / "docs", destination / "docs")
     for filename in COPY_FILES:
         source = ROOT / filename
         if source.is_file():
