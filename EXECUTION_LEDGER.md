@@ -480,3 +480,15 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - Failed tracking-token verification regression on the current continuation: the focused invalid-token, shared rate-limiter, and protected-locality tests passed (**3 passed in 12.03s**). Full `backend/tests/test_security.py` and `backend/tests/test_protected_review_delegation.py` passed (**50 passed in 328.65s**). The runs used the configured `.venv-v4` Python 3.11.9 environment with `PYTHONPATH=backend`.
 - Current checkout at verification: `integration/nivaran-v4-final`, HEAD `ae757d98c552e4aefeded796e39bd6deb9c88db7`; prior consolidated checkpoint `8dfe81891a8987258cf6b418567af31c7ad37f15` remains an ancestor. No branch switch, reset, restart, frontend modification, or publication occurred. The working tree includes the in-progress token-limiter changes and the existing untracked package artifacts.
 - Host free memory was **1.24 GiB** at the check; below the agreed 4 GiB gate. No heavy inference was started. A fresh independent, read-only backend security review of the current working changes completed with **no vulnerabilities found in the reviewed changes**. The result is scoped to the current changes and adjacent backend paths; the full cybersecurity checklist, dependency audit, historical Git scan, and credential lifecycle remediation remain unverified. Other external or gated requirements remain open.
+
+### 2026-12-07 Integrated operator checkpoint
+- Preserved integrated source: branch `integration/nivaran-v4-production`, commit `b1a8e37a57c850f8cd82d8dd6d807b3451fc522f`.
+- Started the actual Arati Next.js production frontend at `http://localhost:3000` and the consolidated FastAPI backend at `http://127.0.0.1:8000`.
+- Persistent synthetic database: `.acceptance-private/nivaran-demo.sqlite3`; the file is Git-ignored and is not deleted after operator testing.
+- Provisioned isolated synthetic accounts for citizen, officer, regional administrator and auditor.
+- Added Windows CurrentUser DPAPI protection for the demo credential vault and bootstrap token under `.acceptance-private`; credentials are not stored in logs or Git.
+- Added `scripts/Get-DemoCredentials.ps1` to list usernames and optionally reveal protected local passwords.
+- Operator access: run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Get-DemoCredentials.ps1 -ShowPasswords`.
+- Patched frontend PostCSS from `8.4.31` to `8.5.34` using an npm override. `npm audit --omit=dev` now reports zero vulnerabilities.
+- Frontend validation: `npm run typecheck` passed; `npm run build` passed with 23 static pages.
+- Available physical memory after service startup was 1.85 GiB, below the 4 GiB heavy-inference gate.
