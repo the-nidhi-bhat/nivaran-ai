@@ -45,6 +45,13 @@ export type CitizenNotification = {
   notification_id: string; grievance_id: string; channel: string; event_key?: string;
   state: string; created_at: string; deduplicated?: boolean;
 };
+export const acknowledgeCitizenNotification = (token: string, notificationId: string) =>
+  citizenWrite<{acknowledged: boolean; idempotent: boolean}>(
+    token,
+    `/api/notifications/${encodeURIComponent(notificationId)}/acknowledge`,
+    'POST',
+    {note: 'Citizen acknowledged notification.'},
+  );
 export type FeedbackResolution = 'resolved' | 'partial' | 'not_resolved';
 export type DisputeReason = 'incomplete_work' | 'issue_recurred' | 'wrong_location' | 'other';
 export type FeedbackInput = {

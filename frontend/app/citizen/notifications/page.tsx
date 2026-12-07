@@ -7,7 +7,7 @@ import {useCitizenPortalCopy} from '@/components/citizen/portal-copy';
 import {useResource} from '@/components/account/use-resource';
 import {Alert, Badge, Button, Card, EmptyState, Skeleton} from '@/components/design-system/Primitives';
 import {ApiError} from '@/lib/api';
-import {citizenRead, type CitizenNotification} from '@/lib/citizen-portal';
+import {acknowledgeCitizenNotification, citizenRead, type CitizenNotification} from '@/lib/citizen-portal';
 
 const PAGE_SIZE = 10;
 
@@ -32,6 +32,7 @@ function Notifications({token, expire}: {token: string; expire: () => void}) {
   const {t, date, number} = useCitizenPortalCopy();
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
+  const [acknowledging, setAcknowledging] = useState('');
   const load = useCallback((signal: AbortSignal) => citizenRead<{notifications: CitizenNotification[]}>(
     token, '/api/notifications?channel=citizen_portal', signal,
   ), [token, retry]);
@@ -65,6 +66,12 @@ function Notifications({token, expire}: {token: string; expire: () => void}) {
               <span>{t(eventLabel(item.event_key))}</span>
               <Link href={`/track?case=${encodeURIComponent(item.grievance_id)}`}>{item.grievance_id}</Link>
               <span>{date(item.created_at)}</span>
+              {item.state === 'PENDING' && <Button disabled={acknowledging === item.notification_id} onClick={() => {
+                setAcknowledging(item.notification_id);
+                void acknowledgeCitizenNotification(token, item.notification_id)
+                  .then(() => setRetry(value => value + 1))
+                  .finally(() => setAcknowledging(''));
+              }}>{t('Mark as read')}</Button>}
             </li>
           ))}
         </ul>}
@@ -73,8 +80,7 @@ function Notifications({token, expire}: {token: string; expire: () => void}) {
         <span role="status">{t('Page')} {number.format(current)} / {number.format(pages)}</span>
         <Button disabled={current >= pages} onClick={() => setPage(current + 1)}>{t('Next')}</Button>
       </div>}
-      {rows.length > 0 && <><p>{t('Delivery badges show the backend delivery state, not a read status.')}</p>
-        <p>{t('Citizen acknowledgement is not yet supported by the backend. Updates are shown as recorded.')}</p></>}
+      {rows.length > 0 && <p>{t('Acknowledgement is persisted to this account and does not approve or close a case.')}</p>}
     </Card>
   </>;
 }

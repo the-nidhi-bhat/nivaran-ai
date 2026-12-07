@@ -241,6 +241,106 @@ def test_citizen_notifications_and_evidence_metadata_are_private_and_idempotent(
     ).json()["notifications"] == []
 
 
+def test_citizen_notification_acknowledgement_is_persistent_and_owner_scoped(client):
+    citizen = register(client, "ack-citizen")
+    stranger = register(client, "ack-stranger")
+    case = make_draft(
+        client,
+        citizen,
+        description="A synthetic notification acknowledgement case.",
+        location=BELAGAVI,
+    )
+    confirmed = client.post(
+        f"/api/grievances/{case['grievance_id']}/confirm",
+        headers=citizen,
+        json={},
+    )
+    assert confirmed.status_code == 200
+    listed = client.get("/api/notifications?channel=citizen_portal", headers=citizen)
+    assert listed.status_code == 200
+    notifications = listed.json()["notifications"]
+    assert notifications
+    notification_id = notifications[0]["notification_id"]
+    assert client.post(
+        f"/api/notifications/{notification_id}/acknowledge",
+        headers=stranger,
+        json={"note": "Unauthorized acknowledgement attempt."},
+    ).status_code == 403
+    first = client.post(
+        f"/api/notifications/{notification_id}/acknowledge",
+        headers=citizen,
+        json={"note": "Citizen reviewed the update."},
+    )
+    assert first.status_code == 200
+    assert first.json()["acknowledged"] is True
+    retry = client.post(
+        f"/api/notifications/{notification_id}/acknowledge",
+        headers=citizen,
+        json={"note": "Citizen reviewed the update."},
+    )
+    assert retry.status_code == 200
+    assert retry.json()["idempotent"] is True
+    listed_again = client.get(
+        "/api/notifications?channel=citizen_portal",
+        headers=citizen,
+    )
+    assert listed_again.status_code == 200
+    row = next(
+        item for item in listed_again.json()["notifications"]
+        if item["notification_id"] == notification_id
+    )
+    assert row["state"] == "ACKNOWLEDGED"
+
+
+def test_server_side_grievance_search_is_scoped_filtered_and_paginated(client):
+    citizen = register(client, "search-citizen")
+    stranger = register(client, "search-stranger")
+    own = make_draft(
+        client,
+        citizen,
+        description="A broken public water pipe near the school.",
+        location=BELAGAVI,
+        category="C003",
+    )
+    make_draft(
+        client,
+        stranger,
+        description="A separate streetlight complaint.",
+        location=BELAGAVI,
+        category="C002",
+    )
+    own_confirmed = client.post(
+        f"/api/grievances/{own['grievance_id']}/confirm",
+        headers=citizen,
+        json={},
+    )
+    assert own_confirmed.status_code == 200
+    found = client.get(
+        "/api/grievances/search",
+        headers=citizen,
+        params={
+            "q": "water pipe",
+            "category_id": "C003",
+            "status": "ASSIGNED",
+            "district_code": "527",
+            "page": 1,
+            "limit": 10,
+        },
+    )
+    assert found.status_code == 200
+    assert found.headers["cache-control"] == "no-store"
+    ids = {row["grievance_id"] for row in found.json()["cases"]}
+    assert own["grievance_id"] in ids
+    assert found.json()["pagination"]["total"] >= 1
+    empty = client.get(
+        "/api/grievances/search",
+        headers=citizen,
+        params={"q": "unrelated-string-not-present"},
+    )
+    assert empty.status_code == 200
+    assert empty.json()["cases"] == []
+
+
 def test_partial_resolution_requires_corrective_work_and_final_citizen_confirmation(client):
     citizen = register(client, "partial-citizen")
     case = make_draft(

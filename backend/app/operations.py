@@ -866,6 +866,57 @@ def acknowledge_notification(
     return {"notification_id": notification_id, "acknowledged": True, "idempotent": False}
 
 
+@router.post("/api/notifications/{notification_id}/acknowledge")
+def acknowledge_notification_for_all_portals(
+    notification_id: str,
+    body: NotificationAcknowledgementBody,
+    request: Request,
+    actor: Actor = Depends(get_actor),
+):
+    require_roles(actor, "citizen", "officer", "regional_admin", "auditor")
+    with closing(connect(request.app.state.db_path)) as con:
+        with atomic_transaction(con):
+            notification = con.execute(
+                "SELECT * FROM notifications WHERE notification_id=?",
+                (notification_id,),
+            ).fetchone()
+            if notification is None:
+                raise HTTPException(404, "Notification not found")
+            _case_action(con, actor, notification["grievance_id"], "read")
+            existing = con.execute(
+                """SELECT acknowledged_by_user_id, note, created_at
+                   FROM notification_acknowledgements WHERE notification_id=?""",
+                (notification_id,),
+            ).fetchone()
+            if existing:
+                if existing["acknowledged_by_user_id"] != actor.user_id:
+                    raise HTTPException(409, "Notification was acknowledged by another user")
+                return {"notification_id": notification_id, "acknowledged": True, "idempotent": True}
+            con.execute(
+                """INSERT INTO notification_acknowledgements(
+                    acknowledgement_id, notification_id, acknowledged_by_user_id,
+                    note, created_at
+                ) VALUES (?, ?, ?, ?, ?)""",
+                (
+                    str(uuid.uuid4()), notification_id, actor.user_id,
+                    _safe_reason(body.note) if body.note.strip() else "",
+                    _now(),
+                ),
+            )
+            con.execute(
+                "UPDATE notifications SET state='ACKNOWLEDGED' WHERE notification_id=?",
+                (notification_id,),
+            )
+            _audit(
+                con,
+                notification["grievance_id"],
+                actor,
+                "NOTIFICATION_ACKNOWLEDGED",
+                body.note or "User acknowledged notification.",
+            )
+    return {"notification_id": notification_id, "acknowledged": True, "idempotent": False}
+
+
 @router.post("/api/incident-groups/{incident_id}/status")
 def update_incident_status(
     incident_id: str,

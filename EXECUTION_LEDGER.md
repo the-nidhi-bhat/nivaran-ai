@@ -492,3 +492,9 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - Patched frontend PostCSS from `8.4.31` to `8.5.34` using an npm override. `npm audit --omit=dev` now reports zero vulnerabilities.
 - Frontend validation: `npm run typecheck` passed; `npm run build` passed with 23 static pages.
 - Available physical memory after service startup was 1.85 GiB, below the 4 GiB heavy-inference gate.
+
+### 2026-12-07 Integrated search and notification checkpoint
+- Added a canonical `GET /api/grievances/search` route with role/jurisdiction-scoped database filtering, Unicode case-fold normalization, pagination and safe response shaping.
+- Added `POST /api/notifications/{notification_id}/acknowledge` for citizen, officer, regional administrator and auditor callers.
+- Updated the citizen notification center to persist individual acknowledgement and remove the prior unsupported-backend notice.
+- Focused verification: 2 new regressions passed; cross-user notification denial, repeat acknowledgement idempotency, persistent ACKNOWLEDGED state, scoped search, pagination and empty-result behavior were exercised.

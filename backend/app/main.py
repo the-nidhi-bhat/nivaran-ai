@@ -1882,6 +1882,90 @@ def create_app(db_path=None,data_dir=None):
     app.state.assisted_draft = assisted_draft
     app.state.setu_mutate = setu_mutate
 
+    @app.get('/api/grievances/search')
+    def search_grievances(
+        response: Response,
+        actor: Actor = Depends(get_actor),
+        q: str | None = Query(default=None, max_length=120),
+        grievance_id: str | None = Query(default=None, max_length=32),
+        category_id: str | None = Query(default=None, max_length=32),
+        status: str | None = Query(default=None, max_length=32),
+        department_id: str | None = Query(default=None, max_length=64),
+        district_code: str | None = Query(default=None, max_length=16),
+        subdistrict_code: str | None = Query(default=None, max_length=16),
+        locality_code: str | None = Query(default=None, max_length=64),
+        date_from: str | None = Query(default=None, max_length=32),
+        date_to: str | None = Query(default=None, max_length=32),
+        priority: str | None = Query(default=None, max_length=16),
+        page: int = Query(default=1, ge=1),
+        limit: int = Query(default=20, ge=1, le=100),
+    ):
+        """Database-backed, caller-scoped grievance search."""
+        with connect(path) as con:
+            rows = visible_case_rows(con, actor, 'read')
+            needle = q.casefold().strip() if q else ''
+            filtered = []
+            for row in rows:
+                if grievance_id and row['grievance_id'].casefold() != grievance_id.casefold():
+                    continue
+                if category_id and row['category_id'] != category_id:
+                    continue
+                if status and row['status'] != status:
+                    continue
+                if department_id and row['department_id'] != department_id:
+                    continue
+                if district_code and row.get('district_code') != district_code:
+                    continue
+                if subdistrict_code and row.get('subdistrict_code') != subdistrict_code:
+                    continue
+                if locality_code and row.get('locality_code') != locality_code:
+                    continue
+                if date_from and str(row['created_at']) < date_from:
+                    continue
+                if date_to and str(row['created_at']) > date_to:
+                    continue
+                if priority and str(row.get('priority') or '').casefold() != priority.casefold():
+                    continue
+                if needle:
+                    protected = bool(row['sensitive'] or row['identity_hiding'])
+                    description = '' if protected else str(row.get('description_redacted') or '')
+                    haystack = ' '.join((
+                        row['grievance_id'], row['category_id'],
+                        str(row.get('broad_location') or ''), description,
+                    ))
+                    if needle not in haystack.casefold():
+                        continue
+                filtered.append(row)
+            filtered.sort(key=lambda row: str(row['created_at']), reverse=True)
+            total = len(filtered)
+            start = (page - 1) * limit
+            page_rows = filtered[start:start + limit]
+            cases = []
+            for row in page_rows:
+                protected = bool(row['sensitive'] or row['identity_hiding'])
+                cases.append({
+                    'grievance_id': row['grievance_id'],
+                    'category_id': row['category_id'],
+                    'status': row['status'],
+                    'department_id': row['department_id'],
+                    'district_code': row.get('district_code'),
+                    'subdistrict_code': row.get('subdistrict_code'),
+                    'locality_code': row.get('locality_code'),
+                    'broad_location': None if protected else row.get('broad_location'),
+                    'description': None if protected else row.get('description_redacted'),
+                    'priority': row.get('priority'),
+                    'created_at': row['created_at'],
+                    'due_at': row.get('due_at'),
+                })
+        _set_private_response(response)
+        return {
+            'cases': cases,
+            'pagination': {
+                'page': page, 'limit': limit, 'total': total,
+                'returned': len(cases), 'pages': (total + limit - 1) // limit,
+            },
+        }
+
     @app.get('/api/citizen/grievances')
     def citizen_grievance_history(
         response: Response,
