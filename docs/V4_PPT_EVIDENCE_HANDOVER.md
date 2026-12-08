@@ -11,6 +11,24 @@ Use the existing official presentation. The screenshots linked here were capture
 | 5. Inclusion and impact | Citizens can use English, Hindi or Marathi and save an eligible draft offline. Measure time to verified repair, repeated disputes and successful draft synchronization in a future pilot. | Show the [geography selector](demo-evidence/geography-mobile.png). The separate frozen national reference contains 36 active regions, 790 districts, 7,112 subdistricts and 690,195 localities. No field impact or human speech accuracy was measured here. |
 | 6. Data and evidence | Demonstration complaints are synthetic. Geographic references come from the frozen V2 handoff. The service applies authorization before returning case information. | Cite the [API contract](API_CONTRACT.md), [security model](SECURITY_AND_TRUST.md) and [execution ledger](../EXECUTION_LEDGER.md). Public trace verification, live model acceptance and independent scores remain open. |
 
+## Verified release statistics for December 8
+
+Use only the following measured evidence. Do not present the figures as
+production field impact or calibrated model accuracy.
+
+- Backend release regression: 329 passed, 3 skipped before the final CI
+  geography split.
+- Corrected GitHub Actions: two backend `verify-backend` jobs passed.
+- BM25 public controls: Recall@1 0.917, Recall@3/5 1.000, MRR@5 1.000.
+- Dense E5 public controls: Recall@1/3/5 0.833, MRR@5 0.833.
+- Hybrid public controls: Recall@1 0.917, Recall@3/5 1.000, MRR@5 1.000.
+- Public 32-fixture unseen classifier controls: routine accuracy 0.833,
+  macro-F1 0.849, protected recall and safe-abstention 1.000.
+- Genuine local 0.5B Qwen: 12 real calls, zero validated category IDs;
+  deterministic policy still matched 10/12 public controls.
+- Controlled Faster-Whisper English smoke: genuine local transcription passed.
+  Human WER/CER remains not measured.
+
 ## Recording sequence and English narration
 
 | Time | On screen | Narration |

@@ -17,6 +17,11 @@ test('citizen phase 2 modules use recorded backend data end to end', async ({pag
   await expect(page).toHaveURL('/citizen/dashboard');
   const token = await page.evaluate(() => sessionStorage.getItem('nivaran_access_token'));
   expect(token).toBeTruthy();
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.screenshot({path: test.info().outputPath('citizen-dashboard-desktop.png'), fullPage: true});
+  await page.setViewportSize({width: 390, height: 844});
+  await page.screenshot({path: test.info().outputPath('citizen-dashboard-mobile.png'), fullPage: true});
+  await page.setViewportSize({width: 1440, height: 900});
   const nav = page.getByRole('navigation', {name: 'Citizen navigation'});
 
   await nav.getByRole('link', {name: 'My Grievances'}).click();

@@ -30,6 +30,36 @@ and skip honestly when the real external snapshot is unavailable. The policy/API
 suite excludes the live geography module in that run so a synthetic snapshot
 cannot be mistaken for the frozen external V2 database.
 
+## Gate verification — 8 December 2026
+
+### Genuine local AI
+
+- Qwen `0.5B`: 12 genuine offline calls completed under the 4 GiB gate.
+  Deterministic Category Master matched 10/12 public controls.
+  The model produced zero validated category IDs, so model category quality
+  is not release-certified.
+- BM25: Recall@1 0.917, Recall@3/5 1.000, MRR@5 1.000, 3/3 negative
+  rejections, 127 protected records excluded.
+- Genuine dense E5: Recall@1/3/5 0.833, MRR@5 0.833, 3/3 negative
+  rejections, 127 protected records excluded.
+- Genuine hybrid RRF: Recall@1 0.917, Recall@3/5 1.000, MRR@5 1.000,
+  3/3 negative rejections, 127 protected records excluded.
+- Public 32-fixture unseen controls: routine accuracy 0.833, macro-F1
+  0.849, protected recall 1.000, protected safe-abstention 1.000.
+- Faster-Whisper `small`: genuine CPU transcription completed on a
+  controlled Windows-SAPI English WAV fixture. It returned exact text
+  “The water pipe near my home is leaking.” and requires citizen review.
+  This proves functional ASR loading/transcription, not human accuracy.
+
+### External blockers
+
+- Human WER/CER: the private `voice-pilot` directory and paired consented
+  recordings/references are absent.
+- Langfuse ingestion and signed-out public trace: private credentials
+  unavailable. Implemented export/privacy controls remain unclaimed.
+- Independent sealed model/incident scoring: public controls are measured;
+  sealed labels remain evaluator-owned and external.
+
 ### Timing correction
 
 The first citizen lifecycle run timed out after 90 seconds even though it

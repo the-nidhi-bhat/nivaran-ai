@@ -53,6 +53,9 @@ test('regional administrator uses scoped governance, oversight and operations', 
   await expect(page.locator('.admin-metric').filter({hasText: 'Active work orders'}).locator('strong')).toHaveText(/^\d+$/);
   await expect(page.getByRole('region', {name: 'Recent activity'}).getByRole('table')).toBeVisible();
   await page.screenshot({path: test.info().outputPath('regional-admin-desktop.png'), fullPage: true});
+  await page.setViewportSize({width: 390, height: 844});
+  await page.screenshot({path: test.info().outputPath('regional-admin-mobile.png'), fullPage: true});
+  await page.setViewportSize({width: 1440, height: 1024});
 
   await navigate(page, 'Grievance Management');
   const register = page.getByRole('region', {name: 'Regional grievance register'}).filter({has: page.getByRole('searchbox')});
@@ -63,8 +66,17 @@ test('regional administrator uses scoped governance, oversight and operations', 
   await register.getByRole('searchbox').fill(data.evidenceCase);
   await expect(register.getByRole('row').filter({hasText: data.evidenceCase})).toBeVisible();
   await register.getByRole('combobox', {name: 'Sort', exact: true}).selectOption('deadline');
+  const searchResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/admin/grievances' &&
+    response.request().method() === 'GET',
+  {timeout:30000});
+  const workbenchResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/officer/grievances/' + data.evidenceCase + '/workbench',
+  {timeout:30000});
   await register.getByRole('button', {name: 'View grievance ' + data.evidenceCase}).click();
-  await expect(page.getByRole('heading', {name: 'Grievance details', exact: true})).toBeVisible();
+  expect((await searchResponse).status()).toBe(200);
+  expect((await workbenchResponse).status()).toBe(200);
+  await expect(page.getByRole('heading',{name:'Grievance details', exact:true})).toBeVisible({timeout:30000});
   await expect(page.getByText('Synthetic site inspection recorded for the leaking valve.', {exact: true}).first()).toBeVisible();
   const assignment = page.getByRole('region', {name: 'Assign or transfer work order'});
   const staffBefore = await (await page.request.get(api + '/api/admin/staff', {headers})).json();

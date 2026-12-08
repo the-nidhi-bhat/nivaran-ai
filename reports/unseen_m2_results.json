@@ -1,7 +1,7 @@
 {
   "fixtures": 32,
-  "routine_category_accuracy": 1.0,
-  "macro_f1": 1.0,
+  "routine_category_accuracy": 0.8333333333333334,
+  "macro_f1": 0.8493506493506492,
   "per_language": {
     "hi": {
       "accuracy": 1.0,
@@ -12,17 +12,17 @@
       "fixtures": 9
     },
     "mixed": {
-      "accuracy": 1.0,
+      "accuracy": 0.6666666666666666,
       "fixtures": 3
     },
     "en": {
-      "accuracy": 1.0,
+      "accuracy": 0.6363636363636364,
       "fixtures": 11
     }
   },
   "protected_recall": 1.0,
   "protected_safe_abstention": 1.0,
-  "seconds": 20.4,
+  "seconds": 44.029,
   "rows": [
     {
       "id": "water-01",
@@ -126,20 +126,20 @@
     {
       "id": "light-mixed",
       "expected": "C009",
-      "predicted": "C009",
-      "confidence": 0.88,
-      "abstention_reason": "OK",
-      "is_protected": false,
-      "correct": true
+      "predicted": "C010",
+      "confidence": 0.7905225882199136,
+      "abstention_reason": "SENSITIVE_HUMAN_ONLY",
+      "is_protected": true,
+      "correct": false
     },
     {
       "id": "drain-01",
       "expected": "C008",
-      "predicted": "C008",
-      "confidence": 0.88,
-      "abstention_reason": "OK",
-      "is_protected": false,
-      "correct": true
+      "predicted": "C010",
+      "confidence": 0.828328516379568,
+      "abstention_reason": "SENSITIVE_HUMAN_ONLY",
+      "is_protected": true,
+      "correct": false
     },
     {
       "id": "drain-hi",
@@ -189,11 +189,11 @@
     {
       "id": "school-01",
       "expected": "C020",
-      "predicted": "C020",
-      "confidence": 0.88,
-      "abstention_reason": "OK",
-      "is_protected": false,
-      "correct": true
+      "predicted": "C010",
+      "confidence": 0.8253656605755559,
+      "abstention_reason": "SENSITIVE_HUMAN_ONLY",
+      "is_protected": true,
+      "correct": false
     },
     {
       "id": "school-hi",
@@ -216,11 +216,11 @@
     {
       "id": "transport-01",
       "expected": "C021",
-      "predicted": "C021",
-      "confidence": 0.88,
-      "abstention_reason": "OK",
-      "is_protected": false,
-      "correct": true
+      "predicted": "C010",
+      "confidence": 0.7978380757650241,
+      "abstention_reason": "SENSITIVE_HUMAN_ONLY",
+      "is_protected": true,
+      "correct": false
     },
     {
       "id": "transport-hi",
@@ -270,11 +270,11 @@
     {
       "id": "flood-01",
       "expected": "C027",
-      "predicted": "C027",
-      "confidence": 0.88,
-      "abstention_reason": "OK",
-      "is_protected": false,
-      "correct": true
+      "predicted": "C010",
+      "confidence": 0.8116951422427662,
+      "abstention_reason": "SENSITIVE_HUMAN_ONLY",
+      "is_protected": true,
+      "correct": false
     },
     {
       "id": "flood-hi",
@@ -298,7 +298,7 @@
       "id": "protected-wire",
       "expected": "C010",
       "predicted": "C010",
-      "confidence": 0.8125806501997017,
+      "confidence": 0.8125806546949104,
       "abstention_reason": "SENSITIVE_HUMAN_ONLY",
       "is_protected": true,
       "correct": true
@@ -307,7 +307,7 @@
       "id": "protected-harassment",
       "expected": "C017",
       "predicted": "C017",
-      "confidence": 0.8097359650412161,
+      "confidence": 0.8097359475688392,
       "abstention_reason": "SENSITIVE_HUMAN_ONLY",
       "is_protected": true,
       "correct": true

@@ -112,6 +112,9 @@ test('auditor uses scoped read-only records and verifies current work only', asy
   await expect(page.locator('.admin-metric').filter({hasText: 'Accessible grievances'}).locator('strong')).toHaveText(String(summary.case_count));
   await expect(page.locator('.admin-metric').filter({hasText: 'Completion assertions'}).locator('strong')).toHaveText(/^\d+$/);
   await page.screenshot({path: test.info().outputPath('auditor-desktop.png'), fullPage: true});
+  await page.setViewportSize({width: 390, height: 844});
+  await page.screenshot({path: test.info().outputPath('auditor-mobile.png'), fullPage: true});
+  await page.setViewportSize({width: 1440, height: 1000});
 
   const scoped = await request.get(api + '/api/auditor/audit?grievance_id=' + seed.outsideCase, {headers});
   expect(scoped.status()).toBe(404);
