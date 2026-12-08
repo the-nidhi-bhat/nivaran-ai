@@ -1,0 +1,47 @@
+'use client';
+
+import {useState} from 'react';
+import Link from 'next/link';
+import AuthFrame, {AccountError, NewPasswordFields, useAccountAction} from '@/components/account/AuthFrame';
+import {useAccountCopy} from '@/components/account/copy';
+import GeographicSelector from '@/components/geography/GeographicSelector';
+import {Button, Field} from '@/components/design-system/Primitives';
+import {registerCitizen, startSession} from '@/lib/account';
+import {locationFields, type GeographicSelection} from '@/lib/geography';
+
+export default function RegisterPage() {
+  const {t, locale} = useAccountCopy();
+  const action = useAccountAction();
+  const [residence, setResidence] = useState<GeographicSelection>({});
+  return <AuthFrame title="Create citizen account" wide>
+    <div className="v4-card account-stack">
+      <p>{t('Citizen accounts are self-service. Staff accounts are provisioned by authorized administrators.')}</p>
+      <form className="account-form" onSubmit={event => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        const password = String(fields.get('new_password'));
+        if (password !== fields.get('confirmation')) return action.setError('Passwords must match.');
+        if (residence.region && !residence.district) return action.setError('Choose a district or clear the residential location.');
+        void action.run(async () => {
+          const result = await registerCitizen({
+            username: String(fields.get('username')).trim(), email: String(fields.get('email')).trim(), password,
+            display_name: String(fields.get('display_name')).trim() || undefined,
+            preferred_language: locale, ...locationFields(residence),
+          });
+          window.location.replace(startSession(result, 'citizen'));
+        });
+      }}>
+        <div className="account-grid">
+          <Field label={t('Username')}><input name="username" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,63}" autoComplete="username" minLength={3} maxLength={64}/></Field>
+          <Field label={t('Email')}><input name="email" required type="email" autoComplete="email" minLength={5} maxLength={128}/></Field>
+        </div>
+        <Field label={t('Full name (optional)')}><input name="display_name" autoComplete="name" maxLength={100}/></Field>
+        <NewPasswordFields/>
+        <GeographicSelector value={residence} onChange={setResidence} legend={t('Residential location (optional)')} disabled={action.busy} showReferences={false}/>
+        <AccountError message={action.error}/>
+        <Button type="submit" variant="primary" disabled={action.busy}>{t(action.busy ? 'Processing…' : 'Create account')}</Button>
+      </form>
+      <Link href="/login">{t('Sign in')}</Link>
+    </div>
+  </AuthFrame>;
+}

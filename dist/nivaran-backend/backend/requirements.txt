@@ -1,0 +1,19 @@
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+pydantic>=2,<3
+pytest>=8,<10
+httpx>=0.27,<1
+
+# Later milestones (not required for first runnable slice):
+langgraph>=1.0.10,<2  # M3 orchestration (patched dependency line)
+langgraph-checkpoint-sqlite>=3.1.1,<4  # Durable, local LangGraph checkpoints
+# langfuse
+# M1/M2 semantic retrieval + classification (tested version; Python 3.10+)
+sentence-transformers==6.3.0
+# pgvector
+# psycopg[binary]
+
+argon2-cffi>=21.0.0
+python-multipart>=0.0.9
+faster-whisper>=1.2,<2
+langfuse>=5,<6

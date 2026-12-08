@@ -1,0 +1,41 @@
+﻿body:has(.citizen-shell) > :is(.service-header,.service-footer) { display:none }
+.citizen-shell { min-height:100dvh;background:var(--v4-surface) }
+.citizen-tools,.citizen-brand,.citizen-member,.citizen-actions,.citizen-nav { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem }
+.citizen-tools,.citizen-brand { padding:.5rem max(1rem,calc((100vw - 70rem)/2)); color:white; background:var(--v4-blue) }
+.citizen-tools { justify-content:space-between }
+.citizen-tools .language-select { color:white }
+.citizen-tools select { color:white;background:var(--v4-navy);border-color:#7891a9 }
+.citizen-tools .v4-button { min-height:2rem }
+.citizen-tools .v4-button[aria-pressed=true] { background:var(--v4-amber) }
+.citizen-brand { background:var(--v4-navy);padding-block:.75rem }
+.citizen-brand a { display:inline-flex;align-items:center;gap:.5rem;color:white;font:bold 1.35rem var(--v4-heading) }
+.citizen-brand svg { color:var(--v4-amber) }
+.citizen-brand span { border-inline-start:1px solid #708aa3;padding-inline-start:.65rem }
+.citizen-shell-content { max-width:70rem;margin:auto;padding:clamp(.7rem,2vw,1.25rem);display:grid;gap:.75rem;min-width:0 }
+.citizen-shell main > :is(.v4-alert,.v4-skeleton) { margin:1rem auto;max-width:48rem }
+.citizen-member { justify-content:space-between }
+.citizen-nav { gap:.35rem;background:var(--v4-navy);padding:.5rem;border-radius:6px }
+.citizen-nav a { color:white;padding:.48rem .6rem;border-radius:4px }
+.citizen-nav a:hover,.citizen-nav a:focus-visible { background:var(--v4-blue);outline-color:var(--v4-amber) }
+.citizen-heading { color:white;background:var(--v4-navy);border-inline-start:4px solid var(--v4-amber);padding:1rem 1.15rem;border-radius:6px }
+.citizen-heading :is(h1,p) { color:white;margin:.25rem 0 }
+.citizen-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.7rem }
+.citizen-grid .v4-card strong { display:block;font-size:1.4rem }
+.citizen-form,.citizen-stack { display:grid;gap:.75rem }
+.citizen-form .v4-field textarea { resize:vertical }
+.citizen-form > fieldset { min-width:0;border:none;padding:0;margin:0;display:grid;gap:.85rem }
+.citizen-form :is(p,dl) { margin:0 }
+.citizen-form summary { color:var(--v4-navy);font-weight:650;cursor:pointer;padding:.55rem .2rem }
+.citizen-facts { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:.4rem }
+.citizen-facts dd { margin:0;overflow-wrap:anywhere;white-space:pre-wrap }
+.citizen-check { display:flex;align-items:flex-start;gap:.55rem }
+.citizen-check input { margin-top:.3rem }
+.citizen-list { display:grid;gap:.45rem;list-style:none;padding:0 }
+.citizen-list li { display:flex;align-items:center;flex-wrap:wrap;gap:.6rem;border-block-end:1px solid var(--v4-border);padding:.4rem 0 }
+.citizen-form .button { border-radius:6px;color:var(--v4-navy);background:var(--v4-amber);border:1px solid var(--v4-border) }
+.citizen-form .button.secondary { background:white }
+.citizen-shell .v4-table-region { overflow-x:auto;max-width:100%;margin:0 }
+html[data-easy=true] .citizen-shell :is(button,input,select,textarea) { min-height:2.75rem }
+html[data-easy=true] .citizen-shell :is(.v4-field,.citizen-nav) { font-size:1rem }
+@media(max-width:460px) { .citizen-nav a { flex:1 1 42%;font-size:.85rem } }
+@media(prefers-reduced-motion:reduce) { html:has(.citizen-shell) { scroll-behavior:auto } }

@@ -1,0 +1,137 @@
+"""ProofLock 2.0 - reusable resolution contract and verification logic (prep-phase).
+
+Deterministic, testable domain logic. Does not modify Session 1 production code.
+CLOSED != RESOLVED. Citizen verification required for closure.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+
+CONTRACT_STATUSES = {
+    "DRAFT", "ACTIVE", "COMPLETION_CLAIMED", "CITIZEN_VERIFIED",
+    "CITIZEN_DISPUTED", "PARTIALLY_RESOLVED", "CORRECTIVE_REQUIRED",
+    "ESCALATED", "CLOSED_VERIFIED", "REOPENED",
+}
+
+TERMINAL_STATUSES = {"CLOSED_VERIFIED"}
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def create_resolution_contract(
+    grievance_id: str,
+    department_id: str,
+    responsible_officer_id: str,
+    required_action: str,
+    completion_criteria: List[str],
+    expected_evidence: List[str],
+    sla_deadline: str,
+    verification_authority: str = "CITIZEN",
+    escalation_conditions: Optional[List[str]] = None,
+    policy_version: str = "v1",
+) -> Dict[str, Any]:
+    if not grievance_id or not department_id or not responsible_officer_id:
+        raise ValueError("grievance_id, department_id, responsible_officer_id required")
+    if not required_action or not completion_criteria:
+        raise ValueError("required_action and completion_criteria required")
+    return {
+        "grievance_id": grievance_id,
+        "department_id": department_id,
+        "responsible_officer_id": responsible_officer_id,
+        "required_action": required_action,
+        "completion_criteria": list(completion_criteria),
+        "expected_evidence": list(expected_evidence),
+        "evidence_submitted": [],
+        "sla_deadline": sla_deadline,
+        "verification_authority": verification_authority,
+        "escalation_conditions": list(escalation_conditions or []),
+        "policy_version": policy_version,
+        "status": "ACTIVE",
+        "history": [{"at": _utc_now(), "event": "CONTRACT_CREATED", "actor": responsible_officer_id, "status": "ACTIVE"}],
+        "dispute_count": 0,
+        "citizen_verified": False,
+    }
+
+
+def _append(contract: Dict[str, Any], event: str, actor: str, status: str, **extra: Any) -> Dict[str, Any]:
+    contract = dict(contract)
+    contract["status"] = status
+    hist = list(contract.get("history") or [])
+    hist.append({"at": _utc_now(), "event": event, "actor": actor, "status": status, **extra})
+    contract["history"] = hist
+    return contract
+
+
+def claim_completion(contract: Dict[str, Any], actor_id: str, actor_role: str, evidence: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Officer claims completion. Evidence required; does not close grievance."""
+    if contract.get("status") in TERMINAL_STATUSES:
+        return {"ok": False, "reason": "TERMINAL_CONTRACT", "contract": contract}
+    if actor_role != "OFFICER":
+        return {"ok": False, "reason": "ONLY_OFFICER_CAN_CLAIM_COMPLETION", "contract": contract}
+    if str(actor_id) != str(contract.get("responsible_officer_id")):
+        return {"ok": False, "reason": "UNAUTHORIZED_OFFICER", "contract": contract}
+    required = set(contract.get("expected_evidence") or [])
+    submitted_types = {str(e.get("type")) for e in (evidence or []) if e.get("type")}
+    missing = sorted(required - submitted_types)
+    if required and missing:
+        return {"ok": False, "reason": "INSUFFICIENT_EVIDENCE", "missing_evidence": missing, "contract": contract}
+    if not evidence:
+        return {"ok": False, "reason": "EVIDENCE_REQUIRED", "contract": contract}
+    updated = dict(contract)
+    updated["evidence_submitted"] = list(contract.get("evidence_submitted") or []) + list(evidence)
+    updated = _append(updated, "COMPLETION_CLAIMED", actor_id, "COMPLETION_CLAIMED", evidence_count=len(evidence))
+    return {"ok": True, "reason": "COMPLETION_CLAIMED_PENDING_CITIZEN_VERIFICATION", "contract": updated}
+
+
+def citizen_verify(contract: Dict[str, Any], citizen_id: str, accepted: bool, feedback: str = "") -> Dict[str, Any]:
+    """Citizen is the closure authority. Dispute/rejection reopens corrective flow."""
+    if contract.get("status") in TERMINAL_STATUSES:
+        return {"ok": False, "reason": "TERMINAL_CONTRACT", "contract": contract}
+    if contract.get("status") not in {"COMPLETION_CLAIMED", "PARTIALLY_RESOLVED", "CORRECTIVE_REQUIRED"}:
+        return {"ok": False, "reason": "NO_COMPLETION_CLAIM_TO_VERIFY", "contract": contract}
+    if accepted:
+        updated = dict(contract)
+        updated["citizen_verified"] = True
+        updated = _append(updated, "CITIZEN_VERIFIED", citizen_id, "CLOSED_VERIFIED", feedback=feedback)
+        return {"ok": True, "reason": "CLOSED_BY_CITIZEN_VERIFICATION", "contract": updated}
+    updated = dict(contract)
+    updated["dispute_count"] = int(contract.get("dispute_count") or 0) + 1
+    updated["citizen_verified"] = False
+    updated = _append(updated, "CITIZEN_DISPUTED", citizen_id, "CITIZEN_DISPUTED", feedback=feedback)
+    return {"ok": True, "reason": "REOPENED_BY_CITIZEN_DISPUTE", "contract": updated}
+
+
+def mark_partial_resolution(contract: Dict[str, Any], citizen_id: str, feedback: str = "") -> Dict[str, Any]:
+    if contract.get("status") in TERMINAL_STATUSES:
+        return {"ok": False, "reason": "TERMINAL_CONTRACT", "contract": contract}
+    updated = dict(contract)
+    updated["dispute_count"] = int(contract.get("dispute_count") or 0) + 1
+    updated["citizen_verified"] = False
+    updated = _append(updated, "PARTIALLY_RESOLVED_REPORTED", citizen_id, "PARTIALLY_RESOLVED", feedback=feedback)
+    return {"ok": True, "reason": "PARTIAL_RESOLUTION_REQUIRES_CORRECTIVE_WORK", "contract": updated}
+
+
+def require_corrective_action(contract: Dict[str, Any], supervisor_id: str, reason: str) -> Dict[str, Any]:
+    if contract.get("status") in TERMINAL_STATUSES:
+        return {"ok": False, "reason": "TERMINAL_CONTRACT", "contract": contract}
+    updated = _append(dict(contract), "CORRECTIVE_ACTION_REQUIRED", supervisor_id, "CORRECTIVE_REQUIRED", reason=reason)
+    updated["citizen_verified"] = False
+    return {"ok": True, "reason": "CORRECTIVE_ACTION_REQUIRED", "contract": updated}
+
+
+def escalate(contract: Dict[str, Any], actor_id: str, reason: str) -> Dict[str, Any]:
+    if contract.get("status") in TERMINAL_STATUSES:
+        return {"ok": False, "reason": "TERMINAL_CONTRACT", "contract": contract}
+    updated = _append(dict(contract), "ESCALATED", actor_id, "ESCALATED", reason=reason)
+    return {"ok": True, "reason": "ESCALATED", "contract": updated}
+
+
+def can_close(contract: Dict[str, Any]) -> Dict[str, Any]:
+    status = contract.get("status")
+    if status == "CLOSED_VERIFIED" and contract.get("citizen_verified") is True:
+        return {"allowed": True, "reason": "CITIZEN_VERIFIED_CLOSURE"}
+    return {"allowed": False, "reason": "CITIZEN_VERIFICATION_REQUIRED", "status": status}

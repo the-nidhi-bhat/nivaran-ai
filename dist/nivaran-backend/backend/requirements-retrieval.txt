@@ -1,0 +1,13 @@
+# Optional AI stack for backend/app/retrieval (milestone M1).
+# NOT required for the existing API tests or the base backend runtime.
+# Install CPU-only torch first to avoid multi-GB CUDA wheels:
+#   python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+# then:
+#   python -m pip install -r backend/requirements-retrieval.txt
+#
+# Model weights download once from Hugging Face (intfloat/multilingual-e5-small, ~470 MB)
+# into the local HF cache; pre-seed that cache for fully offline runs.
+# No paid API, no hosted inference, no billing account required.
+
+numpy>=1.26,<3
+sentence-transformers>=3.0,<7

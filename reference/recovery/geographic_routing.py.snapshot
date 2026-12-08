@@ -1,0 +1,202 @@
+﻿"""Isolated jurisdictional routing engine for NIVARAN Workflow V4.0.
+
+Prep-phase design + implementation. Deterministic, no AI authority. Used by
+later integration phases; here exercised with synthetic and real-DB scenarios.
+"""
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
+HUMAN_REVIEW_REQUIRED = "HUMAN_REVIEW_REQUIRED"
+NO_ELIGIBLE_OFFICER = "NO_ELIGIBLE_OFFICER"
+
+
+def _area_covers(area: Dict[str, Any], incident_region_geo_id: int) -> bool:
+    area_id = area.get("region_geo_id")
+    if area_id is None:
+        return False
+    return int(area_id) == int(incident_region_geo_id)
+
+
+def _officer_authorized_for_region(officer: Dict[str, Any], incident_region_geo_id: int) -> bool:
+    """Authorization before ranking: officer must have explicit jurisdiction."""
+    jurisdictions = officer.get("jurisdiction_geo_ids")
+    if jurisdictions is None:
+        # Backward compat: unspecified means not explicitly restricted in legacy fixtures.
+        return True
+    if not jurisdictions:
+        return False
+    return int(incident_region_geo_id) in {int(j) for j in jurisdictions}
+
+
+def eligible_departments(
+    category: str,
+    incident_region_geo_id: int,
+    service_areas: List[Dict[str, Any]],
+    policy_version: str,
+) -> List[Dict[str, Any]]:
+    """Return departments permitted by category->department policy for the incident region."""
+    allowed: List[Dict[str, Any]] = []
+    for area in service_areas:
+        if not _area_covers(area, incident_region_geo_id):
+            continue
+        mapping = area.get("category_department_mappings") or []
+        for m in mapping:
+            if m.get("category") == category and str(m.get("policy_version", policy_version)) == str(policy_version):
+                allowed.append(
+                    {
+                        "department_id": m.get("department_id"),
+                        "department_name": m.get("department_name", ""),
+                        "region_geo_id": area.get("region_geo_id"),
+                        "service_area_id": area.get("service_area_id"),
+                        "category": category,
+                        "policy_version": policy_version,
+                        "sla_hours": m.get("sla_hours"),
+                    }
+                )
+    return allowed
+
+
+def eligible_officers_for(
+    departments: List[Dict[str, Any]],
+    officers: List[Dict[str, Any]],
+    workloads: Optional[List[Dict[str, Any]]] = None,
+    incident_region_geo_id: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    """Workload-aware eligible officer selection. Authorization before ranking."""
+    workloads_by_id = {str(o.get("officer_id")): o for o in workloads or []}
+    eligible: List[Dict[str, Any]] = []
+    for dept in departments:
+        for off in officers:
+            if str(off.get("department_id")) != str(dept.get("department_id")):
+                continue
+            if incident_region_geo_id is not None and not _officer_authorized_for_region(off, incident_region_geo_id):
+                continue
+            workload = workloads_by_id.get(str(off.get("officer_id")) or "", {})
+            active = int(workload.get("active_load") or 0)
+            max_load = int(workload.get("max_load") or 0)
+            if max_load > 0 and active >= max_load:
+                continue
+            eligible.append(
+                {
+                    "officer_id": off.get("officer_id"),
+                    "department_id": off.get("department_id"),
+                    "jurisdiction_geo_ids": off.get("jurisdiction_geo_ids") or [],
+                    "active_load": active,
+                    "max_load": max_load,
+                }
+            )
+    # deterministic: lowest active load first, then officer_id
+    return sorted(eligible, key=lambda o: (int(o.get("active_load") or 0), str(o.get("officer_id"))))
+
+
+def route_grievance(
+    category: str,
+    incident_region_geo_id: Optional[int],
+    service_areas: List[Dict[str, Any]],
+    officers: List[Dict[str, Any]],
+    workloads: Optional[List[Dict[str, Any]]] = None,
+    policy_version: str = "v1",
+) -> Dict[str, Any]:
+    """Deterministic routing decision. Authorization before assignment ranking."""
+    if incident_region_geo_id is None:
+        return {
+            "decision": "NEEDS_LOCATION_CLARIFICATION",
+            "reason": "Missing canonical incident region",
+            "required_human_review": True,
+            "sla": None,
+            "eligible_departments": [],
+            "eligible_officers": [],
+            "recommended_assignee": None,
+            "fallback": "AMBIGUOUS_LOCATION_HUMAN_REVIEW",
+        }
+    departments = eligible_departments(category, incident_region_geo_id, service_areas, policy_version)
+    if not departments:
+        return {
+            "decision": "UNRESOLVED_ROUTING",
+            "reason": "No eligible department for region/category/policy",
+            "required_human_review": True,
+            "sla": None,
+            "eligible_departments": [],
+            "eligible_officers": [],
+            "recommended_assignee": None,
+            "fallback": "SUPERVISORY_UNASSIGNED_QUEUE",
+        }
+    eligible_officers = eligible_officers_for(departments, officers, workloads, incident_region_geo_id=incident_region_geo_id)
+    sla_hours = int(departments[0].get("sla_hours") or 0)
+    if not eligible_officers:
+        return {
+            "decision": "UNRESOLVED_ROUTING",
+            "reason": "No eligible officer (authorization/load/capacity)",
+            "required_human_review": True,
+            "sla": sla_hours,
+            "eligible_departments": departments,
+            "eligible_officers": [],
+            "recommended_assignee": None,
+            "fallback": "SUPERVISORY_UNASSIGNED_QUEUE",
+        }
+    return {
+        "decision": "ASSIGNED",
+        "reason": f"Assigned within {len(departments)} eligible department(s); authorization checked before ranking",
+        "required_human_review": False,
+        "sla": sla_hours,
+        "eligible_departments": departments,
+        "eligible_officers": eligible_officers,
+        "recommended_assignee": eligible_officers[0].get("officer_id"),
+        "fallback": "SUPERVISORY_UNASSIGNED_QUEUE",
+    }
+
+
+def detect_routing_loop(transfer_history: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Detect repeated transfers / A->B->A patterns / excessive handoffs / cycles."""
+    edges: Dict[Any, set] = {}
+    counts: Dict[tuple, int] = {}
+    nodes: set = set()
+    for t in transfer_history or []:
+        a = t.get("from_department_id")
+        b = t.get("to_department_id")
+        if not a or not b:
+            continue
+        edges.setdefault(a, set()).add(b)
+        key = (a, b)
+        counts[key] = counts.get(key, 0) + 1
+        nodes.add(a)
+        nodes.add(b)
+
+    repeated = any(n > 1 for n in counts.values())
+
+    cycle: List[Any] = []
+    color: Dict[Any, int] = {n: 0 for n in nodes}
+    parent: Dict[Any, Any] = {n: None for n in nodes}
+
+    def dfs(u: Any) -> bool:
+        nonlocal cycle
+        color[u] = 1
+        for v in sorted(edges.get(u, set()), key=str):
+            if color.get(v, 0) == 0:
+                parent[v] = u
+                if dfs(v):
+                    return True
+            elif color.get(v, 0) == 1:
+                cycle = [v, u]
+                return True
+        color[u] = 2
+        return False
+
+    for n in sorted(nodes, key=str):
+        if color.get(n, 0) == 0 and dfs(n):
+            break
+
+    if cycle:
+        return {"loop": True, "reason": f"Routing cycle detected involving department {cycle[0]} -> {cycle[1]}", "transfers": list(counts.items())}
+    if repeated:
+        return {"loop": True, "reason": "Repeated transfer pattern detected", "transfers": list(counts.items())}
+    return {"loop": False, "reason": "No repeat-transfer or cycle pattern", "transfers": list(counts.items())}
+
+
+def sensitive_case_requires_human_review(sensitive_flag: bool, confidence: Optional[float] = None) -> bool:
+    if sensitive_flag:
+        return True
+    if confidence is not None and float(confidence) < 0.85:
+        return True
+    return False

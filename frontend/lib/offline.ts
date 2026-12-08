@@ -1,8 +1,11 @@
-/** Offline text drafts: demo-only IndexedDB, not encrypted at rest.
+﻿/** Offline text drafts: demo-only IndexedDB, not encrypted at rest.
  * Do not store sensitive/identity-hidden cases until an encrypted storage design is implemented.
  * Drafts are NOT server-submitted grievances. User explicitly resubmits when back online.
  */
-export type OfflineDraft={id:string;description:string;category_id:string;broad_location:string;created_at:string};
+export type SetuOperation={id:string;hash:string};
+export type SetuSyncedFields={description:string;category_id:string;broad_location:string};
+export type OfflineDraft={id:string;owner_id?:number;district_code?:string|null;subdistrict_code?:string|null;locality_code?:string|null;description:string;category_id:string;broad_location:string;created_at:string;
+  setu_version?:number;setu_gid?:string;setu_confirmed?:boolean;setu_conflict?:boolean;setu_synced?:SetuSyncedFields;setu_ops?:Record<string,SetuOperation>;};
 const DB='nivaran-offline-text-v1', STORE='drafts';
 function openDb():Promise<IDBDatabase>{
   return new Promise((resolve,reject)=>{

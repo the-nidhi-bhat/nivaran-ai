@@ -1,0 +1,25 @@
+﻿# V4 Auditor Portal integration
+
+Open `/auditor` with a server-authorized auditor account. `AccountGate` checks `/api/auth/me`, and the dashboard supplies the assigned scope. The portal reuses the V4 primitives, Regional Admin shell styles, the existing licensed civic photograph, account preferences, and server logout. Account Security remains the separate Phase 1 route. The auditor component has only operational GET adapters.
+
+## Authenticated reads
+
+| Feature | Existing endpoint and boundary |
+| --- | --- |
+| Dashboard | GET `/api/auditor/dashboard` supplies scope, visible case totals and audit event counts. Event-type metrics count all result pages from the scoped audit API. They count events, not unique verified resolutions. |
+| Audit Explorer and human review | GET `/api/auditor/audit` uses exact grievance/action filters with server pagination (newest first). Free-text filtering, oldest-first order and human decision filters traverse all authorized pages before applying the display filter. Changed totals or duplicate IDs cause a retryable error. |
+| Grievance oversight | GET `/api/officer/queue` supplies scoped case summaries and related work order rows. The register offers exact grievance-ID lookup and never shows fuzzy match counts. The auditor UI projects only necessary order fields. The existing queue response can still deliver reported locality and extra order fields to the browser, including stored completion notes. Response-level minimization for protected cases requires a backend contract change. It withholds order details, reported locality and complaint text on protected cases. The officer workbench and Case Memory endpoints deny auditors. |
+| Trust Trail and certificates | GET `/api/trust/cases/{gid}` supplies recorded, ordered decisions and the locally verified ledger result. The case audit response supplies available sanitized reasons. Certificates match reasons by event ID. The read-only certificate presentation takes explicit auditor context and does not create a synthetic workbench. |
+| Incident evidence | GET `/api/incident-groups/{id}` accepts a known ID. All members must be visible to the caller. The read-only summary shares the Incident Evidence Card renderer. The auditor API exposes neither a regional incident directory nor an authoritative grouping-method field for stored incidents. GET `/api/officer/insights` separately exposes advisory candidates or the explicit semantic-unavailable state. |
+| SLA and evidence metadata | GET `/api/officer/insights` provides deterministic estimates and optional explicitly labeled simulation. GET `/api/notifications` supplies recorded SLA notification state and citizen evidence notification references. Existing audit events provide evidence attribution and timestamp. Binary downloads and private version metadata are denied to auditors. |
+| System health | GET `/api/admin/health` provides sanitized database and schema checks; GET `/geography/regions` probes reference availability separately. No uptime, accuracy, infrastructure secrets, or retrieval credentials are presented. |
+
+## ProofLock and integrity
+
+The routine verification badge requires a current work order whose creation time establishes it as the newest order, completed state and officer assertion, a matching completion event and subsequent `POLICY_ENGINE/AUTO_CLOSE/PROOFLOCK_PASSED` decision in a valid case ledger, the current case state `CLOSED`, and the associated recorded `citizen_portal/resolution-citizen-confirmed` notification at or after the decision. The backend emits that decision in its positive citizen feedback workflow. Notification metadata alone is insufficient. A later dispute, partial response, or corrective action invalidates the inference. Ambiguous ordering, missing linkage, or an invalid ledger never yields verified resolution. Protected closures show the recorded human authorization if present; this API withholds the work-order linkage required for the auditor verification badge.
+
+The server-reported integrity flag checks the local decision ledger. It neither checks private evidence bytes nor provides any external anchor. Evidence references drawn from notifications are metadata, not file verification. The current API does not expose auditor-approved evidence versions, per-file hashes, a regional verified-resolution aggregate, or a full case policy snapshot. Nationwide reference coverage still requires the approved frozen V2 snapshot.
+
+## Verification
+
+Use the isolated synthetic FastAPI fixture in the Phase 1 guide. Set `PHASE1_FIXTURE` to its browser-input path and start a production frontend pointed at `http://127.0.0.1:8124`. From `frontend`, run `npx playwright test e2e/auditor.spec.ts --project chromium`. The suite provisions a scoped auditor using the actual administrator endpoint, creates isolated incident and evidence references, and attempts denied operations using the auditor bearer token. Credentials, evidence files, SQLite files, and screenshots remain in ignored test directories.

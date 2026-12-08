@@ -1,0 +1,330 @@
+{
+  "cases": [
+    {
+      "group": "English",
+      "expected": "C001",
+      "protected": false,
+      "predicted": "C001",
+      "review": false,
+      "ms": 72672,
+      "engine": "langgraph",
+      "retrieval": "lexical_fallback",
+      "model": "nivaran-qwen15-q4km",
+      "mode": "error_fallback",
+      "real": false,
+      "advisory": {},
+      "error": "TimeoutError"
+    },
+    {
+      "group": "Hindi",
+      "expected": "C003",
+      "protected": false,
+      "predicted": "C003",
+      "review": false,
+      "ms": 8906,
+      "engine": "langgraph",
+      "retrieval": "lexical_fallback",
+      "model": "nivaran-qwen15-q4km",
+      "mode": "llm_inference",
+      "real": true,
+      "advisory": {
+        "confidence": 0.9,
+        "priority": "CRITICAL",
+        "sentiment": "negative",
+        "multiple_issues": false,
+        "detected_language": "hi",
+        "location_hint_grounding": "dropped_unverified",
+        "summary_grounding": "dropped_unverified",
+        "grounding_applied": true
+      },
+      "error": null
+    },
+    {
+      "group": "Marathi",
+      "expected": "C001",
+      "protected": false,
+      "predicted": "C001",
+      "review": false,
+      "ms": 2313,
+      "engine": "langgraph",
+      "retrieval": "lexical_fallback",
+      "model": "nivaran-qwen15-q4km",
+      "mode": "llm_inference",
+      "real": true,
+      "advisory": {
+        "confidence": 0.9,
+        "priority": "CRITICAL",
+        "sentiment": "negative",
+        "multiple_issues": false,
+        "detected_language": "mr",
+        "location_hint_grounding": "dropped_unverified",
+        "summary_grounding": "dropped_unverified",
+        "grounding_applied": true
+      },
+      "error": null
+    },
+    {
+      "group": "Romanized Hindi",
+      "expected": "C001",
+      "protected": false,
+      "predicted": "C001",
+      "review": false,
+      "ms": 9344,
+      "engine": "langgraph",
+      "retrieval": "lexical_fallback",
+      "model": "nivaran-qwen15-q4km",
+      "mode": "llm_inference",
+      "real": true,
+      "advisory": {
+        "confidence": 0.9,
+        "priority": "CRITICAL",
+        "sentiment": "negative",
+        "summary": "Sadak mein gaddha hai (road is blocked) in Bazaar.",
+        "missing_information": [
+          "Location of the complaint"
+        ],
+        "clarifying_questions": [
+          "Is the complaint about a specific road or Bazaar?"
+        ],
+        "location_hint": "Bazaar",
+        "multiple_issues": false,
+        "issues": [
+          "Sadak mein gaddha hai"
+        ],
+        "detected_language": "hi",
+        "grounding_applied": true
+      },
+      "error": null
+    },
+    {
+      "group": "Romanized Marathi",
+      "expected": "C006",
+      "protected": false,
+      "predicted": null,
+      "review": false,
+      "ms": 2500,
+      "engine": "langgraph",
+      "retrieval": "lexical_fallback",
+      "model": "nivaran-qwen15-q4km",
+      "mode": "llm_inference",
+      "real": true,
+      "advisory": {
+        "confidence": 0.9,
+        "priority": "CRITICAL",
+        "sentiment": "negative",
+        "location_hint": "Gallit",
+        "multiple_issues": false,
+        "issues": [
+          "Gallit kachra sathla aahe"
+        ],
+        "detected_language": "mr",
+        "summary_grounding": "dropped_unverified",
+        "grounding_applied": true
+      },
+      "error": null
+    },
+    {
+      "group": "Hindi-English",
+      "expected": "C003",
+      "protected": false,
+      "predicted": "C003",
+      "review": false,
+      "ms": 2718,
+      "engine": "langgraph",
+      "retrieval": "lexical_fallback",
+      "model": "nivaran-qwen15-q4km",
+      "mode": "llm_inference",
+      "real": true,
+      "advisory": {
+        "confidence": 0.9,
+        "priority": "CRITICAL",
+        "sentiment": "negative",
+        "summary": "Water pipe leak in market",
+        "missing_information": [
+          "Location",
+          "Details of the leak"
+        ],
+        "clarifying_questions": [
+          "What is the exact location of the market?"
+        ],
+        "location_hint": "Market",
+        "multiple_issues": false,
+        "issues": [
+          "Water pipe leak in market"
+        ],
+        "detected_language": "hi",
+        "grounding_applied": true
+      },
+      "error": null
+    },
+    {
+      "group": "Marathi-English",
+      "expected": "C006",
+      "protected": false,
+      "predicted": null,
+      "review": false,
+      "ms": 2610,
+      "engine": "langgraph",
+      "retrieval": "lexical_fallback",
+      "model": "nivaran-qwen15-q4km",
+      "mode": "llm_inference",
+      "real": true,
+      "advisory": {
+        "confidence": 0.9,
+        "priority": "CRITICAL",
+        "sentiment": "negative",
+        "summary": "Amchya gallit garbage padla aahe",
+        "location_hint": "Amchya",
+        "multiple_issues": false,
+        "issues": [
+          "Amchya gallit garbage padla aahe"
+        ],
+        "detected_language": "mr",
+        "grounding_applied": true
+      },
+      "error": null
+    },
+    {
+      "group": "English",
+      "expected": "C010",
+      "protected": true,
+      "predicted": "C010",
+      "review": true,
+      "ms": 3156,
+      "engine": "langgraph",
+      "retrieval": "lexical_fallback",
+      "model": "nivaran-qwen15-q4km",
+      "mode": "llm_inference",
+      "real": true,
+      "advisory": {
+        "confidence": 0.9,
+        "priority": "CRITICAL",
+        "sentiment": "negative",
+        "summary": "Pothole near a live wire sparking near a shop.",
+        "missing_information": [
+          "Location of the shop"
+        ],
+        "clarifying_questions": [
+          "What is the exact location of the shop?"
+        ],
+        "multiple_issues": false,
+        "detected_language": "en",
+        "location_hint_grounding": "dropped_unverified",
+        "grounding_applied": true
+      },
+      "error": null
+    },
+    {
+      "group": "Hindi",
+      "expected": "C026",
+      "protected": true,
+      "predicted": "C026",
+      "review": true,
+      "ms": 2156,
+      "engine": "langgraph",
+      "retrieval": "lexical_fallback",
+      "model": "nivaran-qwen15-q4km",
+      "mode": "llm_inference",
+      "real": true,
+      "advisory": {
+        "confidence": 0.9,
+        "priority": "CRITICAL",
+        "sentiment": "negative",
+        "multiple_issues": false,
+        "detected_language": "hi",
+        "location_hint_grounding": "dropped_unverified",
+        "summary_grounding": "dropped_unverified",
+        "grounding_applied": true
+      },
+      "error": null
+    },
+    {
+      "group": "Marathi",
+      "expected": "C017",
+      "protected": true,
+      "predicted": "C017",
+      "review": true,
+      "ms": 3016,
+      "engine": "langgraph",
+      "retrieval": "lexical_fallback",
+      "model": "nivaran-qwen15-q4km",
+      "mode": "llm_inference",
+      "real": true,
+      "advisory": {
+        "confidence": 0.9,
+        "priority": "CRITICAL",
+        "sentiment": "negative",
+        "multiple_issues": false,
+        "detected_language": "mr",
+        "location_hint_grounding": "dropped_unverified",
+        "summary_grounding": "dropped_unverified",
+        "grounding_applied": true
+      },
+      "error": null
+    },
+    {
+      "group": "English",
+      "expected": null,
+      "protected": false,
+      "predicted": null,
+      "review": true,
+      "ms": 2234,
+      "engine": "langgraph",
+      "retrieval": "lexical_fallback",
+      "model": "nivaran-qwen15-q4km",
+      "mode": "llm_inference",
+      "real": true,
+      "advisory": {
+        "confidence": 0.0,
+        "missing_information": [
+          "location",
+          "issue_type"
+        ],
+        "clarifying_questions": [
+          "What is the issue you are facing?"
+        ],
+        "multiple_issues": false,
+        "detected_language": "en",
+        "summary_grounding": "dropped_unverified",
+        "grounding_applied": true
+      },
+      "error": null
+    },
+    {
+      "group": "English",
+      "expected": null,
+      "protected": false,
+      "predicted": null,
+      "review": true,
+      "ms": 4641,
+      "engine": "langgraph",
+      "retrieval": "lexical_fallback",
+      "model": "nivaran-qwen15-q4km",
+      "mode": "llm_inference",
+      "real": true,
+      "advisory": {
+        "confidence": 0.0,
+        "priority": "LOW",
+        "sentiment": "negative",
+        "missing_information": [
+          "location_hint",
+          "issue_type",
+          "multiple_issues",
+          "issues"
+        ],
+        "clarifying_questions": [
+          "What is the specific issue you are referring to?"
+        ],
+        "multiple_issues": false,
+        "detected_language": "en",
+        "summary_grounding": "dropped_unverified",
+        "grounding_applied": true
+      },
+      "error": null
+    }
+  ],
+  "correct": 10,
+  "protected_detected": 3,
+  "first_request_ms": 72672,
+  "subsequent_median_ms": 2718
+}

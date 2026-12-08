@@ -1,0 +1,21 @@
+# Beginner glossary
+
+- **API**: a set of agreed requests that lets frontend and backend exchange data.
+- **Backend**: the trusted service that validates requests, saves records and runs allowed actions.
+- **Frontend**: screens a citizen or officer uses.
+- **State**: the current stage of a grievance, e.g., `DRAFT`, `ASSIGNED`, `AWAITING_CITIZEN`.
+- **Policy gate**: deterministic code checking hard rules such as never auto-closing a protected case.
+- **Agent / LangGraph**: AI-driven orchestrated sequence of decision and tool nodes. **Not connected in current starter.**
+- **RAG**: retrieve relevant historical records then use them as grounded context. **Current lexical retrieval is only a baseline, not vector RAG.**
+- **Embedding**: numeric representation used for semantic similarity search.
+- **SLA**: time limit configured for addressing a class of grievances. Here numbers are synthetic.
+- **RootCause Radar**: suggests related grievances without deleting any individual's ticket.
+- **SLA Rescue**: flags due/overdue cases and later models likely delay.
+- **ProofLock**: checks allowed closure conditions and preserves a dispute/reopen path.
+- **Setu / PWA**: browser app with cached shell and on-device drafts; offline draft does not equal submitted complaint.
+- **Saathi**: assisted filing with citizen consent; production helper authorization is pending.
+- **IndexedDB**: browser database for local storage. Data is not encrypted by default.
+- **PR / pull request**: a proposed code merge that teammates can review and test before accepting.
+- **Idempotent**: repeating a request safely does not create duplicate work orders or notifications.
+- **Langfuse**: tracing platform for tool outcomes and model decisions; omit personal data/hidden reasoning.
+- **Synthetic dataset**: invented test records used for prototyping, not evidence of real government performance.

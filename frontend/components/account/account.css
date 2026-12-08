@@ -1,0 +1,42 @@
+body:has(.account-shell) > :is(.service-header, .service-footer) { display: none; }
+.account-shell { min-height: 100dvh; background: var(--v4-surface); color: var(--v4-text); }
+.account-utility, .account-nav {
+  display: flex; align-items: center; justify-content: space-between; gap: .7rem;
+  padding: .35rem max(1rem, calc((100vw - 70rem) / 2));
+  background: var(--v4-navy); border-bottom: 1px solid #7090ad; color: white;
+}
+.account-utility { background: var(--v4-blue); font-size: .83rem; }
+.account-utility .v4-button { min-height: 2rem; background: transparent; color: white; border-color: #b7cadb; }
+.account-utility .v4-button[aria-pressed="true"] { background: var(--v4-amber); color: var(--v4-navy); border-color: var(--v4-amber); }
+.account-utility .language-select { display: flex; align-items: center; gap: .35rem; color: white; }
+.account-utility select { min-height: 2rem; max-width: 8rem; color: white; background: var(--v4-navy); border: 1px solid #b7cadb; border-radius: 4px; font: inherit; }
+.account-nav { padding-block: .8rem; }
+.account-nav a { color: white; }
+.account-brand { display: flex; align-items: center; gap: .5rem; font: bold 1.25rem var(--v4-heading); }
+.account-brand svg { color: var(--v4-amber); }
+.account-nav a:focus-visible, .account-utility :focus-visible { outline-color: var(--v4-amber); }
+.account-main { max-width: 32rem; margin-inline: auto; padding: clamp(1rem, 4vw, 2.5rem) .8rem; overflow-wrap: anywhere; }
+.account-main.account-wide { max-width: 58rem; }
+.account-heading { padding: 1rem 1.15rem; background: var(--v4-navy); color: white; border-radius: var(--v4-radius); border-inline-start: 4px solid var(--v4-amber); margin-bottom: .9rem; }
+.account-heading h1 { color: white; margin: .2rem 0 0; font-size: clamp(1.65rem, 4vw, 2.35rem); }
+.account-stack, .account-form { display: grid; gap: .75rem; }
+.account-form p { margin: 0; }
+.account-form > .v4-button { justify-self: start; }
+.account-main a:not(.v4-button) { color: var(--v4-blue); text-decoration: underline; }
+.account-links { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; margin-top: .8rem; }
+.account-password { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem; align-items: end; }
+.account-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.account-check { display: flex; align-items: flex-start; gap: .5rem; }
+.account-check input { margin-top: .22rem; }
+.account-sessions { padding: 0; list-style: none; }
+.account-sessions li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem 0; border-bottom: 1px solid var(--v4-border); }
+.account-recovery-secret { display: grid; gap: .5rem; margin-top: .75rem; }
+.account-recovery-secret code { user-select: all; overflow-wrap: anywhere; }
+@media (max-width: 540px) {
+  .account-grid { grid-template-columns: 1fr; }
+  .account-utility .language-select { font-size: 0; }
+  .account-utility select { font-size: .85rem; }
+}
+
+
+.account-dashboard-data { white-space: pre-wrap; overflow-wrap: anywhere; }

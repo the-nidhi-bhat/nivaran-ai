@@ -14,9 +14,85 @@ jobs:
         run: python -m pip install -r backend/requirements.txt
       - name: Validate original synthetic data and join keys
         run: python scripts/check_data.py
+      - name: Prepare synthetic geography reference
+        run: |
+          python - <<'PY'
+          import sqlite3
+
+          path = ".ci-geography.sqlite3"
+          with sqlite3.connect(path) as con:
+              con.executescript(
+                  """
+                  CREATE TABLE regions (
+                      geo_id INTEGER PRIMARY KEY,
+                      official_code TEXT,
+                      iso_code TEXT,
+                      active INTEGER NOT NULL,
+                      name_en TEXT,
+                      name_local TEXT,
+                      region_type TEXT
+                  );
+                  CREATE TABLE districts (
+                      geo_id INTEGER PRIMARY KEY,
+                      district_code TEXT NOT NULL,
+                      region_ref INTEGER NOT NULL,
+                      active INTEGER NOT NULL,
+                      name_en TEXT,
+                      name_local TEXT
+                  );
+                  CREATE TABLE subdistricts (
+                      geo_id INTEGER PRIMARY KEY,
+                      subdistrict_code TEXT NOT NULL,
+                      district_ref INTEGER NOT NULL,
+                      active INTEGER NOT NULL,
+                      name_en TEXT,
+                      name_local TEXT
+                  );
+                  CREATE TABLE localities (
+                      geo_id INTEGER PRIMARY KEY,
+                      locality_code TEXT NOT NULL,
+                      district_ref INTEGER NOT NULL,
+                      subdistrict_ref INTEGER,
+                      active INTEGER NOT NULL,
+                      name_en TEXT,
+                      name_local TEXT
+                  );
+                  INSERT INTO regions VALUES
+                      (1, 'R001', 'R001', 1, 'Test Region', 'Test Region', 'STATE'),
+                      (29, '29', '29', 1, 'Karnataka', 'कर्नाटक', 'STATE'),
+                      (27, '27', '27', 1, 'Maharashtra', 'महाराष्ट्र', 'STATE');
+                  INSERT INTO districts VALUES
+                      (10, 'D001', 29, 1, 'Synthetic District One', 'Synthetic District One'),
+                      (20, 'D002', 27, 1, 'Synthetic District Two', 'Synthetic District Two'),
+                      (527, '527', 29, 1, 'Belagavi', 'बेळगाव'),
+                      (485, '485', 27, 1, 'Nanded', 'नांदेड');
+                  INSERT INTO subdistricts VALUES
+                      (100, 'S001', 10, 1, 'Synthetic Subdistrict One', 'Synthetic Subdistrict One'),
+                      (200, 'S002', 20, 1, 'Synthetic Subdistrict Two', 'Synthetic Subdistrict Two'),
+                      (5436, '5436', 527, 1, 'Belagavi Taluka', 'बेळगाव तालुका');
+                  INSERT INTO localities VALUES
+                      (1000, 'L001', 10, 100, 1, 'Synthetic Locality One', 'Synthetic Locality One'),
+                      (2000, 'L002', 20, 200, 1, 'Synthetic Locality Two', 'Synthetic Locality Two'),
+                      (251824, 'ULB:251824', 527, NULL, 1, 'Belagavi Municipal Area', 'बेळगाव नगरपालिका'),
+                      (597533, 'VILLAGE:597533', 527, 5436, 1, 'Synthetic Belagavi Village', 'Synthetic Belagavi Village');
+                  """
+              )
+          PY
+      - name: Run geography availability tests
+        env:
+          PYTHONPATH: backend
+          NATIONAL_DB_PATH: ""
+        run: python -m pytest backend/tests/test_geography.py -q
       - name: Run policy and API tests
         env:
           PYTHONPATH: backend
-        run: python -m pytest backend/tests -q
+          NATIONAL_DB_PATH: ${{ github.workspace }}/.ci-geography.sqlite3
+          NIVARAN_LLM_PROVIDER: none
+          NIVARAN_USE_E5: "0"
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
+        run: python -m pytest backend/tests --ignore=backend/tests/test_geography.py -q
       - name: Run honest data audit
         run: python evals/data_audit.py

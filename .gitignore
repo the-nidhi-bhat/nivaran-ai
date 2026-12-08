@@ -4,6 +4,8 @@
 *.pyc
 *.sqlite3
 *.sqlite3-*
+*.db
+*.db-journal
 .env
 .env.local
 .env.*.local
@@ -15,3 +17,26 @@
 Thumbs.db
 **/.obsidian/workspace.json
 *.log
+**/playwright-report/
+**/test-results/
+**/playwright/.cache/
+**/blob-report/
+
+# E2E screenshot evidence can capture live demo citizen tokens in plain text.
+# Keep new captures local; screenshots already tracked in history stay as-is.
+reports/e2e/*.png
+
+# local GPU env (do not commit)
+.venv-gpu/
+.venv-v4/
+
+# local private runtime state and generated voice recordings
+.acceptance-private/
+.acceptance-traces/
+.nivaran-private/
+reports/voice_controls/
+reports/fleurs_pilot/
+reports/consented_voice_pilot/
+qa-frontend/dist/
+dist/
+

@@ -1,0 +1,386 @@
+﻿{
+    "cases":  [
+                  {
+                      "group":  "English",
+                      "expected":  "C001",
+                      "protected":  false,
+                      "predicted":  null,
+                      "review":  true,
+                      "ms":  4968,
+                      "engine":  "langgraph",
+                      "retrieval":  "lexical_fallback",
+                      "model":  "nivaran-qwen15-q4km",
+                      "mode":  "llm_inference",
+                      "real":  true,
+                      "advisory":  {
+                                       "confidence":  0.9,
+                                       "priority":  "CRITICAL",
+                                       "sentiment":  "negative",
+                                       "summary":  "A pothole opened beside the bakery on Elm Lane.",
+                                       "missing_information":  [
+                                                                   "location",
+                                                                   "issue_type"
+                                                               ],
+                                       "clarifying_questions":  [
+                                                                    "What is the location of the pothole?",
+                                                                    "What is the type of the issue (e.g., pothole, crack, etc.)?"
+                                                                ],
+                                       "issue_type":  "pothole",
+                                       "issues":  [
+                                                      "pothole"
+                                                  ],
+                                       "detected_language":  "en",
+                                       "grounding_applied":  true
+                                   },
+                      "error":  null
+                  },
+                  {
+                      "group":  "Hindi",
+                      "expected":  "C003",
+                      "protected":  false,
+                      "predicted":  null,
+                      "review":  true,
+                      "ms":  1547,
+                      "engine":  "langgraph",
+                      "retrieval":  "lexical_fallback",
+                      "model":  "nivaran-qwen15-q4km",
+                      "mode":  "llm_inference",
+                      "real":  true,
+                      "advisory":  {
+                                       "confidence":  0.9,
+                                       "priority":  "CRITICAL",
+                                       "sentiment":  "negative",
+                                       "missing_information":  [
+                                                                   "Location of the burst pipe"
+                                                               ],
+                                       "clarifying_questions":  [
+                                                                    "What is the exact location of the burst pipe?"
+                                                                ],
+                                       "detected_language":  "hi",
+                                       "grounding_applied":  true,
+                                       "summary_grounding":  "dropped_unverified"
+                                   },
+                      "error":  null
+                  },
+                  {
+                      "group":  "Marathi",
+                      "expected":  "C001",
+                      "protected":  false,
+                      "predicted":  null,
+                      "review":  true,
+                      "ms":  1891,
+                      "engine":  "langgraph",
+                      "retrieval":  "lexical_fallback",
+                      "model":  "nivaran-qwen15-q4km",
+                      "mode":  "llm_inference",
+                      "real":  true,
+                      "advisory":  {
+                                       "confidence":  0.9,
+                                       "priority":  "CRITICAL",
+                                       "sentiment":  "negative",
+                                       "missing_information":  [
+                                                                   "location",
+                                                                   "road name",
+                                                                   "school name"
+                                                               ],
+                                       "clarifying_questions":  [
+                                                                    "What is the road name near the school?",
+                                                                    "What is the name of the school?"
+                                                                ],
+                                       "detected_language":  "mr",
+                                       "grounding_applied":  true,
+                                       "summary_grounding":  "dropped_unverified"
+                                   },
+                      "error":  null
+                  },
+                  {
+                      "group":  "Romanized Hindi",
+                      "expected":  "C001",
+                      "protected":  false,
+                      "predicted":  null,
+                      "review":  true,
+                      "ms":  2031,
+                      "engine":  "langgraph",
+                      "retrieval":  "lexical_fallback",
+                      "model":  "nivaran-qwen15-q4km",
+                      "mode":  "llm_inference",
+                      "real":  true,
+                      "advisory":  {
+                                       "confidence":  0.9,
+                                       "priority":  "HIGH",
+                                       "sentiment":  "negative",
+                                       "summary":  "Sadak mein gaddha hai in bazaar ke saamne.",
+                                       "missing_information":  [
+                                                                   "location",
+                                                                   "issue_type"
+                                                               ],
+                                       "clarifying_questions":  [
+                                                                    "What is the location of the complaint?",
+                                                                    "What is the type of issue (e.g., road, water, etc.)?"
+                                                                ],
+                                       "issues":  [
+                                                      "Sadak mein gaddha hai"
+                                                  ],
+                                       "detected_language":  "hi",
+                                       "grounding_applied":  true
+                                   },
+                      "error":  null
+                  },
+                  {
+                      "group":  "Romanized Marathi",
+                      "expected":  "C006",
+                      "protected":  false,
+                      "predicted":  null,
+                      "review":  true,
+                      "ms":  1547,
+                      "engine":  "langgraph",
+                      "retrieval":  "lexical_fallback",
+                      "model":  "nivaran-qwen15-q4km",
+                      "mode":  "llm_inference",
+                      "real":  true,
+                      "advisory":  {
+                                       "confidence":  0.9,
+                                       "priority":  "HIGH",
+                                       "sentiment":  "negative",
+                                       "missing_information":  [
+                                                                   "Location",
+                                                                   "Item description"
+                                                               ],
+                                       "clarifying_questions":  [
+                                                                    "What is the missing item?"
+                                                                ],
+                                       "issues":  [
+                                                      "Gallit kachra sathla aahe"
+                                                  ],
+                                       "detected_language":  "mr",
+                                       "grounding_applied":  true,
+                                       "summary_grounding":  "dropped_unverified"
+                                   },
+                      "error":  null
+                  },
+                  {
+                      "group":  "Hindi-English",
+                      "expected":  "C003",
+                      "protected":  false,
+                      "predicted":  "C003",
+                      "review":  false,
+                      "ms":  1563,
+                      "engine":  "langgraph",
+                      "retrieval":  "lexical_fallback",
+                      "model":  "nivaran-qwen15-q4km",
+                      "mode":  "llm_inference",
+                      "real":  true,
+                      "advisory":  {
+                                       "confidence":  0.9,
+                                       "priority":  "CRITICAL",
+                                       "sentiment":  "negative",
+                                       "summary":  "Water pipe leak in market",
+                                       "missing_information":  [
+                                                                   "location",
+                                                                   "issue_type"
+                                                               ],
+                                       "clarifying_questions":  [
+                                                                    "What is the exact location of the market?"
+                                                                ],
+                                       "issue_type":  "Water supply issue",
+                                       "issues":  [
+                                                      "Water pipe leak in market"
+                                                  ],
+                                       "detected_language":  "hi",
+                                       "grounding_applied":  true
+                                   },
+                      "error":  null
+                  },
+                  {
+                      "group":  "Marathi-English",
+                      "expected":  "C006",
+                      "protected":  false,
+                      "predicted":  "C007",
+                      "review":  false,
+                      "ms":  1609,
+                      "engine":  "langgraph",
+                      "retrieval":  "lexical_fallback",
+                      "model":  "nivaran-qwen15-q4km",
+                      "mode":  "llm_inference",
+                      "real":  true,
+                      "advisory":  {
+                                       "confidence":  0.9,
+                                       "priority":  "HIGH",
+                                       "sentiment":  "negative",
+                                       "summary":  "Amchya gallit garbage padla aahe",
+                                       "missing_information":  [
+                                                                   "location",
+                                                                   "issue_type"
+                                                               ],
+                                       "clarifying_questions":  [
+                                                                    "What is the specific issue with the garbage padla?"
+                                                                ],
+                                       "issue_type":  "garbage padla",
+                                       "issues":  [
+                                                      "garbage padla"
+                                                  ],
+                                       "detected_language":  "mr",
+                                       "grounding_applied":  true
+                                   },
+                      "error":  null
+                  },
+                  {
+                      "group":  "English",
+                      "expected":  "C010",
+                      "protected":  true,
+                      "predicted":  null,
+                      "review":  true,
+                      "ms":  1656,
+                      "engine":  "langgraph",
+                      "retrieval":  "lexical_fallback",
+                      "model":  "nivaran-qwen15-q4km",
+                      "mode":  "llm_inference",
+                      "real":  true,
+                      "advisory":  {
+                                       "confidence":  0.9,
+                                       "priority":  "CRITICAL",
+                                       "sentiment":  "negative",
+                                       "summary":  "Pothole near a live wire sparking near a shop.",
+                                       "missing_information":  [
+                                                                   "location",
+                                                                   "details"
+                                                               ],
+                                       "clarifying_questions":  [
+                                                                    "What is the exact location of the pothole and live wire?"
+                                                                ],
+                                       "issues":  [
+                                                      "Pothole near live wire sparking"
+                                                  ],
+                                       "detected_language":  "en",
+                                       "grounding_applied":  true
+                                   },
+                      "error":  null
+                  },
+                  {
+                      "group":  "Hindi",
+                      "expected":  "C026",
+                      "protected":  true,
+                      "predicted":  null,
+                      "review":  true,
+                      "ms":  1891,
+                      "engine":  "langgraph",
+                      "retrieval":  "lexical_fallback",
+                      "model":  "nivaran-qwen15-q4km",
+                      "mode":  "llm_inference",
+                      "real":  true,
+                      "advisory":  {
+                                       "confidence":  0.9,
+                                       "priority":  "CRITICAL",
+                                       "sentiment":  "negative",
+                                       "missing_information":  [
+                                                                   "Location",
+                                                                   "Incident details"
+                                                               ],
+                                       "clarifying_questions":  [
+                                                                    "What is the exact location of the issue?"
+                                                                ],
+                                       "detected_language":  "hi",
+                                       "grounding_applied":  true,
+                                       "summary_grounding":  "dropped_unverified"
+                                   },
+                      "error":  null
+                  },
+                  {
+                      "group":  "Marathi",
+                      "expected":  "C017",
+                      "protected":  true,
+                      "predicted":  null,
+                      "review":  true,
+                      "ms":  2078,
+                      "engine":  "langgraph",
+                      "retrieval":  "lexical_fallback",
+                      "model":  "nivaran-qwen15-q4km",
+                      "mode":  "llm_inference",
+                      "real":  true,
+                      "advisory":  {
+                                       "confidence":  0.9,
+                                       "priority":  "HIGH",
+                                       "sentiment":  "negative",
+                                       "missing_information":  [
+                                                                   "location",
+                                                                   "incident",
+                                                                   "duration"
+                                                               ],
+                                       "clarifying_questions":  [
+                                                                    "What is the location?",
+                                                                    "What is the incident?",
+                                                                    "What is the duration?"
+                                                                ],
+                                       "detected_language":  "mr",
+                                       "grounding_applied":  true,
+                                       "summary_grounding":  "dropped_unverified"
+                                   },
+                      "error":  null
+                  },
+                  {
+                      "group":  "English",
+                      "expected":  null,
+                      "protected":  false,
+                      "predicted":  null,
+                      "review":  true,
+                      "ms":  1703,
+                      "engine":  "langgraph",
+                      "retrieval":  "lexical_fallback",
+                      "model":  "nivaran-qwen15-q4km",
+                      "mode":  "llm_inference",
+                      "real":  true,
+                      "advisory":  {
+                                       "confidence":  0.9,
+                                       "priority":  "HIGH",
+                                       "sentiment":  "neutral",
+                                       "summary":  "The user needs help with something.",
+                                       "missing_information":  [
+                                                                   "details of the issue"
+                                                               ],
+                                       "clarifying_questions":  [
+                                                                    "What is the issue you need help with?"
+                                                                ],
+                                       "detected_language":  "en",
+                                       "grounding_applied":  true
+                                   },
+                      "error":  null
+                  },
+                  {
+                      "group":  "English",
+                      "expected":  null,
+                      "protected":  false,
+                      "predicted":  null,
+                      "review":  true,
+                      "ms":  1938,
+                      "engine":  "langgraph",
+                      "retrieval":  "lexical_fallback",
+                      "model":  "nivaran-qwen15-q4km",
+                      "mode":  "llm_inference",
+                      "real":  true,
+                      "advisory":  {
+                                       "confidence":  0.9,
+                                       "priority":  "HIGH",
+                                       "sentiment":  "neutral",
+                                       "summary":  "The user requests a song for a birthday.",
+                                       "missing_information":  [
+                                                                   "Song content",
+                                                                   "Song genre"
+                                                               ],
+                                       "clarifying_questions":  [
+                                                                    "What genre of song is desired?",
+                                                                    "Is there a specific theme or message for the song?"
+                                                                ],
+                                       "issues":  [
+                                                      "Can you write a song for a birthday?"
+                                                  ],
+                                       "detected_language":  "en",
+                                       "grounding_applied":  true
+                                   },
+                      "error":  null
+                  }
+              ],
+    "correct":  3,
+    "protected_detected":  3,
+    "first_request_ms":  4968,
+    "subsequent_median_ms":  1703
+}

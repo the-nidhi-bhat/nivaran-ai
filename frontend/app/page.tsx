@@ -1,9 +1,58 @@
-'use client';
-import {useState} from 'react';import Link from 'next/link';import {ArrowRight,Globe2,ShieldCheck,WifiOff,UsersRound,Network,AlarmClock,ClipboardCheck} from 'lucide-react';
-import {type Locale,copy} from '@/lib/i18n';import LanguageSwitcher from '@/components/citizen/LanguageSwitcher';import EasyModeHome from '@/components/citizen/EasyModeHome';
-const features=[['NIVARAN Setu','Offline draft capture, online confirmation',WifiOff],['NIVARAN Saathi','Consent-based assisted reporting',UsersRound],['RootCause Radar','Reviewable incident suggestions',Network],['SLA Rescue','Explainable due-date warnings',AlarmClock],['ProofLock','Evidence and citizen confirmation before closure',ClipboardCheck]] as const;
-export default function Home(){const [locale,setLocale]=useState<Locale>('en');const t=copy(locale);return <main>
-<section className="hero wrap"><div><div className="eyebrow"><Globe2 size={15}/> ACCESSIBLE · ACCOUNTABLE · AUDITABLE</div><h1>{t.welcome}</h1><p className="hero-subtitle">{t.subtitle}</p><div className="hero-actions"><Link className="button primary" href="/citizen">{t.report} <ArrowRight size={18}/></Link><Link className="button secondary" href="/about">How it works</Link></div><p className="trust-note"><ShieldCheck size={16}/> Synthetic district-level demo. No real department messages are sent.</p></div><div className="hero-panel"><div className="panel-label">YOUR DIGITAL GRIEVANCE ASSISTANT</div><LanguageSwitcher value={locale} onChange={setLocale}/><div className="panel-message">नमस्कार! तुमची समस्या सांगा.<small>Tell us what happened. We will guide you.</small></div><EasyModeHome locale={locale}/></div></section>
-<section className="section wrap"><div className="section-top"><span className="eyebrow">ONE CONNECTED JOURNEY</span><h2>From the first report to a verifiable outcome.</h2><p>Citizens see a simple path. Officers see auditable decisions and meaningful action records.</p></div><div className="features">{features.map(([name,detail,Icon])=><article key={name} className="feature"><Icon size={25}/><h3>{name}</h3><p>{detail}</p></article>)}</div></section>
-<section className="wrap closing-cta"><div><span className="eyebrow">WHAT REALLY MATTERS</span><h2>A completed work order is not necessarily a fixed problem.</h2><p>ProofLock lets citizens confirm or dispute the reported outcome, while protected cases always require human review.</p></div><Link href="/track" className="button primary">Track a complaint <ArrowRight size={18}/></Link></section>
-</main>}
+﻿'use client';
+
+import Link from 'next/link';
+import {FilePenLine, FolderSearch, HandHelping, ShieldCheck} from 'lucide-react';
+import EasyModeHome from '@/components/citizen/EasyModeHome';
+import {useCitizenPortalCopy} from '@/components/citizen/portal-copy';
+import {capabilities, localized, steps, words} from './home-copy';
+import '@/components/design-system/v4.css';
+import './public.css';
+
+const shortcuts = [
+  {label:'Report Grievance',href:'/citizen',icon:FilePenLine},
+  {label:'Track Your Grievance',href:'/track',icon:FolderSearch},
+  {label:'Verify Resolution',href:'/track#verification',icon:ShieldCheck},
+  {label:'Help and Support',href:'/help',icon:HandHelping},
+];
+const features: Record<number,string> = {0:'Multilingual AI Complaint Assistant',4:'SLA Rescue',5:'Trust Trail',6:'Setu Offline',7:'Saathi Assisted Filing'};
+
+export default function Home() {
+  const {t,locale,easyMode} = useCitizenPortalCopy();
+  const local = (value:Parameters<typeof localized>[1])=>localized(locale,value);
+  return <main id="main-content" className="v4 public-page" lang={locale}>
+    <section className="public-hero">
+      <div className="public-wrap">
+        <p>{t('HackFusion prototype · VOX4RA')}</p>
+        <h1>{t('Report. Resolve. Verify.')}</h1>
+        <p className="public-intro">{t('A citizen-first grievance platform connecting people, public authorities and responsible AI to deliver accountable resolutions.')}</p>
+        <div className="public-actions">
+          <Link className="v4-button v4-button--primary" href="/citizen">{t('Get Started')}</Link>
+          <Link className="v4-button v4-button--secondary" href="/how-it-works">{t('Learn How It Works')}</Link>
+        </div>
+      </div>
+    </section>
+    <section className="public-wrap public-section" aria-label={local(words.services)}>
+      <h2>{local(words.services)}</h2>
+      {easyMode ? <EasyModeHome locale={locale}/> : <div className="public-grid">
+        {shortcuts.map(({label,href,icon:Icon})=><Link href={href} key={label} className="v4-card public-shortcut"><Icon aria-hidden="true"/><strong>{t(label)}</strong></Link>)}
+      </div>}
+    </section>
+    <section className="public-band"><div className="public-wrap public-section">
+      <h2>{local(words.how)}</h2>
+      <ol className="public-steps">{steps.map(([label,detail])=><li key={label[0]}><strong>{local(label)}</strong><p>{local(detail)}</p></li>)}</ol>
+    </div></section>
+    <section className="public-wrap public-section" aria-label={local(words.capabilities)}>
+      <h2>{local(words.capabilities)}</h2>
+      <div className="public-grid">
+        {capabilities.map(([label,detail],index)=><article className="v4-card" key={label[0]}>
+          <h3>{features[index]?t(features[index]):local(label)}</h3><p>{local(detail)}</p>
+        </article>)}
+        <article className="v4-card"><h3>{t('Voice reporting')}</h3><p>{t('Record with consent and review the transcript when local transcription is available. Typing is always an option.')}</p></article>
+      </div>
+    </section>
+    <section className="public-band"><div className="public-wrap public-section"><h2>{local(words.privacy)}</h2>
+      <p>{local(words.privacyText)}</p><p>{t('Prototype · no government affiliation')}</p>
+      <Link href="/help#privacy">{t('Help and Support')}</Link>
+    </div></section>
+  </main>;
+}

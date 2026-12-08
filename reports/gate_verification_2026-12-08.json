@@ -1,0 +1,90 @@
+{
+  "verified_at": "2026-12-08",
+  "qwen": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "provider": "local",
+    "offline_only": true,
+    "real_calls": 12,
+    "baseline_valid_category_ids": 0,
+    "improved_prompt_valid_category_ids": 2,
+    "improved_prompt_category_correct": 0,
+    "improved_prompt_model_real_calls": 12,
+    "comparison_1_5b_valid_category_ids": 0,
+    "comparison_1_5b_category_correct": 0,
+    "comparison_1_5b_real_calls": 12,
+    "deterministic_category_matches": 10,
+    "deterministic_category_total": 12,
+    "protected_detected": 3,
+    "baseline_subsequent_median_ms": 30453,
+    "improved_prompt_subsequent_median_ms": 30704,
+    "comparison_1_5b_subsequent_median_ms": 120859,
+    "quality_status": "BLOCKED - not release-certified",
+    "classification_note": "Improved prompting raised 0.5B valid IDs from 0/12 to 2/12, but 0/12 were category-correct. 1.5B produced 0/12 valid IDs and slower median latency. Deterministic Category Master policy remained authoritative."
+  },
+  "retrieval": {
+    "bm25": {
+      "recall_at_1": 0.9166666666666666,
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "negative_rejections": 3,
+      "negative_queries": 3,
+      "median_query_ms": 119.47,
+      "excluded_protected": 127
+    },
+    "dense_e5": {
+      "recall_at_1": 0.8333333333333334,
+      "recall_at_3": 0.8333333333333334,
+      "recall_at_5": 0.8333333333333334,
+      "mrr_at_5": 0.8333333333333334,
+      "negative_rejections": 3,
+      "negative_queries": 3,
+      "median_query_ms": 256.71,
+      "excluded_protected": 127
+    },
+    "hybrid": {
+      "recall_at_1": 0.9166666666666666,
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "negative_rejections": 3,
+      "negative_queries": 3,
+      "median_query_ms": 320.62,
+      "excluded_protected": 127
+    }
+  },
+  "unseen_controls": {
+    "fixtures": 32,
+    "routine_category_accuracy": 0.8333333333333334,
+    "macro_f1": 0.8493506493506492,
+    "protected_recall": 1.0,
+    "protected_safe_abstention": 1.0,
+    "per_language_accuracy": {
+      "hi": 1.0,
+      "mr": 1.0,
+      "mixed": 0.6666666666666666,
+      "en": 0.6363636363636364
+    }
+  },
+  "speech": {
+    "controlled_fixture": "C:\\Users\\theni\\AppData\\Local\\Temp\\nivaran-asr-smoke.wav",
+    "engine": "faster-whisper:small",
+    "device": "cpu",
+    "real_call": true,
+    "status": "OK",
+    "detected_language": "en",
+    "transcript": "The water pipe near my home is leaking.",
+    "human_wer_cer": "NOT_RUN",
+    "reason": "Consented human audio and UTF-8 reference pairs are unavailable."
+  },
+  "langfuse": {
+    "configured": false,
+    "private_ingestion": "NOT_RUN",
+    "public_signed_out_access": "NOT_RUN"
+  },
+  "resource": {
+    "available_ram_gib": 4.18,
+    "required_ram_gib": 4.0,
+    "gate": "PASS for sequential CPU verification"
+  }
+}

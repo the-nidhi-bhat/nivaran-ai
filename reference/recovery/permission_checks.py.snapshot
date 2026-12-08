@@ -1,0 +1,104 @@
+"""Isolated authorization permission-check interfaces for NIVARAN Workflow V4.0.
+
+Prep-phase design + implementation. Deny-by-default. Server-side evaluation;
+frontend filters are not authorization.
+"""
+from __future__ import annotations
+
+from typing import Any, Dict, Optional
+
+DENY = "DENY"
+ALLOW = "ALLOW"
+
+
+def _actor_active(actor: Dict[str, Any]) -> bool:
+    return actor.get("status") == "ACTIVE"
+
+
+def can_read_grievance(actor: Dict[str, Any], grievance: Dict[str, Any], context: Optional[Dict[str, Any]] = None) -> str:
+    ctx = context or {}
+    if not _actor_active(actor):
+        return DENY
+    role = actor.get("role")
+    rid = grievance.get("id")
+    owner_citizen_id = grievance.get("citizen_id")
+    actor_citizen_id = actor.get("citizen_id")
+    jurisdiction = ctx.get("jurisdiction_geo_ids") or []
+    department_id = ctx.get("department_id")
+    sensitive = bool(grievance.get("sensitive") or ctx.get("sensitive"))
+
+    if role == "CITIZEN":
+        ok = rid is None or (owner_citizen_id == actor_citizen_id)
+        # Citizens may only read their own grievances
+        return ALLOW if ok else DENY
+    if role in ("OFFICER", "SUPERVISOR"):
+        if not jurisdiction:
+            return DENY
+        return ALLOW
+    if role == "ADMIN":
+        return ALLOW
+    if role == "AUDITOR":
+        return ALLOW if ctx.get("read_only") else DENY
+    if role == "SENSITIVE_REVIEWER":
+        return ALLOW if sensitive else DENY
+    return DENY
+
+
+def can_submit_feedback(actor: Dict[str, Any], grievance: Dict[str, Any], context: Optional[Dict[str, Any]] = None) -> str:
+    ctx = context or {}
+    if not _actor_active(actor):
+        return DENY
+    role = actor.get("role")
+    owner_citizen_id = actor.get("citizen_id")
+    if role != "CITIZEN":
+        return DENY
+    ok = grievance.get("citizen_id") == owner_citizen_id
+    return ALLOW if ok else DENY
+
+
+def can_complete_work_order(
+    actor: Dict[str, Any],
+    work_order: Dict[str, Any],
+    context: Optional[Dict[str, Any]] = None,
+    evidence_sufficient: bool = False,
+) -> str:
+    ctx = context or {}
+    if not _actor_active(actor):
+        return DENY
+    role = actor.get("role")
+    if role != "OFFICER":
+        return DENY
+    assigned = str(actor.get("officer_id")) == str(work_order.get("officer_id"))
+    in_jurisdiction = bool(ctx.get("jurisdiction_geo_ids"))
+    if not assigned or not in_jurisdiction:
+        return DENY
+    if not evidence_sufficient:
+        return DENY
+    if work_order.get("sensitive") and ctx.get("human_review_approved") is not True:
+        return DENY
+    return ALLOW
+
+
+def can_export_redacted(actor: Dict[str, Any], context: Optional[Dict[str, Any]] = None) -> str:
+    ctx = context or {}
+    if not _actor_active(actor):
+        return DENY
+    if actor.get("role") in ("OFFICER", "ADMIN"):
+        return ALLOW
+    return DENY
+
+
+def authorize(action: str, actor: Dict[str, Any], resource: Optional[Dict[str, Any]] = None, context: Optional[Dict[str, Any]] = None) -> str:
+    """Generic deny-by-default dispatcher for prep-level checks."""
+    ctx = context or {}
+    if not _actor_active(actor):
+        return DENY
+    if action == "grievance.read":
+        return can_read_grievance(actor, resource or {}, ctx)
+    if action == "grievance.feedback":
+        return can_submit_feedback(actor, resource or {}, ctx)
+    if action == "work_order.complete":
+        return can_complete_work_order(actor, resource or {}, ctx, evidence_sufficient=bool(ctx.get("evidence_sufficient")))
+    if action == "export.redacted":
+        return can_export_redacted(actor, ctx)
+    return DENY
