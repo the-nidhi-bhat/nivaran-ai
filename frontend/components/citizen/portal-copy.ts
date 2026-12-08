@@ -91,7 +91,7 @@ const labels: Record<string, [string, string]> = {
   'Share the consent ID privately with the helper.':['सहमति आईडी सहायक से निजी रूप से साझा करें।','संमती आयडी मदतनीसाला खाजगीपणे द्या.'],
   'Verify or track using your account. Older unowned cases require their private tracking code.':['अपने खाते से सत्यापित करें या स्थिति देखें। पुराने बिना खाते के मामलों में निजी ट्रैकिंग कोड चाहिए।','खात्याने पडताळा किंवा स्थिती पाहा. खात्याशिवाय दाखल जुन्या तक्रारींना खाजगी क्रमांक लागतो.'],
   'Search and filters':['खोज और फ़िल्टर','शोध आणि गाळणी'],
-  'Search this page':['इस पृष्ठ पर खोजें','या पानावर शोधा'],
+  'Search my grievances':['मेरी शिकायतें खोजें','माझ्या तक्रारी शोधा'],
   'Grievance ID, category or location':['शिकायत आईडी, श्रेणी या स्थान','तक्रार आयडी, वर्ग किंवा ठिकाण'],
   'Search covers the currently loaded page. The backend does not expose server-side grievance search.':['खोज वर्तमान में लोड किए गए पृष्ठ तक सीमित है। सर्वर-साइड शिकायत खोज उपलब्ध नहीं है।','शोध सध्या लोड झालेल्या पानापुरता आहे. सर्व्हर-साइड तक्रार शोध उपलब्ध नाही.'],
   'All statuses':['सभी स्थितियाँ','सर्व स्थिती'],

@@ -3531,6 +3531,10 @@ def create_app(db_path=None,data_dir=None):
                 f'FROM notifications WHERE grievance_id IN ({placeholders})'
             )
             params = sorted(allowed_ids)
+            if actor.role == 'citizen':
+                query += " AND channel='citizen_portal'"
+            elif actor.role in ('officer', 'regional_admin'):
+                query += " AND channel!='citizen_portal'"
             if channel:
                 query += ' AND channel = ?'
                 params.append(channel)

@@ -247,13 +247,15 @@ def test_assignment_completion_evidence_and_corrective_action_are_persisted(clie
         headers=transfer_officer,
     )
     assert notifications.status_code == 200
+    assert notifications.json()["notifications"] == []
+    citizen_updates = client.get("/api/notifications?channel=citizen_portal", headers=citizen)
+    notification_id = citizen_updates.json()["notifications"][0]["notification_id"]
     ack = client.post(
-        f"/api/officer/notifications/{notifications.json()['notifications'][0]['notification_id']}/acknowledge",
+        f"/api/officer/notifications/{notification_id}/acknowledge",
         headers=transfer_officer,
         json={"note": "The operational update was reviewed."},
     )
-    assert ack.status_code == 200, ack.text
-    assert ack.json()["acknowledged"] is True
+    assert ack.status_code == 403, ack.text
 
 
 def test_incident_status_update_preserves_individual_grievance_workflows(client):
@@ -315,6 +317,12 @@ def test_auditor_and_out_of_scope_staff_cannot_use_mutation_routes(client):
             "SELECT work_order_id FROM work_orders WHERE grievance_id=?",
             (case["grievance_id"],),
         ).fetchone()["work_order_id"]
+    updates = client.get("/api/notifications", headers=citizen).json()["notifications"]
+    assert updates
+    for prefix in ("/api/notifications", "/api/officer/notifications"):
+        response = client.post(f"{prefix}/{updates[0]['notification_id']}/acknowledge",
+                               headers=auditor, json={})
+        assert response.status_code == 403
     for headers in (auditor, other_officer):
         response = client.post(
             f"/api/officer/work-orders/{order_id}/evidence",

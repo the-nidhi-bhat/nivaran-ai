@@ -510,3 +510,11 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - Complete backend suite with E5 disabled: 327 passed, 3 skipped, 1 failed.
 - Failure: `test_retrieval.py::test_repeated_index_loading_uses_cache` requires live E5 and raises `ModelUnavailable` when E5 is disabled. Available RAM was below the 4 GiB gate, so no heavy model process was started.
 - Voice WER/CER, public observability and live E5/hybrid evidence remain external/resource blockers.
+
+### 2026-12-08 Recipient authorization, search and cache verification
+- Production /login and API OpenAPI probes returned HTTP 200. Chromium signed in through the existing four accounts and reached /citizen/dashboard, /officer, /admin and /auditor. No page errors, console errors or HTTP responses >=400 were observed during these sign-ins.
+- Available memory measured 2.43 GiB. Live E5, Qwen and Whisper were deferred under the 4 GiB gate.
+- The approved geography asset measured 408752128 bytes with SHA-256 c09502915ec2c572b2f6e56b374778cc9fc78090d23a6bbda12fc5c7afdf197e. Read-only SQL counted 36 active regions, 790 districts, 7112 subdistricts and 690195 localities. All four child-parent reference checks returned zero dangling non-null references.
+- Connected citizen history search to the authorized server search route. Citizen inbox queries enforce citizen_portal and staff feeds exclude that channel. The auditor feed remains a scoped read-only inspection view. Acknowledgment is per notification, including one shared operational acknowledgment for the eligible team.
+- Isolated officer operations, citizen portal and cache regression selection: 10 passed in 97.26s. Follow-up test explicitly denying auditors both acknowledgment paths: 1 passed in 17.42s. The cache test fails if a persisted hit re-encodes the corpus.
+- Frontend typecheck passed. Isolated production build generated 23 pages. These build checks preceded the final search debounce, localization and citizen action-error handling edits. The live operator build and demo case database were preserved.

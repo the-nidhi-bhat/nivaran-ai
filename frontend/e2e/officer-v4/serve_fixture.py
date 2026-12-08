@@ -11,7 +11,7 @@ sys.path.insert(0, str(root / 'backend'))
 out = root / 'test-results' / ('officer-v4-' + secrets.token_hex(4))
 out.mkdir(parents=True)
 geography = out / 'geography.sqlite3'
-os.environ.update(NIVARAN_CORS_ORIGINS='http://127.0.0.1:3000',
+os.environ.update(NIVARAN_CORS_ORIGINS='http://127.0.0.1:3000,http://127.0.0.1:3100',
                   NATIONAL_DB_PATH=str(geography), NIVARAN_DB_PATH=str(out / 'demo.sqlite3'),
                   NIVARAN_RESOLUTION_EVIDENCE='{"C017":["text"]}', NIVARAN_LLM_PROVIDER='none', HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',
                   NIVARAN_AUTH_BOOTSTRAP_TOKEN=secrets.token_urlsafe(40))

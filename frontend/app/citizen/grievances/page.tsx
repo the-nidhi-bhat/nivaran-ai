@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import CitizenShell from '@/components/citizen/CitizenShell';
 import {useCitizenPortalCopy} from '@/components/citizen/portal-copy';
 import {useResource} from '@/components/account/use-resource';
@@ -9,7 +9,7 @@ import {Alert, Badge, Button, Card, EmptyState, Field, Skeleton} from '@/compone
 import {ApiError, request, type Category} from '@/lib/api';
 import {categoryName} from '@/lib/category-name';
 import {stages, langIndex} from '@/lib/citizen-copy';
-import {citizenRead, citizenStatuses, type CitizenCase, type GrievancePage} from '@/lib/citizen-portal';
+import {citizenRead, citizenStatuses, type GrievancePage} from '@/lib/citizen-portal';
 import type {Account} from '@/lib/account';
 
 const PAGE_SIZE = 10;
@@ -32,11 +32,11 @@ function Grievances({token, user, expire}: {token: string; user: Account; expire
 
   const load = useCallback((signal: AbortSignal) => citizenRead<GrievancePage>(
     token,
-    `/api/citizen/grievances?limit=${PAGE_SIZE}&page=${page}${status ? `&status=${encodeURIComponent(status)}` : ''}`,
+    `${query.trim() ? '/api/grievances/search?q=' + encodeURIComponent(query.trim()) + '&' : '/api/citizen/grievances?'}limit=${PAGE_SIZE}&page=${page}${status ? `&status=${encodeURIComponent(status)}` : ''}`,
     signal,
-  ), [token, page, status, retry]);
+  ), [token, page, status, query, retry]);
   const categories = useResource(useCallback((signal: AbortSignal) => readCategories(signal), []));
-  const result = useResource(load);
+  const result = useResource(load, query.trim() ? 200 : 0);
   const unauthorized = result?.error instanceof ApiError && result.error.status === 401;
   useEffect(() => {if (unauthorized) expire();}, [unauthorized, expire]);
 
@@ -47,14 +47,6 @@ function Grievances({token, user, expire}: {token: string; user: Account; expire
   };
 
   const cases = result?.data?.cases ?? [];
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return cases;
-    return cases.filter(item => [
-      item.grievance_id, item.status, item.category_id, item.broad_location, item.description, categoryNameFor(item.category_id),
-    ].filter(Boolean).join(' ').toLowerCase().includes(needle));
-  }, [cases, query, categories?.data, locale]);
-
   function changeStatus(value: string) {
     setStatus(value);
     setPage(1);
@@ -68,11 +60,10 @@ function Grievances({token, user, expire}: {token: string; user: Account; expire
 
     <Card title={t('Search and filters')} id="grievance-filters">
       <div className="citizen-form">
-        <Field label={t('Search this page')}>
-          <input value={query} onChange={event => setQuery(event.target.value)}
+        <Field label={t('Search my grievances')}>
+          <input value={query} onChange={event => {setQuery(event.target.value); setPage(1);}}
             placeholder={t('Grievance ID, category or location')} maxLength={120}/>
         </Field>
-        <p>{t('Search covers the currently loaded page. The backend does not expose server-side grievance search.')}</p>
         <Field label={t('Status')}>
           <select value={status} onChange={event => changeStatus(event.target.value)}>
             <option value="">{t('All statuses')}</option>
@@ -86,9 +77,9 @@ function Grievances({token, user, expire}: {token: string; user: Account; expire
       {!result ? <Skeleton label={t('Loading results.')}/> : result.error ?
         <Alert error>{t(result.error instanceof ApiError && result.error.status === 403 ? 'You do not have access to this portal.' : 'The service could not complete the request. Try again.')}
           <Button onClick={() => setRetry(value => value + 1)}>{t('Retry')}</Button></Alert> :
-        !filtered.length ? <EmptyState>{cases.length ? t('No records match this search.') : t('No records found.')}</EmptyState> :
+        !cases.length ? <EmptyState>{query.trim() ? t('No records match this search.') : t('No records found.')}</EmptyState> :
         <ul className="citizen-list">
-          {filtered.map(item => (
+          {cases.map(item => (
             <li key={item.grievance_id}>
               <strong>{item.grievance_id}</strong>
               <Badge tone={item.status === 'CLOSED' ? 'green' : item.status === 'AWAITING_CITIZEN' || item.status === 'PARTIALLY_RESOLVED' ? 'amber' : 'neutral'}>

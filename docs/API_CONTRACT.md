@@ -315,3 +315,11 @@ Draft creation, editing and confirmation return 422 when a recognized protected 
 Administrator bootstrap has a separate per-client attempt budget. The sixth attempt within the 15-minute window receives 429 and a Retry-After header.
 
 POST requests under `/api/intake/` and `/api/agent/` accept at most 128 KiB per request body. Larger bodies receive 413 before JSON parsing.
+
+### Notification recipients and citizen history search
+
+The citizen history page uses authenticated GET /api/grievances/search for text searches. The server scopes the rows to the caller and filters before pagination. Empty searches use the existing citizen history route.
+
+GET /api/notifications returns case-scoped citizen_portal records to citizens. Officer and regional administrator feeds omit citizen_portal. Auditors may inspect notifications for authorized cases. POST /api/notifications/{notification_id}/acknowledge accepts the owning citizen for citizen_portal and authorized operational staff for sla_rescue. The officer-specific acknowledgment route applies the same channel rule and requires an officer or regional administrator. Auditors receive 403 on both mutations. Other channels are read-only through these endpoints.
+
+Acknowledgment state belongs to the notification. The first authorized caller records the action. The same caller can retry idempotently. A different eligible operational user receives 409 after the alert has been acknowledged.

@@ -50,7 +50,7 @@ export default function NotificationsPanel({token, grievanceId, canOpen, onSelec
           <td><Badge tone={row.state.toUpperCase() === 'ACKNOWLEDGED' ? 'green' : 'neutral'}>{t(row.state)}</Badge></td>
           <td><div className="operation-links">
             {canOpen(row.grievance_id) && <Button onClick={() => onSelectCase(row.grievance_id)}>{t('View')}</Button>}
-            {row.state.toUpperCase() === 'PENDING' && <Button disabled={busy}
+            {row.channel === 'sla_rescue' && row.state.toUpperCase() === 'PENDING' && <Button disabled={busy}
               aria-label={`${t('Acknowledge')} · ${row.notification_id}`}
               onClick={() => void run(() => officerPost<{acknowledged: boolean}>(
                 `/api/officer/notifications/${encodeURIComponent(row.notification_id)}/acknowledge`, token, {},

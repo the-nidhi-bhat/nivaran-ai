@@ -32,6 +32,7 @@ function Notifications({token, expire}: {token: string; expire: () => void}) {
   const {t, date, number} = useCitizenPortalCopy();
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
+  const [actionFailed, setActionFailed] = useState(false);
   const [acknowledging, setAcknowledging] = useState('');
   const load = useCallback((signal: AbortSignal) => citizenRead<{notifications: CitizenNotification[]}>(
     token, '/api/notifications?channel=citizen_portal', signal,
@@ -55,6 +56,7 @@ function Notifications({token, expire}: {token: string; expire: () => void}) {
     </header>
 
     <Card title={t('Notifications')} id="citizen-notifications">
+      {actionFailed && <Alert error>{t('The service could not complete the request. Try again.')}</Alert>}
       {!result ? <Skeleton label={t('Loading results.')}/> : result.error ?
         <Alert error>{t(result.error instanceof ApiError && result.error.status === 403 ? 'You do not have access to this portal.' : 'The service could not complete the request. Try again.')}
           <Button onClick={() => setRetry(value => value + 1)}>{t('Retry')}</Button></Alert> :
@@ -62,14 +64,19 @@ function Notifications({token, expire}: {token: string; expire: () => void}) {
         <ul className="citizen-list">
           {visible.map(item => (
             <li key={item.notification_id}>
-              <Badge tone={item.state === 'PENDING' ? 'amber' : 'neutral'}>{t('Delivery')}: {item.state}</Badge>
+              <Badge tone={item.channel === 'citizen_portal' && item.state === 'PENDING' ? 'amber' : 'neutral'}>{t('Delivery')}: {item.state}</Badge>
               <span>{t(eventLabel(item.event_key))}</span>
               <Link href={`/track?case=${encodeURIComponent(item.grievance_id)}`}>{item.grievance_id}</Link>
               <span>{date(item.created_at)}</span>
-              {item.state === 'PENDING' && <Button disabled={acknowledging === item.notification_id} onClick={() => {
+              {item.channel === 'citizen_portal' && item.state === 'PENDING' && <Button disabled={Boolean(acknowledging)} onClick={() => {
+                setActionFailed(false);
                 setAcknowledging(item.notification_id);
                 void acknowledgeCitizenNotification(token, item.notification_id)
                   .then(() => setRetry(value => value + 1))
+                  .catch(error => {
+                    if (error instanceof ApiError && error.status === 401) expire();
+                    else setActionFailed(true);
+                  })
                   .finally(() => setAcknowledging(''));
               }}>{t('Mark as read')}</Button>}
             </li>

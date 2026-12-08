@@ -27,17 +27,26 @@ test('citizen phase 2 modules use recorded backend data end to end', async ({pag
   await page.getByLabel('Status').selectOption('AWAITING_CITIZEN');
   await expect(page.getByText(/Total recorded grievances:/)).toBeVisible();
   await page.getByLabel('Status').selectOption('');
-  await page.getByLabel('Search this page').fill(firstId);
+  const searchResponse = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/grievances/search' && url.searchParams.get('q') === firstId;
+  });
+  await page.getByLabel('Search my grievances').fill(firstId);
+  expect((await searchResponse).status()).toBe(200);
   await expect(page.getByText(firstId, {exact: true})).toBeVisible();
-  await page.getByLabel('Search this page').fill('zzz-no-match');
+  await page.getByLabel('Search my grievances').fill('zzz-no-match');
   await expect(page.getByText('No records match this search.')).toBeVisible();
-  await page.getByLabel('Search this page').fill('');
+  await page.getByLabel('Search my grievances').fill('');
   await expect(page.getByRole('status').filter({hasText: /Page 1 \//})).toBeVisible();
 
   await nav.getByRole('link', {name: 'Notifications'}).click();
   await expect(page).toHaveURL('/citizen/notifications');
   await expect(page.getByRole('heading', {name: 'Notification center'})).toBeVisible();
-  await expect(page.getByText('Citizen acknowledgement is not yet supported by the backend. Updates are shown as recorded.')).toBeVisible();
+  const ackResponse = page.waitForResponse(response => response.url().endsWith('/acknowledge'));
+  await page.getByRole('button', {name: 'Mark as read'}).first().click();
+  expect((await ackResponse).status()).toBe(200);
+  await page.reload();
+  await expect(page.getByText('Delivery: ACKNOWLEDGED').first()).toBeVisible();
   await expect(page.getByRole('link', {name: /NIV-/}).first()).toBeVisible();
 
   await nav.getByRole('link', {name: 'Profile and Settings'}).click();
