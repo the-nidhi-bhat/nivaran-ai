@@ -1,14 +1,14 @@
 # NIVARAN AI — Every Voice Deserves Resolution
 
-**HackFusion 4.0 · Team-ready starter · 27 November 2026**
+**HackFusion 4.0 · Team vOX4RA · Integrated local demonstration**
 
-> An accessible grievance-reporting experience connected to a policy-safe, auditable mock resolution workflow. **This is a technical starter with a real deterministic vertical slice—not a finished autonomous AI system or a live government service.** All provided HackFusion data is synthetic.
+> NIVARAN tracks a complaint from a citizen-confirmed draft through officer evidence, corrective work and fresh citizen verification. Four role-specific portals use a local FastAPI service and SQLite. All demonstration grievances are synthetic.
 
 ## Scope: Nanded now; district-configurable for later expansion
 
 The three organizer-supplied CSVs are **not all-India grievance data**. They contain a synthetic district-level illustration covering 16 named talukas in the Nanded area of Maharashtra: 30 grievance category/subcategory rows, 800 sample historical grievances and 20 mock departments. Use that exact demo region for truthful screenshots and evaluation. The technical architecture does not depend on Nanded-specific conditionals: additional regions would require approved new datasets, jurisdiction policy, SLAs, languages, and service integrations. No production government routing is implied. See [Scope](docs/PRODUCT_SCOPE.md).
 
-## What actually works in this starter
+## Integrated capabilities
 
 | Capability | Current state | What it does |
 |---|---|---|
@@ -17,15 +17,15 @@ The three organizer-supplied CSVs are **not all-India grievance data**. They con
 | Policy and protected handling | **WORKING** | Deterministic safety flags from dataset; never auto-close sensitive cases |
 | Mock routing / work orders | **WORKING** | Creates persisted mock work orders, local audit events; **no real messages** |
 | ProofLock baseline | **WORKING** | Blocks early close; requires officer completion assertion + citizen confirmation; disputes reopen |
-| Officer case queue | **PARTIAL** | Backend bearer sessions enforce role, department, ownership and geographic scope; frontend login/provisioning integration remains pending |
+| Officer case queue | **BROWSER VERIFIED** | Officer login, scoped queue, assignment, evidence upload and corrective work |
 | RootCause Radar | **BASELINE** | Human-review candidates combine multilingual semantic similarity, validated geography, category and time; tiny synthetic controls are not validated duplicate accuracy |
 | SLA Rescue | **BASELINE** | Explainable, jurisdiction-scoped deterministic risk heuristic and idempotent scan; not trained or calibrated |
 | Case Memory | **BASELINE** | Shared E5/BM25 hybrid retrieval with protected-record exclusion; BM25 fallback is explicit and development thresholds are not production-calibrated |
 | NIVARAN Setu | **BASIC** | Cached PWA shell for production builds and IndexedDB **text draft** save/resume; manual confirmation after reconnection; no encrypted offline audio |
-| NIVARAN Saathi | **UI-ONLY** | Assistance and consent affordances; verified helper roles pending |
+| NIVARAN Saathi | **BROWSER VERIFIED** | Consented assistance creates an owner-only server draft; citizen confirmation remains required |
 | Three-language access | **PARTIAL** | English/Hindi/Marathi core strings and language picker; end-to-end translation QA needed |
 | Multilingual voice and speech | **PARTIAL** | Consent-based `/api/voice/transcribe` uses cached local faster-whisper with editable output and manual fallback; human WER/CER remains unmeasured pending consented recordings or a successful licensed sample run |
-| LangGraph / external observability | **PARTIAL** | Durable LangGraph workflow, sanitized local traces, request-scoped trace IDs, and optional Langfuse export are implemented; no Langfuse account is configured, no public trace is verified, and cross-request lifecycle correlation remains incomplete |
+| LangGraph / external observability | **PARTIAL** | Durable LangGraph workflow, sanitized local traces, correlated confirmation and feedback, and optional private Langfuse export are implemented. Signed-out public trace access remains unverified |
 | Image proof analysis / nationwide deployment | **NOT CONNECTED** | Research and future design, never presented as verified capability |
 
 **Three mandatory demo scenarios:** (1) routine case with allowed workflow and ProofLock, (2) protected sensitive case forced to human review, (3) duplicate/likely-SLA-breach scenario with individual ticket IDs. Observability live link must be added before final submission. Consult the event portal for exact selection-stage requirements.
@@ -119,8 +119,8 @@ Linux/macOS substitute `PYTHONPATH=backend python -m pytest backend/tests -q`.
 ### Test the complete routine path
 
 1. At `/citizen`, select demo category `C028` and submit a text draft, then **confirm** it.
-2. Save the returned private tracking token. It is needed for `/track`.
-3. Use an authenticated, explicitly provisioned officer or regional administrator session to load only its authorized queue. The current frontend login/provisioning flow is not yet integrated.
+2. Open the receipt in the owning account. Anonymous tracking uses the private receipt token.
+3. Use an authenticated, explicitly provisioned officer or regional administrator session to load only its authorized queue. Staff provisioning and portal login have been exercised in Chromium.
 4. Attempt citizen `Yes, fixed` before work completion: ProofLock refuses.
 5. Officer records a meaningful work-completion **assertion** (not independently verified repair proof).
 6. Citizen confirms fixed; only an eligible routine case closes. A citizen dispute instead reopens.
@@ -141,6 +141,14 @@ Linux/macOS substitute `PYTHONPATH=backend python -m pytest backend/tests -q`.
 
 The **private `NIVARAN-TEAM-VAULT` Obsidian repo remains separate**. It contains internal planning and teammate-specific notes and should not be copied into the public code repository. This package contains only team-shareable product specifications and reference sources. No `.git` folder is included so it can be extracted **directly into your existing cloned code repo**. Inspect changes before committing; do not replace newer work on remote branches.
 
-## What has not been verified
+## Release evidence
 
-The complete backend regression suite passed 308 tests in the isolated local Python 3.11 environment on 6 December 2026; the later native structured-output correction passed its focused 82-test suite. The frontend production build also passed. A separate development-server smoke check returned HTTP 200 for all 14 implemented Next.js routes. On 7 December, the candidate development frontend and API ran the QA worktree's 34-test Playwright suite: 5 passed, 23 failed and 6 were skipped, so functional browser acceptance is not complete and this is not a 41-view pass. Genuine human-speech WER/CER, authorized Langfuse ingestion and signed-out public trace access, calibrated SLA prediction, and a complete multi-request public trace remain unverified. Langfuse setup and local-only voice recording instructions are in `docs/LANGFUSE_SETUP.md` and `docs/HUMAN_VOICE_PROTOCOL.md`. See `docs/TEST_REPORT.md` for the exact checked status when this ZIP was built.
+The integrated browser rehearsal covered a new complaint, two officer repairs, two PDF uploads, owner-only downloads, rejection under the original grievance ID and fresh citizen verification. Regional administration, auditor restrictions, Setu retry and Saathi draft preparation have separate browser evidence. The local demo database and credential vault stay outside Git.
+
+- [Execution ledger](EXECUTION_LEDGER.md)
+- [Release acceptance matrix](docs/V4_MASTER_ACCEPTANCE_MATRIX.md)
+- [Six-slide handover and timed English narration](docs/V4_PPT_EVIDENCE_HANDOVER.md)
+- [Private Langfuse setup](docs/LANGFUSE_SETUP.md)
+- [Consented human voice evaluation](docs/HUMAN_VOICE_PROTOCOL.md)
+
+Live model acceptance, public observability, independent scoring and publication are subject to the gates in the matrix.

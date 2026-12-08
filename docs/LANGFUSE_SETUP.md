@@ -18,19 +18,11 @@ switch is only honored by an explicitly marked synthetic smoke trace.
    The following prompts keep the secret out of shell command history:
 
 ```powershell
-$env:LANGFUSE_PUBLIC_KEY = Read-Host "Langfuse project public key"
-$secret = Read-Host "Langfuse project secret key" -AsSecureString
-$secretPtr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
-try {
-    $env:LANGFUSE_SECRET_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($secretPtr)
-} finally {
-    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($secretPtr)
-}
-$env:LANGFUSE_BASE_URL = "https://cloud.langfuse.com"
-$env:LANGFUSE_TRACE_PUBLIC = "0"
+$projectHost = Read-Host "HTTPS base URL shown in your Langfuse project settings"
+.\scripts\Initialize-PrivateLangfuse.ps1 -ProjectBaseUrl $projectHost
 ```
 
-Replace the base URL with the project region's host if it differs. These keys
+The script sets process environment variables for the backend started from this shell. These keys
 authorize the application to ingest into that project; they do not prove that
 the application has created a trace.
 
@@ -46,8 +38,7 @@ the application has created a trace.
    contain complaint text, transcripts, audio, bearer/tracking tokens, raw
    evidence, protected identity details, or hidden reasoning.
 4. Treat an SDK flush as submission only, not as proof of Langfuse receipt.
-   Verify receipt in the project UI. This integration does not yet correlate
-   every step of a multi-request case lifecycle into one end-to-end trace.
+   Verify receipt in the project UI. The confirmation and feedback requests for a case share an opaque trace ID. Inspect both observations before reporting lifecycle correlation.
 
 ## Optional public smoke link
 

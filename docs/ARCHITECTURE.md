@@ -1,26 +1,30 @@
-# Architecture — gradual move from tested mock to agentic system
+# Architecture — integrated local demonstration
 
 ```mermaid
 flowchart TD
   U[Citizen/Assisted User] --> PWA[Next.js PWA: accessible text, local drafts]
   Officer[Authorized demo officer] --> Panel[Officer command UI]
   PWA --> API[FastAPI DTO + token auth]
+  Admin[Regional admin] --> API
+  Auditor[Read-only auditor] --> API
+  API --> Geo[(Read-only nationwide geography)]
+  API --> Media[(Authorized versioned evidence)]
   Panel --> API
-  API --> DB[(SQLite mock -> Postgres later)]
+  API --> DB[(SQLite operational database)]
   API --> Gate[Pure Python Category Master policy gate]
   Gate --> Actions[Idempotent work order actions]
   Actions --> DB
-  API --> Lookup[Case Memory: lexical now / embeddings later]
+  API --> Lookup[Case Memory: E5 and BM25 with explicit fallback]
   Lookup --> DB
   API --> Radar[RootCause Radar candidate groups]
   Radar --> DB
-  API --> SLA[SLA Rescue: due-date now / model later]
+  API --> SLA[SLA Rescue: scoped risk and deadline scan]
   SLA --> DB
   Actions --> Proof[ProofLock: completion + citizen response]
   Proof --> DB
-  API --> Audit[Local audit events; privacy-safe Langfuse later]
+  API --> Audit[Local audit events and optional sanitized Langfuse export]
   Audit --> DB
-  Later[LangGraph agent coordination FUTURE] -.-> Gate
+  Later[LangGraph checkpointed workflow] -.-> Gate
   Later -.-> Lookup
   Later -.-> Actions
 ```
@@ -41,7 +45,9 @@ stateDiagram-v2
   ASSIGNED --> REOPENED: citizen disputes
   AWAITING_CITIZEN --> REOPENED: citizen disputes
   HUMAN_REVIEW --> HUMAN_REVIEW: no automatic closure
-  REOPENED --> REOPENED: requires authorized rework
+  REOPENED --> ASSIGNED: authorized corrective work order
+  AWAITING_CITIZEN --> PARTIALLY_RESOLVED: citizen reports partial repair
+  PARTIALLY_RESOLVED --> ASSIGNED: corrective action
 ```
 
 ## Data join keys

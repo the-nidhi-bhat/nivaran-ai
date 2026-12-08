@@ -535,3 +535,8 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - Chromium selected Maharashtra (27), Nanded (485), Ardhapur (4099), Ahmadpur (D) (VILLAGE:544648) via the production form, including pagination. The selected breadcrumb showed all four levels.
 - Verified the private voice-pilot directory under LOCALAPPDATA was absent. One synthetic en-water WAV is available for functional ASR. Available RAM measured 0.85 GiB with active tests. No heavy model call, human WER/CER, credential value or public trace result was recorded.
 - Added process-only masked Langfuse configuration, SDK correlation and local-only human speech evaluation. Trace correlation and sanitization tests: 2 passed in 21.66s.
+
+### 2026-12-08 Release runtime and branch verification
+- Refreshed the operator demo using the existing four-account SQLite database after the execution host lost its listeners. SQLite quick_check returned ok. The rebuilt production UI and API returned HTTP 200, and all four roles signed in. A real query from the citizen history page reached the updated API and returned 200.
+- Global Python dependency audit found 60 advisory entries in five shared packages. The isolated .venv-v4 used by the live API was separately audited with pip-audit --path .venv-v4/Lib/site-packages and reported no known vulnerabilities. Shared machine packages were not modified.
+- Git confirmed remote main 5b6b7645ab1ae3fc0299a3604b3b949e888143b8 and authoritative frontend a07e68a8ed581e971311105ad7936720e38ae1b0. The integrated branch had no remote ref. The baseline fallback suite completed with 328 passed and 3 skipped before the final evidence and telemetry changes. Final regression is being collected with a private JUnit report.
