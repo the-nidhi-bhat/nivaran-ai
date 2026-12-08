@@ -2106,6 +2106,17 @@ def create_app(db_path=None,data_dir=None):
             deadline = con.execute("""SELECT v.work_order_id,v.due_at FROM work_orders w
                 LEFT JOIN prooflock_verification_v1 v USING(work_order_id)
                 WHERE w.grievance_id=? ORDER BY w.created_at DESC,w.rowid DESC LIMIT 1""", (gid,)).fetchone()
+            if actor is not None and actor.role == 'citizen' and row['owner_user_id'] == actor.user_id:
+                info['repair_evidence'] = [dict(item) for item in con.execute(
+                    """SELECT evidence_id, work_order_id, evidence_type, caption, created_at
+                       FROM work_order_evidence WHERE grievance_id=? ORDER BY created_at, rowid""", (gid,)
+                )]
+                info['repair_files'] = [dict(item) for item in con.execute(
+                    """SELECT r.evidence_id, r.version, r.work_order_id FROM private_evidence_refs_v1 r
+                       JOIN users u ON u.user_id=r.owner
+                       WHERE r.grievance_id=? AND r.work_order_id IS NOT NULL AND u.role IN ('officer','regional_admin')
+                       ORDER BY r.rowid""", (gid,)
+                )]
             info["resolution_contract"] = {
                 "category_id": row["category_id"],
                 "department_id": row["department_id"],
@@ -2453,7 +2464,8 @@ def create_app(db_path=None,data_dir=None):
                     row for row in visible
                     if needle in str(row['grievance_id']).casefold()
                     or needle in str(row['category_id']).casefold()
-                    or needle in str(row['broad_location']).casefold()
+                    or (not (row['sensitive'] or row['identity_hiding'])
+                        and needle in str(row['broad_location']).casefold())
                     or needle in str(row['status']).casefold()
                     or (
                         not row['sensitive'] and not row['identity_hiding']
@@ -2498,12 +2510,16 @@ def create_app(db_path=None,data_dir=None):
                 placeholders = ','.join('?' for _ in ids)
                 orders = [dict(row) for row in con.execute(
                     f'''SELECT work_order_id, grievance_id, department_id, state,
-                               completion_note, officer_verified, completed_at, created_at
+                               assigned_to_user_id, completion_note, officer_verified, completed_at, created_at
                         FROM work_orders WHERE grievance_id IN ({placeholders})
                         ORDER BY created_at DESC''',
                     ids,
                 )]
                 for order in orders:
+                    assignee = order.pop('assigned_to_user_id')
+                    if actor.role in ('officer', 'regional_admin'):
+                        order['is_assigned'] = assignee is not None
+                        order['is_assigned_to_me'] = assignee == actor.user_id
                     case = visible_by_id[order['grievance_id']]
                     if case['sensitive'] or case['identity_hiding']:
                         order.pop('completion_note', None)

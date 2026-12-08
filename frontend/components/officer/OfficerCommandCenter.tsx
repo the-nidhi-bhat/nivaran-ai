@@ -159,7 +159,7 @@ export default function OfficerCommandCenter() {
   const pendingOrders = authorizedQueue?.work_orders.filter(order => order.state !== 'COMPLETED');
   const assignedCases = new Set(authorizedQueue?.cases.filter(record => record.status === 'ASSIGNED').map(record => record.grievance_id));
   const inProgress = pendingOrders && new Set(pendingOrders.filter(order =>
-    order.assigned_to_user_id != null && assignedCases.has(order.grievance_id),
+    order.is_assigned && assignedCases.has(order.grievance_id),
   ).map(order => order.grievance_id)).size;
   const metrics = [
     {label: 'Assigned grievances', value: count('ASSIGNED'), Icon: ClipboardList, action: () => openQueue('All grievances', 'ASSIGNED'), tone: 'blue'},

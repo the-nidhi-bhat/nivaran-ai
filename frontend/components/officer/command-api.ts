@@ -17,7 +17,7 @@ export type Dashboard = {
   pending_notification_count: number;
   workload: {assigned_to_me: number; unassigned: number};
 };
-export type QueueOrder = OfficerQueue['work_orders'][number] & {assigned_to_user_id?: number | null};
+export type QueueOrder = OfficerQueue['work_orders'][number] & {is_assigned?: boolean; is_assigned_to_me?: boolean; assigned_to_user_id?: number | null};
 export type QueuePage = OfficerQueue & {
   work_orders: QueueOrder[];
   pagination: {page: number; limit: number; total: number};

@@ -24,3 +24,7 @@ Use the existing official presentation. The screenshots linked here were capture
 | 3:30–4:00 | Regional administrator opens Escalations, uses the actual clock, persists the scan, then opens Notifications. | “The administrator can record an SLA escalation and acknowledge the team alert. Acknowledgment leaves the grievance outcome intact.” |
 
 Rehearse the same-ID rejection sequence on the intended build before recording. If a test service is unavailable, use the labeled capture for that screen. Keep tracking tokens, recovery codes, credentials and private evidence outside the recording. Show the public trace only after verifying anonymous access to a sanitized synthetic trace. This handover supplies slide content and narration; recording and official-template approval remain operator milestones.
+
+## Additional recording evidence
+
+The isolated cross-portal recording rehearsal passed with two PDF uploads, two citizen downloads and denial to another citizen. The officer walkthrough also produced the [dashboard](demo-evidence/desktop-dashboard.png), [work orders](demo-evidence/work-orders.png), [ProofLock](demo-evidence/prooflock.png), [human review](demo-evidence/human-review.png), [SLA Rescue](demo-evidence/sla-rescue.png) and [Trust Trail](demo-evidence/trust-trail.png) captures.

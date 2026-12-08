@@ -25,7 +25,7 @@ async function signIn(page:Page, account:{username:string;password:string}){
   await expect(page.getByRole('heading',{name:'Citizen dashboard'})).toBeVisible();
 }
 
-test('public navigation, citizen dashboard, easy and normal reporting through a verified receipt',async({page,request})=>{
+test('public navigation, citizen dashboard, easy and normal reporting through a verified receipt and corrective repair',async({page,request,browser})=>{
   test.setTimeout(90000);
   await page.setViewportSize({width:1440,height:1000});
   await page.goto('/');
@@ -92,6 +92,85 @@ test('public navigation, citizen dashboard, easy and normal reporting through a 
   await expect(page).toHaveURL('/track?case='+ref);
   await page.locator('form').getByRole('button').first().click();
   await expect(page.getByRole('heading',{name:ref,exact:true})).toBeVisible();
+
+  const fixture = JSON.parse(readFileSync(process.env.PHASE1_FIXTURE!, 'utf8'));
+  const officer = await browser.newPage({viewport: {width: 1672, height: 941}});
+  try {
+    await officer.goto(new URL('/login', page.url()).href);
+    await officer.getByLabel('Username or email').fill(fixture.officer);
+    await officer.getByLabel('Password', {exact: true}).fill(fixture.password);
+    await officer.getByRole('button', {name: 'Sign in', exact: true}).click();
+    await officer.waitForURL('**/officer');
+
+    const openWork = async () => {
+      await officer.locator('.command-sidebar nav').getByRole('link', {name: 'Work Orders', exact: true}).click();
+      await officer.getByRole('combobox', {name: 'Select grievance'}).selectOption(ref);
+      await expect(officer.locator('.operational-workspace')).toContainText(ref);
+    };
+    const fileBytes = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF');
+    let attachment: {evidence_id: string; version: number};
+    const recordRepair = async (caption: string) => {
+      await openWork();
+      await officer.getByLabel('Resolution evidence file').setInputFiles({
+        name: 'repair.pdf', mimeType: 'application/pdf', buffer: fileBytes,
+      });
+      const upload = officer.waitForResponse(r => new URL(r.url()).pathname === '/api/private-evidence/cases/' + ref);
+      await officer.getByRole('button', {name: 'Upload resolution evidence', exact: true}).click();
+      const uploaded = await upload;
+      expect(uploaded.status()).toBe(201);
+      attachment = await uploaded.json();
+      await officer.getByLabel('Evidence caption', {exact: true}).fill(caption);
+      await officer.getByRole('button', {name: 'Record evidence metadata', exact: true}).click();
+      await expect(officer.getByText(caption, {exact: true}).first()).toBeVisible();
+      await officer.getByLabel('Completion note', {exact: true}).fill(caption);
+      const completed = officer.waitForResponse(r => r.url().endsWith('/complete') && r.request().method() === 'POST');
+      await officer.getByRole('button', {name: 'Record completion assertion', exact: true}).click();
+      expect((await completed).status()).toBe(200);
+    };
+    const verdict = async (resolved: boolean) => {
+      await page.reload();
+      await page.locator('form').getByRole('button').first().click();
+      await expect(page.getByRole('heading', {name: 'Has your problem been fixed?'})).toBeVisible();
+      await expect(page.getByText(resolved ? /Synthetic second repair restored/ : /Synthetic first repair at/).first()).toBeVisible();
+      const filePath = '/api/private-evidence/' + attachment.evidence_id + '/versions/' + attachment.version;
+      const downloaded = page.waitForResponse(r => new URL(r.url()).pathname === filePath && new URL(r.url()).searchParams.get('download') === 'true');
+      await page.getByRole('button', {name: /Download evidence/}).last().click();
+      const documentResponse = await downloaded;
+      expect(documentResponse.status()).toBe(200);
+      expect(await documentResponse.body()).toEqual(fileBytes);
+      const other = await register(request);
+      const denied = await request.get(api + filePath + '?download=true', {headers: {Authorization: 'Bearer ' + other.token}});
+      expect(denied.status()).toBe(403);
+      await page.getByRole('button', {name: resolved ? 'Yes, my problem is fixed' : 'No, my problem is still unresolved', exact: true}).click();
+      if (!resolved) await page.getByLabel(/Explanation/).fill('The school tap still has no water.');
+      await page.getByRole('checkbox', {name: /I confirm this response is accurate/}).check();
+      const response = page.waitForResponse(r => r.url().endsWith('/feedback') && r.request().method() === 'POST');
+      await page.getByRole('button', {name: 'Confirm my response', exact: true}).click();
+      const feedback = await response;
+      expect(feedback.status()).toBe(200);
+      expect(new URL(feedback.url()).pathname).toBe('/api/grievances/' + ref + '/feedback');
+      expect((await feedback.json()).status).toBe(resolved ? 'CLOSED' : 'REOPENED');
+      return feedback.request().postDataJSON().work_order_id;
+    };
+
+    await recordRepair('Synthetic first repair at the school tap.');
+    const firstOrder = await verdict(false);
+    await officer.reload();
+    await officer.locator('.command-sidebar nav').getByRole('link', {name: 'Human review', exact: true}).click();
+    await officer.getByRole('combobox', {name: 'Select grievance'}).selectOption(ref);
+    await officer.getByRole('combobox', {name: 'Human decision', exact: true}).selectOption('approve');
+    await officer.getByLabel('Reason', {exact: true}).fill('Citizen dispute confirmed. Authorize corrective repair.');
+    const review = officer.waitForResponse(r => r.url().endsWith('/review') && r.request().method() === 'POST');
+    await officer.getByRole('button', {name: 'Record human decision'}).click();
+    expect((await review).status()).toBe(200);
+    await recordRepair('Synthetic second repair restored the school water supply.');
+    const secondOrder = await verdict(true);
+    expect(firstOrder).toBeTruthy();
+    expect(secondOrder).toBeTruthy();
+    expect(secondOrder).not.toBe(firstOrder);
+  } finally {
+    await officer.close();
+  }
 
   await page.goto('/citizen/dashboard');
   for(const width of [320,390,768,1440]){

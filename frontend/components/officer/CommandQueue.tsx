@@ -65,7 +65,7 @@ export default function CommandQueue({token, userId, view, status, alerts, onVie
       return {cases: data.cases, total: data.pagination.total};
     }
     const data = await allQueuePages(token, params, signal);
-    const assigned = new Set(data.work_orders.filter(order => order.assigned_to_user_id === userId && order.state !== 'COMPLETED').map(order => order.grievance_id));
+    const assigned = new Set(data.work_orders.filter(order => order.is_assigned_to_me && order.state !== 'COMPLETED').map(order => order.grievance_id));
     const alertIds = new Set(alerts?.map(alert => alert.grievance_id));
     const cases = data.cases.filter(item => {
       switch (view) {

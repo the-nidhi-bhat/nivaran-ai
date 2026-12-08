@@ -64,7 +64,8 @@ with TestClient(app) as client:
         require(client.post(f'/api/grievances/{gid}/confirm', headers=auth(citizen_login),
                            json={'citizen_token': draft['citizen_token']}), 200)
         ids.append(gid)
-    order = require(client.get('/api/officer/queue', headers=auth(officer)), 200).json()['work_orders'][0]['work_order_id']
+    with connect(app.state.db_path) as con:
+        order = con.execute('SELECT work_order_id FROM work_orders WHERE grievance_id=?', (ids[-1],)).fetchone()['work_order_id']
     require(client.post(f'/api/officer/work-orders/{order}/claim', headers=auth(officer)), 200)
     require(client.post(f'/api/officer/work-orders/{order}/evidence', headers=auth(officer),
                         json={'idempotency_key': 'visual-check-evidence', 'evidence_type': 'text', 'caption': 'Synthetic site inspection recorded for the leaking valve.'}), 201)

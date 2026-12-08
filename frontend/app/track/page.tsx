@@ -2,7 +2,7 @@
 
 import {useEffect, useRef, useState} from 'react';
 import {Check, CheckCheck, Circle, Clock, History, LockKeyhole, RotateCcw, Search, ShieldCheck} from 'lucide-react';
-import {ApiError, jsonRequest, request, type Department} from '@/lib/api';
+import {API, ApiError, jsonRequest, request, type Department} from '@/lib/api';
 import {citizenText, errorPhrase, langIndex, nextSteps, stages, type CitizenPhrase} from '@/lib/citizen-copy';
 import {useLocale} from '@/lib/locale-context';
 import {getSessionToken} from '@/lib/auth';
@@ -104,6 +104,27 @@ export default function Track() {
     catch (e) { if (e instanceof ApiError && e.status === 401) setSignedIn(false); setError(errorPhrase(e)); }
     finally { locked.current=false; setBusy(null); }
   }
+  async function downloadRepair(file: NonNullable<CaseRecord['repair_files']>[number]) {
+    const account = getSessionToken();
+    if (!account) return;
+    try {
+      const response = await fetch(API + '/api/private-evidence/' + encodeURIComponent(file.evidence_id)
+        + '/versions/' + file.version + '?download=true', {
+        headers: {Authorization: 'Bearer ' + account}, cache: 'no-store', signal: AbortSignal.timeout(30000),
+      });
+      if (!response.ok) throw new ApiError('Evidence unavailable', response.status);
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      const extension = {'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'audio/wav': 'wav'}[blob.type] || 'bin';
+      link.download = file.work_order_id + '-v' + file.version + '.' + extension;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e) {
+      setError(errorPhrase(e));
+    }
+  }
   async function feedback() {
     if (!data || !choice || locked.current || !online || notice===label('uncertain') || notice===label('stale') || !verified) return;
     if (choice !== 'resolved' && note.trim().length < 5) return;
@@ -202,7 +223,13 @@ export default function Track() {
             <p>{portal('Officer completion assertion')}: {contract.officer_assertion_required ? portal('Required') : portal('Not required')}</p>
             <p>{portal('Citizen verification required')}: {contract.citizen_verification_required ? portal('Yes') : portal('No')}</p>
             {contract.latest_assertion && <p>{portal('Latest completion assertion')}: <code>{contract.latest_assertion.work_order_id}</code>{contract.latest_assertion.due_at ? <> · {portal('SLA deadline')} {formatDate(contract.latest_assertion.due_at)}</> : null}</p>}
-            <p>{portal('Officer evidence files are not exposed to citizens in this build; only recorded assertion metadata is shown.')}</p>
+            {data.repair_evidence?.map(item => <p key={item.evidence_id}>
+              <code>{item.work_order_id}</code> · {item.caption} · {formatDate(item.created_at)}
+            </p>)}
+            {data.repair_files?.map(file => <button key={file.evidence_id + ':' + file.version}
+              onClick={() => void downloadRepair(file)}>
+              {portal('Download evidence')} · {file.work_order_id} · {portal('Version')} {file.version}
+            </button>)}
           </> : <p>{portal('Resolution requirements are not available for this case.')}</p>}
         </section>
 

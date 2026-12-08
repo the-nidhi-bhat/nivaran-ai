@@ -107,7 +107,7 @@ export default function OperationalWorkspace({section, token, user, list, select
     (user.role === 'regional_admin' || order.assigned_to_user_id == null || order.assigned_to_user_id === user.user_id));
   const canComplete = canUseOrder && !workbench?.review_status.open_dispute;
 
-  async function run(action: Action, body: Record<string, string | object>) {
+  async function run(action: Action, body: Record<string, string | object> | FormData) {
     if (lock.current || !gid) return false;
     const key = `${user.user_id}:${gid}`;
     if (pendingCases.has(key)) {
@@ -120,8 +120,8 @@ export default function OperationalWorkspace({section, token, user, list, select
     setMessage(undefined);
     try {
       const response = await fetch(API + action.path, {method: 'POST', cache: 'no-store', headers: {
-        Authorization: `Bearer ${token}`, 'Content-Type': 'application/json',
-      }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000)});
+        Authorization: `Bearer ${token}`, ...(body instanceof FormData ? {} : {'Content-Type': 'application/json'}),
+      }, body: body instanceof FormData ? body : JSON.stringify(body), signal: AbortSignal.timeout(30000)});
       if (!response.ok) {
         const data = (await response.json().catch(() => null))?.detail;
         const types = data?.reason === 'missing_current_order_evidence' && Array.isArray(data.types)
@@ -310,6 +310,17 @@ export default function OperationalWorkspace({section, token, user, list, select
           form({label: 'Claim work order', path: orderPath + '/claim'})}
         {canUseOrder && form({label: 'Record evidence metadata', path: orderPath + '/evidence',
           field: 'caption', min: 1, max: 1000, idempotent: true})}
+        {canUseOrder && order && <form key={order.work_order_id} onSubmit={async event => {
+          event.preventDefault();
+          const formElement = event.currentTarget;
+          const path = '/api/private-evidence/cases/' + encodeURIComponent(workbench.grievance_id)
+            + '?work_order_id=' + encodeURIComponent(order.work_order_id);
+          if (await run({label: 'Upload resolution evidence', path}, new FormData(formElement))) formElement.reset();
+        }}>
+          <Field label={t('Resolution evidence file')}><input type="file" name="file" required disabled={busy}
+            accept="image/png,image/jpeg,application/pdf,audio/wav"/></Field>
+          <Button type="submit" disabled={busy}>{t('Upload resolution evidence')}</Button>
+        </form>}
         {canComplete && form({label: 'Record completion assertion', path: orderPath + '/complete', field: 'completion_note', min: 15, max: 2000})}
         {workbench.review_status.open_dispute && <Alert>{t('An open dispute blocks completion.')}</Alert>}
       </Card>

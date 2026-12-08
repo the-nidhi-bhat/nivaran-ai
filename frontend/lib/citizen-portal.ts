@@ -34,6 +34,8 @@ export type ResolutionContract = {
   latest_assertion: {work_order_id: string; due_at?: string | null} | null;
 };
 export type CitizenTracking = CitizenCase & {
+  repair_evidence?: {evidence_id: string; work_order_id: string; evidence_type: string; caption: string; created_at: string}[];
+  repair_files?: {evidence_id: string; version: number; work_order_id: string}[];
   description?: string; closed_at?: string | null; audit?: CitizenAudit[];
   work_orders?: CitizenWorkOrder[]; resolution_status?: string; resolution_contract?: ResolutionContract;
 };

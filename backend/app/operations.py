@@ -323,7 +323,7 @@ def officer_dashboard(request: Request, actor: Actor = Depends(get_actor)):
             ).fetchall()
             notification_count = con.execute(
                 f"""SELECT COUNT(*) FROM notifications
-                    WHERE grievance_id IN ({placeholders}) AND state='PENDING'""",
+                    WHERE grievance_id IN ({placeholders}) AND channel!='citizen_portal' AND state='PENDING'""",
                 ids,
             ).fetchone()[0]
         else:
