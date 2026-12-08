@@ -57,6 +57,7 @@ def main() -> int:
                 max_new_tokens=max_tokens,
                 do_sample=False,
                 max_time=timeout,
+                repetition_penalty=1.05,
             )
         text = tokenizer.decode(
             generated[0][inputs["input_ids"].shape[1]:],

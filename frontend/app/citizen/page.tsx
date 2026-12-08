@@ -300,6 +300,11 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
           <div className="citizen-actions"><Button disabled={!advisorConsent||analysis||!online||description.trim().length<12} onClick={()=>void analyze()}>{c(analysis?'analyzing':'analyze')}</Button>
             {analysis && <Button onClick={()=>analysisAbort.current?.abort()}>{c('stopAnalysis')}</Button>}</div>
           {advice && <>
+            {advice.llm_advisory && <p><strong>{c('llmAdvisory')}:</strong> {advice.llm_advisory.real_call
+              ? c('llmModeReal')
+              : advice.llm_advisory.mode === 'disabled'
+                ? c('llmModeDisabled')
+                : c('llmModeFallback')}</p>}
             <p>{advice.structured_extraction?.normalized_description}</p>
             {advice.category_suggestion?.category_id && <p>{c('intakeCategory')} · {advice.category_suggestion.category_id} {advice.category_suggestion.abstention_reason}</p>}
             {!!advice.open_questions?.length && <ul>{advice.open_questions.map((question,index)=><li key={index}>{question}</li>)}</ul>}

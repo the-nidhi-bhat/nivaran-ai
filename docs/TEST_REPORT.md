@@ -32,6 +32,15 @@ cannot be mistaken for the frozen external V2 database.
 
 ## Gate verification — 8 December 2026
 
+### Final verification — 8 December 2026
+
+- Full backend: 331 passed, 3 skipped, 34:17.
+- Targeted LLM and regional backend set: 60 passed.
+- Frontend lint/typecheck: passed.
+- Frontend production build: passed, 23 routes.
+- Frontend dependency audit: 0 vulnerabilities.
+- Python release environment audit: 0 known vulnerabilities.
+
 ### Genuine local AI
 
 - Qwen `0.5B`: 12 genuine offline calls completed under the 4 GiB gate.
@@ -50,6 +59,10 @@ cannot be mistaken for the frozen external V2 database.
   controlled Windows-SAPI English WAV fixture. It returned exact text
   “The water pipe near my home is leaking.” and requires citizen review.
   This proves functional ASR loading/transcription, not human accuracy.
+- Improved Qwen 0.5B prompt run: 12 genuine calls, 2 valid Category Master
+  IDs, 0 category-correct model outputs. Baseline had 0 valid IDs. Cached
+  1.5B comparison: 0 valid IDs and 120.859 s subsequent median latency.
+  Model output remains advisory-only and deterministic fallback is retained.
 
 ### External blockers
 

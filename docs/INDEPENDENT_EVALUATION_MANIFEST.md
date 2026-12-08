@@ -75,3 +75,45 @@ Do not tune on independent evaluation cases.
 
 No values in this manifest constitute a pass/fail judgment on sealed
 evaluation data.
+
+## Independent evaluator handoff
+
+1. Obtain the sealed input and ground-truth bundle from the competition
+   evaluator through an approved local transfer. Do not copy labels into the
+   public repository or agent context.
+2. Select an exact clean commit. Record `git rev-parse HEAD` and
+   `git status --short` before starting.
+3. Run public controls only with:
+   ```powershell
+   $env:PYTHONPATH="backend"
+   $env:HF_HUB_OFFLINE="1"
+   $env:TRANSFORMERS_OFFLINE="1"
+   $env:NIVARAN_USE_E5="1"
+   .\.venv-v4\Scripts\python.exe scripts\benchmark_intake_candidate.py
+   .\.venv-v4\Scripts\python.exe scripts\benchmark_final_case_memory.py bm25
+   .\.venv-v4\Scripts\python.exe scripts\benchmark_final_case_memory.py dense
+   .\.venv-v4\Scripts\python.exe scripts\benchmark_final_case_memory.py hybrid
+   ```
+4. Run the evaluator-provided 150-case bundle outside the repository or in an
+   evaluator-only directory. Do not tune prompts or thresholds against it.
+5. Score model validity separately from deterministic policy correctness:
+   - valid JSON/schema rate
+   - valid Category Master identifier rate
+   - category accuracy
+   - abstention recall
+   - protected-case recall
+   - emergency/prompt-injection rejection
+   - English/Hindi/Marathi per-language accuracy
+   - median and p95 latency
+6. Score retrieval separately:
+   - Recall@1, Recall@3, Recall@5
+   - MRR@5
+   - negative-query rejection
+   - protected-record exclusion
+   - latency
+7. Score incident similarity only through labeled geographic, category and
+   temporal controls. Individual IDs must remain distinct. Never report
+   correlation as proof of causation.
+8. Submit a signed report outside Git containing exact commit, environment,
+   denominator, command, counts and measured resource scope. The developer
+   agent must not open or score sealed labels.

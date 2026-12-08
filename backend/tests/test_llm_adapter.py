@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.llm.adapter import (
     LLMAdapter,
+    LLMResult,
     _category_output_status,
     _extract_json,
     _load_allowed_categories,
@@ -402,3 +403,29 @@ def test_native_response_validation_still_rejects_unlisted_category(monkeypatch)
     assert result.real_call is True
     assert result.category_output_status == "invalid_identifier"
     assert "category_id" not in result.structured
+
+
+def test_extract_json_accepts_fenced_json():
+    assert _extract_json('```json\n{"category_id":"C001","confidence":0.8}\n```') == {
+        "category_id": "C001",
+        "confidence": 0.8,
+    }
+
+
+def test_analyze_prompt_includes_category_vocabulary_and_grounding(monkeypatch):
+    monkeypatch.setenv("NIVARAN_LLM_PROVIDER", "local")
+    adapter = LLMAdapter()
+    prompts = []
+
+    def capture(prompt):
+        prompts.append(prompt)
+        return LLMResult(True, True, "local", "test", "llm_inference", 20, structured={"category_id": "C001"})
+
+    monkeypatch.setattr(adapter, "generate", capture)
+    adapter.analyze_grievance("A pothole is blocking the road near the school.", "en", "Nanded")
+
+    assert len(prompts) == 1
+    assert "Return one valid JSON object" in prompts[0]
+    assert "C001=" in prompts[0]
+    assert "never guess" in prompts[0].lower()
+    assert "Do NOT make policy decisions" in prompts[0]

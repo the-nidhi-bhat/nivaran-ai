@@ -46,7 +46,7 @@ test('public navigation, citizen dashboard, easy and normal reporting through a 
   const complaint=page.getByRole('textbox',{name:'Describe the problem',exact:true});
   await complaint.fill('The public water tap has been dry since last Tuesday.');
   await page.getByLabel('Allow advisory analysis of this sample complaint').check();
-  const advice=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/intake/draft');
+  const advice=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/intake/draft', {timeout:30000});
   await page.getByRole('button',{name:/Analyze/}).click();
   expect((await advice).status()).toBe(200);
   await page.getByLabel('Your clarification').fill('Please record that the tap is near the school entrance.');

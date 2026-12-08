@@ -5,13 +5,21 @@
     "provider": "local",
     "offline_only": true,
     "real_calls": 12,
-    "valid_category_ids": 0,
+    "baseline_valid_category_ids": 0,
+    "improved_prompt_valid_category_ids": 2,
+    "improved_prompt_category_correct": 0,
+    "improved_prompt_model_real_calls": 12,
+    "comparison_1_5b_valid_category_ids": 0,
+    "comparison_1_5b_category_correct": 0,
+    "comparison_1_5b_real_calls": 12,
     "deterministic_category_matches": 10,
     "deterministic_category_total": 12,
     "protected_detected": 3,
-    "subsequent_median_ms": 30453,
+    "baseline_subsequent_median_ms": 30453,
+    "improved_prompt_subsequent_median_ms": 30704,
+    "comparison_1_5b_subsequent_median_ms": 120859,
     "quality_status": "BLOCKED - not release-certified",
-    "classification_note": "No model-generated category ID was validated; deterministic Category Master policy remained authoritative."
+    "classification_note": "Improved prompting raised 0.5B valid IDs from 0/12 to 2/12, but 0/12 were category-correct. 1.5B produced 0/12 valid IDs and slower median latency. Deterministic Category Master policy remained authoritative."
   },
   "retrieval": {
     "bm25": {

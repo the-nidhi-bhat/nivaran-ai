@@ -145,31 +145,40 @@ export function CaseOversight({id, onBrowse}: {id: string; onBrowse: () => void}
   const {t} = useAdminCopy();
   const {token, user, expire, openCase, revision, refresh, summary} = useAdmin();
   const [section, setSection] = useState<string>('case-detail');
-  const search = useAdminData<Page<Grievance>>(id ? '/api/admin/grievances?limit=100&search=' + encodeURIComponent(id) : null);
   const bench = useAdminData<Workbench>(id ? '/api/officer/grievances/' + encodeURIComponent(id) + '/workbench' : null);
   const departments = useAdminData<Directory>('/api/admin/departments');
   if (!id) return <Alert>{t('Select a grievance to see its authorized case record.')} <Button onClick={onBrowse}>{t('Grievance Management')}</Button></Alert>;
   return <>
     <div className="admin-actions"><Button onClick={onBrowse}>{t('Grievance Management')}</Button><strong>{id}</strong></div>
-    <Data source={search}>{data => {
-      const row = data.grievances.find(item => item.grievance_id === id);
-      if (!row) return <Alert>{t('The record is unavailable.')}</Alert>;
+    <Data source={bench}>{detail => {
+      const row: Grievance = {
+        grievance_id: id,
+        description_redacted: detail.description_redacted,
+        category_id: detail.category_id,
+        status: detail.status,
+        broad_location: detail.broad_location,
+        department_id: detail.department_id,
+        created_at: '',
+        due_at: null,
+        sensitive: detail.policy.sensitive,
+        identity_hiding: detail.policy.identity_hiding,
+      };
       const selected = forOfficer(row);
       const list = {data: {cases: [selected], work_orders: [], pagination: {page: 1, limit: 1, total: 1}}};
-      return <Data source={bench}>{detail => <>
+      return <>
         <OperationalWorkspace section={section} token={token} user={{...user, department_assignment: null}} list={list}
           selected={selected} detail={{data: detail}}
           departments={departments.result?.data?.departments.map(item => ({...item, source: 'SYNTHETIC'}))}
           jurisdiction={scopeText(summary.jurisdiction)} revision={revision} onSelect={item => openCase(item.grievance_id)}
           onSection={next => {if (sections.some(value => value === next)) setSection(next);}}
-          onExpired={expire} onChanged={refresh} onRetry={bench.retry} onListRetry={search.retry}/>
+          onExpired={expire} onChanged={refresh} onRetry={bench.retry} onListRetry={bench.retry}/>
         {section === 'case-detail' && <>
           <Assignment id={id} detail={detail}/>
           {!detail.protected && !row.sensitive && !row.identity_hiding && <CaseMemory token={token} record={selected} onExpired={expire}/>}
           <TrustTrail token={token} selected={selected} workbench={detail} onExpired={expire} openCertificate={() => setSection('policy-certificate')}/>
         </>}
         {section !== 'case-detail' && <Button onClick={() => setSection('case-detail')}>{t('Back to case overview')}</Button>}
-      </>}</Data>;
+      </>;
     }}</Data>
   </>;
 }

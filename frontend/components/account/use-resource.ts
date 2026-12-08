@@ -6,16 +6,19 @@ export function useResource<T>(load: ((signal: AbortSignal) => Promise<T>) | nul
   const [result, setResult] = useState<{load: typeof load; value: Result<T>}>();
   useEffect(() => {
     if (!load) return;
-    const controller = new AbortController();
+    let active = true;
+    const timeoutSignal = AbortSignal.timeout(30000);
     const timer = window.setTimeout(() => {
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
-      void load(signal).then(data => {
-        if (!controller.signal.aborted) setResult({load, value: {data}});
+      void load(timeoutSignal).then(data => {
+        if (active) setResult({load, value: {data}});
       }).catch(error => {
-        if (!controller.signal.aborted) setResult({load, value: {error}});
+        if (active) setResult({load, value: {error}});
       });
     }, delay);
-    return () => {clearTimeout(timer); controller.abort();};
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [load, delay]);
   return result?.load === load ? result.value : undefined;
 }

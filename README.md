@@ -103,6 +103,36 @@ npm run dev
 
 Open `http://localhost:3000`. This UI talks to the local FastAPI server (`NEXT_PUBLIC_NIVARAN_API_BASE`).
 
+## Local AI demonstration modes
+
+The standard demonstration is deterministic and does not imply live model
+inference:
+
+```powershell
+$env:NIVARAN_LLM_PROVIDER = "none"
+python -m uvicorn app.main:app --app-dir backend --reload
+```
+
+For genuine cached 0.5B local inference on a machine with at least 4 GiB
+available RAM:
+
+```powershell
+$env:NIVARAN_LLM_PROVIDER = "local"
+$env:NIVARAN_LLM_MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
+$env:NIVARAN_LLM_TIMEOUT = "30"
+$env:NIVARAN_LLM_MAX_TOKENS = "192"
+$env:HF_HUB_OFFLINE = "1"
+$env:TRANSFORMERS_OFFLINE = "1"
+$env:OMP_NUM_THREADS = "2"
+$env:MKL_NUM_THREADS = "2"
+python -m uvicorn app.main:app --app-dir backend --reload
+```
+
+Do not enable local inference below the 4 GiB available-RAM gate. Model
+advisories remain non-authoritative; the Category Master, deterministic Policy
+Gate and citizen confirmation remain authoritative. The UI must display fallback
+or unavailable mode honestly rather than labeling fallback as model inference.
+
 The app's service worker registers in a **production build** (`npm run build` then `npm start`), not `npm run dev`. For an offline demo, load the app online once and **test a previously visited cached page** in an eligible browser. Offline drafts are local text only, not submitted tickets. Never pretend that `navigator.onLine` guarantees server availability.
 
 ## Run backend tests and synthetic data audit

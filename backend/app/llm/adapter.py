@@ -122,6 +122,9 @@ def _extract_json(text: str) -> dict[str, Any] | None:
     """Extract first JSON object from model output."""
     if not text:
         return None
+    text = text.strip()
+    text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.I)
+    text = re.sub(r"\s*```$", "", text)
     # Try direct parse
     try:
         obj = json.loads(text)
@@ -578,6 +581,7 @@ class LLMAdapter:
                     "max_time": max(1, self.timeout),
                     "do_sample": False,
                     "return_full_text": False,
+                    "repetition_penalty": 1.05,
                 }
                 # pad token guard
                 if getattr(pipe.tokenizer, "pad_token_id", None) is None and getattr(pipe.tokenizer, "eos_token_id", None) is not None:
@@ -698,17 +702,20 @@ class LLMAdapter:
             self._trace(result, language)
             return result
         labels = _category_labels()
-        cat_hint = ", ".join(f"{cid}={label}" for cid, label in sorted(labels.items()))
+        cat_hint = "; ".join(f"{cid}={label}" for cid, label in sorted(labels.items()))
         prompt = (
-            "Analyze this citizen grievance and return JSON with keys: "
-            f"category_id (one of active Category Master IDs [{cat_hint}]). "
+            "Task: classify and extract advisory information from one citizen grievance.\n"
+            "Return one valid JSON object and no other text. "
+            'Use exactly this shape: {"category_id":"C001","confidence":0.8,"priority":"MEDIUM",'
+            '"sentiment":"negative","summary":"short grounded summary","missing_information":[],"clarifying_questions":[],'
+            '"location_hint":null,"issue_type":"road damage","multiple_issues":false,"issues":[],"detected_language":"en"}\n'
+            f"category_id must be one of these active Category Master pairs: {cat_hint}. "
             "Set category_id to null if the evidence is insufficient, ambiguous, or out of scope; never guess. "
-            "confidence (0-1, advisory only), "
-            "priority (CRITICAL/HIGH/MEDIUM/LOW), sentiment, summary (short), "
-            "missing_information (list), clarifying_questions (list, max 3), "
-            "location_hint, issue_type, multiple_issues (bool), issues (list if multiple), "
-            "detected_language (en/hi/mr/mixed). "
-            "Only extract facts present in the complaint. Do not invent location, incident, or duration. "
+            "Confidence is advisory only and must be 0 to 1. "
+            "Priority must be CRITICAL, HIGH, MEDIUM, or LOW. "
+            "Detected language must be en, hi, mr, mixed, or unknown. "
+            "Use at most 3 clarifying questions and 5 issues. "
+            "Extract only facts present in the complaint. Do not invent location, incident, or duration. "
             "Do NOT make policy decisions. Do NOT authorize actions.\n\n"
             f"Language hint: {language[:16]}\n"
             f"Broad location: {broad_location[:120]}\n"

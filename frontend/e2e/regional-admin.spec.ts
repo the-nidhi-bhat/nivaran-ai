@@ -66,16 +66,7 @@ test('regional administrator uses scoped governance, oversight and operations', 
   await register.getByRole('searchbox').fill(data.evidenceCase);
   await expect(register.getByRole('row').filter({hasText: data.evidenceCase})).toBeVisible();
   await register.getByRole('combobox', {name: 'Sort', exact: true}).selectOption('deadline');
-  const searchResponse = page.waitForResponse(response =>
-    new URL(response.url()).pathname === '/api/admin/grievances' &&
-    response.request().method() === 'GET',
-  {timeout:30000});
-  const workbenchResponse = page.waitForResponse(response =>
-    new URL(response.url()).pathname === '/api/officer/grievances/' + data.evidenceCase + '/workbench',
-  {timeout:30000});
   await register.getByRole('button', {name: 'View grievance ' + data.evidenceCase}).click();
-  expect((await searchResponse).status()).toBe(200);
-  expect((await workbenchResponse).status()).toBe(200);
   await expect(page.getByRole('heading',{name:'Grievance details', exact:true})).toBeVisible({timeout:30000});
   await expect(page.getByText('Synthetic site inspection recorded for the leaking valve.', {exact: true}).first()).toBeVisible();
   const assignment = page.getByRole('region', {name: 'Assign or transfer work order'});

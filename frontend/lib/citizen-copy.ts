@@ -96,6 +96,7 @@ const phrases = {
   llmIssue: ['Detected issue', 'पहचाना गया मुद्दा', 'ओळखलेली समस्या'],
   llmModeReal: ['AI model response', 'AI मॉडल प्रतिक्रिया', 'AI मॉडेल प्रतिसाद'],
   llmModeFallback: ['AI unavailable - using safe fallback', 'AI उपलब्ध नहीं - सुरक्षित fallback', 'AI उपलब्ध नाही - सुरक्षित fallback'],
+  llmModeDisabled: ['Deterministic mode - no model inference', 'निर्धारित मोड - कोई मॉडल अनुमान नहीं', 'निर्धारित मोड - मॉडेल अनुमान नाही'],
   llmError: ['AI advisory unavailable', 'AI सलाह उपलब्ध नहीं', 'AI सल्ला उपलब्ध नाही'],
   voiceConsentLabel: ['I consent to upload this recording for transcription.', 'मैं इस रिकॉर्डिंग को ट्रांसक्रिप्शन के लिए अपलोड करने की सहमति देता/देती हूँ।', 'लिप्यंतरणासाठी ही ध्वनिमुद्रण अपलोड करण्यास मी संमती देतो/देते.'],
   voiceUpload: ['Transcribe recording', 'रिकॉर्डिंग का पाठ बनाएं', 'ध्वनिमुद्रणाचे लिप्यंतरण करा'],

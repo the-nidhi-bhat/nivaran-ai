@@ -21,11 +21,22 @@ export function useAdmin() {
 export function useAdminData<T>(path: string | null) {
   const {token, expire, revision} = useAdmin();
   const [retry, setRetry] = useState(0);
+  const autoRetry = useRef(0);
+  useEffect(() => {autoRetry.current = 0;}, [token, path, revision]);
   const load = useCallback((signal: AbortSignal) => adminGet<T>(token, path!, signal), [token, path, revision, retry]);
   const [previous, setPrevious] = useState<{path: string; data: T}>();
   const response = useResource(path ? load : null);
   useEffect(() => {if (path && response?.data) setPrevious({path, data: response.data});}, [path, response?.data]);
   const result = response ?? (previous && previous.path === path ? {data: previous.data} : undefined);
+  useEffect(() => {
+    if (!result?.error) return;
+    const status = result.error instanceof ApiError ? result.error.status : 0;
+    if (status !== 0 && status !== 429 && status !== 503) return;
+    if (autoRetry.current >= 2) return;
+    autoRetry.current += 1;
+    const timer = window.setTimeout(() => setRetry(value => value + 1), 300);
+    return () => window.clearTimeout(timer);
+  }, [result?.error, path]);
   const expired = result?.error instanceof ApiError && result.error.status === 401;
   useEffect(() => {if (expired) expire();}, [expired, expire]);
   return {result, retry: () => setRetry(n => n + 1)};

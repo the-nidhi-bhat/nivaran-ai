@@ -1,0 +1,36 @@
+{
+  "verified_at": "2026-12-08",
+  "resource_gate": {
+    "minimum_available_ram_gib": 4,
+    "observed_available_ram_gib": 5.3,
+    "provider": "local",
+    "network": "offline-only",
+    "gpu": "CPU fallback"
+  },
+  "baseline_0_5b": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "real_calls": 12,
+    "valid_category_ids": 0,
+    "category_correct": 0,
+    "deterministic_category_matches": 10,
+    "subsequent_median_ms": 30453
+  },
+  "improved_prompt_0_5b": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "prompt_change": "explicit JSON shape, active Category Master pairs, bounded lists, exact language enum",
+    "real_calls": 12,
+    "valid_category_ids": 2,
+    "category_correct": 0,
+    "deterministic_category_matches": 10,
+    "subsequent_median_ms": 30704
+  },
+  "comparison_1_5b": {
+    "model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "real_calls": 12,
+    "valid_category_ids": 0,
+    "category_correct": 0,
+    "deterministic_category_matches": 10,
+    "subsequent_median_ms": 120859
+  },
+  "release_decision": "KEEP_DETERMINISTIC_FALLBACK_AUTHORITATIVE"
+}
