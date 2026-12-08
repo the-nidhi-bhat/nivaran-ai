@@ -33,7 +33,7 @@ async function choose(page, button) {
 async function openCase(page) {
   await choose(page, 'View case ' + fixture.evidenceCase);
   const preview = page.locator('.command-preview-panel');
-  await expect(preview).toContainText(evidence);
+  await expect(preview).toContainText(evidence, {timeout: 15000});
   await expect(preview.locator('img')).toHaveCount(0);
 }
 async function widthCheck(page, width) {

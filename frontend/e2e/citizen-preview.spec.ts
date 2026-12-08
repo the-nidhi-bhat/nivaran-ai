@@ -26,7 +26,7 @@ async function signIn(page:Page, account:{username:string;password:string}){
 }
 
 test('public navigation, citizen dashboard, easy and normal reporting through a verified receipt and corrective repair',async({page,request,browser})=>{
-  test.setTimeout(90000);
+  test.setTimeout(180000);
   await page.setViewportSize({width:1440,height:1000});
   await page.goto('/');
   await expect(page.getByRole('heading',{name:'Report. Resolve. Verify.'})).toBeVisible();

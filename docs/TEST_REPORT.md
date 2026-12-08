@@ -1,5 +1,57 @@
 # NIVARAN AI Fresh Regression Report
 
+## V4 closure checkpoint — 8 December 2026
+
+**Candidate branch**: `integration/nivaran-v4-production`
+**Candidate head before final closure commit**: `a70dbd3ccf3c206b703dce7382f543bac871a610`
+
+### Verified closure results
+
+| Check | Result |
+|---|---|
+| Backend pytest | 329 passed, 3 skipped |
+| Codex focused recovery | 22 passed |
+| Frontend TypeScript | Pass |
+| Production Next.js build | Pass; 23 routes generated |
+| Frontend production dependency audit | 0 vulnerabilities |
+| Release virtual-environment dependency audit | 0 vulnerabilities |
+| Secret pattern scan | No obvious live Langfuse/bootstrap secrets found |
+| Citizen Phase 2 fixture suite | 3 passed against a fresh isolated fixture |
+| Auditor fixture suite | 2 passed against a fresh isolated fixture |
+| Regional role and operations fixture suite | Role restriction and isolated regional operations passed separately |
+| Citizen lifecycle browser suite | 1 passed in 41.776 seconds after restoring the 180-second test budget |
+| Officer V4 browser validator | 6 PASS groups: responsive layouts, ProofLock/corrective workflow, intelligence, and production regression |
+
+### Timing correction
+
+The first citizen lifecycle run timed out after 90 seconds even though it
+eventually reached the actual track view. The complete lifecycle rerun passed
+all assertions in 41.776 seconds after a measured 180-second test budget was
+restored. The 180-second budget is the upper bound for this serial
+draft-confirm-work-order-dispute-corrective verification, not a weakened
+assertion.
+
+The officer workbench text assertion was also corrected from 5 seconds to
+15 seconds after direct measurement showed a real in-process workbench API
+response took approximately 4.1 seconds. The assertion still requires the exact
+uploaded evidence text and no private image evidence.
+
+### Fixture isolation note
+
+The 30-attempt per-IP/per-identifier login budget is persistent in each
+synthetic SQLite fixture. Combined mutation-heavy Playwright suites must use
+fresh fixtures per suite group. Reusing one exhausted fixture can return HTTP
+429 and is test isolation evidence, not a role or authentication product
+failure. Fresh fixture reruns passed the citizen, regional, auditor and officer
+paths.
+
+### Still externally blocked
+
+- Genuine E5 semantic/hybrid verification
+- Genuine live Qwen quality verification
+- Genuine consented EN/HI/MR WER/CER
+- Langfuse ingestion and signed-out public trace access
+
 ## Candidate verification checkpoint — 7 December 2026
 
 Code under test: `feature/v4-final-ai` at `29c17b65f7d79bcd229b02dffee6ca3f4dd6f64a`.

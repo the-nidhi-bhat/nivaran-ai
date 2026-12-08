@@ -38,4 +38,5 @@ reports/voice_controls/
 reports/fleurs_pilot/
 reports/consented_voice_pilot/
 qa-frontend/dist/
+dist/
 
