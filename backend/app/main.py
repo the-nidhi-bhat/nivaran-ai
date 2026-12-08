@@ -1906,6 +1906,9 @@ def create_app(db_path=None,data_dir=None):
             needle = q.casefold().strip() if q else ''
             filtered = []
             for row in rows:
+                protected = bool(row['sensitive'] or row['identity_hiding'])
+                if protected and (district_code or subdistrict_code or locality_code):
+                    continue
                 if grievance_id and row['grievance_id'].casefold() != grievance_id.casefold():
                     continue
                 if category_id and row['category_id'] != category_id:
@@ -1927,11 +1930,10 @@ def create_app(db_path=None,data_dir=None):
                 if priority and str(row.get('priority') or '').casefold() != priority.casefold():
                     continue
                 if needle:
-                    protected = bool(row['sensitive'] or row['identity_hiding'])
                     description = '' if protected else str(row.get('description_redacted') or '')
                     haystack = ' '.join((
                         row['grievance_id'], row['category_id'],
-                        str(row.get('broad_location') or ''), description,
+                        '' if protected else str(row.get('broad_location') or ''), description,
                     ))
                     if needle not in haystack.casefold():
                         continue
@@ -1948,9 +1950,9 @@ def create_app(db_path=None,data_dir=None):
                     'category_id': row['category_id'],
                     'status': row['status'],
                     'department_id': row['department_id'],
-                    'district_code': row.get('district_code'),
-                    'subdistrict_code': row.get('subdistrict_code'),
-                    'locality_code': row.get('locality_code'),
+                    'district_code': None if protected else row.get('district_code'),
+                    'subdistrict_code': None if protected else row.get('subdistrict_code'),
+                    'locality_code': None if protected else row.get('locality_code'),
                     'broad_location': None if protected else row.get('broad_location'),
                     'description': None if protected else row.get('description_redacted'),
                     'priority': row.get('priority'),

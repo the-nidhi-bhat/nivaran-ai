@@ -7,7 +7,7 @@ assert.ok(fixturePath, 'Pass the browser-input.json path printed by serve_fixtur
 const out = path.join(path.dirname(fixturePath), 'screenshots');
 fs.mkdirSync(out, {recursive: true});
 const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
-const base = 'http://127.0.0.1:3000';
+const base = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
 const api = 'http://127.0.0.1:8124';
 const sidebar = page => page.locator('.command-sidebar nav');
 const results = page => page.locator('.command-pagination [role=status]');

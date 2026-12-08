@@ -117,6 +117,25 @@ def test_incident_endpoints_redact_protected_locality_in_raw_json(client):
         assert member["broad_location"] == expected_marker
         assert member["broad_location"] != "Belagavi"
         assert "Belagavi" not in response.text
+
+
+def test_protected_search_result_and_filters_hide_location(client):
+    citizen = register(client)
+    case, _ = create_protected_case(client, citizen)
+    auditor = create_test_staff(client, role="auditor", scope=BELAGAVI)
+    endpoint = "/api/grievances/search"
+    params = {"grievance_id": case["grievance_id"]}
+    response = client.get(endpoint, headers=auditor, params=params)
+    assert response.status_code == 200
+    row, = response.json()["cases"]
+    for field in ("broad_location", "district_code", "subdistrict_code", "locality_code"):
+        assert row[field] is None
+    for probe in ({"q": "Belagavi"}, {"district_code": BELAGAVI["district_code"]}):
+        filtered = client.get(endpoint, headers=auditor, params={**params, **probe})
+        assert filtered.status_code == 200
+        assert filtered.json()["pagination"]["total"] == 0
+
+
 def test_protected_review_requires_explicit_delegation_and_stays_human(client):
     citizen = register(client)
     case, category = create_protected_case(client, citizen)
