@@ -22,6 +22,14 @@
 | Citizen lifecycle browser suite | 1 passed in 41.776 seconds after restoring the 180-second test budget |
 | Officer V4 browser validator | 6 PASS groups: responsive layouts, ProofLock/corrective workflow, intelligence, and production regression |
 
+### CI geography fixture
+
+GitHub Actions now prepares a synthetic D1/D2 and Belagavi/Nanded geography
+snapshot for authorization tests. Frozen-V2 live geography tests run separately
+and skip honestly when the real external snapshot is unavailable. The policy/API
+suite excludes the live geography module in that run so a synthetic snapshot
+cannot be mistaken for the frozen external V2 database.
+
 ### Timing correction
 
 The first citizen lifecycle run timed out after 90 seconds even though it
