@@ -31,8 +31,11 @@ _TRACE_ID: ContextVar[str | None] = ContextVar("nivaran_trace_id", default=None)
 
 
 @contextmanager
-def trace_context():
-    token = _TRACE_ID.set(uuid.uuid4().hex)
+def trace_context(case_id: str | None = None):
+    correlation = (uuid.uuid5(uuid.NAMESPACE_URL, "nivaran/grievances/" + case_id).hex
+                   if case_id and re.fullmatch(r"NIV-[A-F0-9]{10}", case_id)
+                   else uuid.uuid4().hex)
+    token = _TRACE_ID.set(correlation)
     try:
         yield token
     finally:
@@ -96,9 +99,10 @@ def trace(
             client = Langfuse(
                 public_key=langfuse_public,
                 secret_key=langfuse_secret,
-                host=os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com").strip(),
+                base_url=os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com").strip(),
             )
             with client.start_as_current_observation(
+                trace_context={"trace_id": trace_id} if trace_id else None,
                 name=event_name,
                 as_type="span",
                 input=None,

@@ -623,16 +623,13 @@ def create_app(db_path=None,data_dir=None):
     @app.middleware('http')
     async def trace_m7_operations(request: Request, call_next):
         route = observed_routes.get(request.url.path)
-        if (
-            route is None
-            and request.url.path.startswith('/api/grievances/')
-            and request.url.path.endswith('/confirm')
-        ):
-            route = ('policy', 'citizen_confirmation')
+        case_action = re.fullmatch(r"/api/grievances/(NIV-[A-F0-9]{10})/(confirm|feedback)", request.url.path)
+        if case_action and request.method == 'POST':
+            route = ('policy', 'citizen_confirmation' if case_action[2] == 'confirm' else 'citizen_verdict')
         if route is None:
             return await call_next(request)
         started = time.perf_counter()
-        with trace_context():
+        with trace_context(case_action[1] if case_action else None):
             response = await call_next(request)
             component, scenario = route
             trace('http_operation', {

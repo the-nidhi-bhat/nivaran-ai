@@ -25,8 +25,7 @@ address, phone number, or other identifying detail.
 
 Save each audio file and a UTF-8 text file with the same stem, for example
 `hi-01.wav` and `hi-01.txt`. The text file contains only that row's reference.
-Put the pairs in `reports/consented_voice_pilot/`; this directory is ignored
-by Git. The benchmark supports `.wav`, `.mp3`, `.m4a`, `.webm`, `.ogg`, and
+For the final pilot, put the pairs in `%LOCALAPPDATA%\nivaran-local\voice-pilot`, outside the repository. The benchmark supports `.wav`, `.mp3`, `.m4a`, `.webm`, `.ogg`, and
 `.flac`, matching the voice endpoint. WAV/PCM at 16 kHz is preferred.
 
 ## Phone recording and consent
@@ -61,8 +60,10 @@ CPU; it does not download model weights.
 
 ```powershell
 $env:PYTHONPATH = "backend"
-Remove-Item Env:HF_HUB_OFFLINE,Env:HF_DATASETS_OFFLINE,Env:TRANSFORMERS_OFFLINE -ErrorAction SilentlyContinue
-python scripts/benchmark_human_speech.py --recordings-dir reports/consented_voice_pilot
+$env:HF_HUB_OFFLINE = "1"
+$env:TRANSFORMERS_OFFLINE = "1"
+$pilotDir = Join-Path $env:LOCALAPPDATA "nivaran-local/voice-pilot"
+python scripts/benchmark_human_speech.py --local-only --recordings-dir $pilotDir --output (Join-Path $pilotDir "metrics.json")
 ```
 
 If FLEURS is used instead, `google/fleurs` is licensed CC-BY-4.0. Attribute the

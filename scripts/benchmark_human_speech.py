@@ -111,6 +111,7 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=Path("reports/consented_voice_pilot"),
     )
+    parser.add_argument("--local-only", action="store_true", help="Use only the supplied private audio/reference pairs.")
     parser.add_argument("--output", type=Path, default=Path("reports/human_voice_benchmark.json"))
     parser.add_argument("--limit-per-language", type=int, default=10)
     args = parser.parse_args(argv)
@@ -133,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     }
 
     try:
-        if local_samples:
+        if local_samples or args.local_only:
             samples = local_samples
             report["source"] = "consented_team_recordings"
         else:

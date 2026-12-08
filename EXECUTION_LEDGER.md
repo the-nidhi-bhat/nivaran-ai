@@ -530,3 +530,8 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - The extended citizen browser test submitted a complaint, the officer attached a synthetic PDF and recorded evidence, the citizen rejected the repair, the officer obtained corrective work for the original grievance, and the citizen verified a different work order. The owning citizen downloaded the exact bytes for both work orders. A different citizen received HTTP 403 on each file. Final run: 1 passed in 50.6s.
 - An earlier run of the same-ID workflow independently yielded one CLOSED grievance with two distinct work orders and two evidence records in read-only SQL. Persistent demo cases remained separate from the browser fixtures.
 - npm audit including development dependencies: zero vulnerabilities across 63 dependencies. Gitleaks scanned 228 commits with redaction enabled and reported no leaks. CI data checks passed with 800 synthetic history rows, 30 categories, 20 departments and zero protected historical auto-closures.
+
+### 2026-12-08 Geography and external evaluation readiness
+- Chromium selected Maharashtra (27), Nanded (485), Ardhapur (4099), Ahmadpur (D) (VILLAGE:544648) via the production form, including pagination. The selected breadcrumb showed all four levels.
+- Verified the private voice-pilot directory under LOCALAPPDATA was absent. One synthetic en-water WAV is available for functional ASR. Available RAM measured 0.85 GiB with active tests. No heavy model call, human WER/CER, credential value or public trace result was recorded.
+- Added process-only masked Langfuse configuration, SDK correlation and local-only human speech evaluation. Trace correlation and sanitization tests: 2 passed in 21.66s.

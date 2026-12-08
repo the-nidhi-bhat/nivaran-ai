@@ -30,6 +30,9 @@ def test_synthetic_confirmation_produces_correlated_sanitized_application_traces
         )
         assert confirmed.status_code == 200, confirmed.text
 
+        feedback = client.post(f"/api/grievances/{grievance_id}/feedback",
+                               json={"citizen_token": citizen_token, "fixed": True})
+        assert feedback.status_code in (200, 409)
     trace_file = trace_dir / "nivaran_trace.jsonl"
     events = [json.loads(line) for line in trace_file.read_text(encoding="utf-8").splitlines()]
     correlated = [
@@ -38,6 +41,7 @@ def test_synthetic_confirmation_produces_correlated_sanitized_application_traces
     ]
 
     assert {event["event"] for event in correlated} == {"http_operation", "policy_evaluation"}
+    assert any(event.get("scenario") == "citizen_verdict" for event in correlated)
     trace_ids = {event.get("trace_id") for event in correlated}
     assert len(trace_ids) == 1
     trace_id = next(iter(trace_ids))
