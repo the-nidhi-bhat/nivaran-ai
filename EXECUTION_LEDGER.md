@@ -540,3 +540,22 @@ ivaran-ai-v4-preparation/data/normalized/nivaran_geographic.db size 38,992,912 b
 - Refreshed the operator demo using the existing four-account SQLite database after the execution host lost its listeners. SQLite quick_check returned ok. The rebuilt production UI and API returned HTTP 200, and all four roles signed in. A real query from the citizen history page reached the updated API and returned 200.
 - Global Python dependency audit found 60 advisory entries in five shared packages. The isolated .venv-v4 used by the live API was separately audited with pip-audit --path .venv-v4/Lib/site-packages and reported no known vulnerabilities. Shared machine packages were not modified.
 - Git confirmed remote main 5b6b7645ab1ae3fc0299a3604b3b949e888143b8 and authoritative frontend a07e68a8ed581e971311105ad7936720e38ae1b0. The integrated branch had no remote ref. The baseline fallback suite completed with 328 passed and 3 skipped before the final evidence and telemetry changes. Final regression is being collected with a private JUnit report.
+
+## 2026-12-09 Final repository presentation and handover
+
+**Branch**: `closure/premium-readme-handover`, based on merged handover checkpoint `96ff6cdd13e953c787778305b1c9276809e017d5`.
+
+### Verified changes and results
+
+- Reworked the README presentation, team/role descriptions, eight innovations, architecture diagrams, real-interface screenshots, truthful AI measurements, Windows setup, pending gates, and links to detailed documentation. Added the NIVARAN banner and refreshed citizen and regional-administrator mobile captures from a fresh synthetic fixture; visual inspection confirmed loaded dashboard content.
+- Added a reusable independent-evaluation schema, result template, aggregate-only scorer, and six focused scorer tests. These do not run a model or claim benchmark results.
+- Added automated axe scans to the isolated four-portal runner. Removed redundant officer accessible-name attributes identified by the scan.
+- `.\scripts\run_v4_acceptance.ps1 -RestoreStandardRuntime` — **14 Playwright checks passed** across fresh isolated fixtures; axe reported **0 violations on each of four portals**; the standalone officer validator completed **4 PASS groups**; the standard Next.js production build passed and generated **23 pages**.
+- Focused scorer tests — **6 passed in 0.15s**. Frontend typecheck passed. Local Markdown link/image validation checked **152 targets across 67 documents**, all present. `git diff --check` passed.
+- After acceptance, no listeners remained on ports 3000, 3100, 8000, or 8124. The acceptance report under `reports/acceptance-run/run-20261209-160531-ce2a98b9/` is local and ignored by Git.
+
+### Handover and unresolved gates
+
+- No API or schema contract changed. The root `LICENSE` remains absent pending rights-holder, competition-term, and redistribution approval; `LICENSE_PROPOSAL.md` is explicitly a draft.
+- Private Langfuse receipt and public synthetic-trace verification, nine consented human voice recordings with WER/CER, evaluator-controlled sealed model/retrieval/incident-similarity results, clean-clone reproducibility, human accessibility review, and native-speaker translation review remain unverified. These are recorded in `FINAL_OWNER_CHECKLIST.md`; no result is represented as passed.
+- The project is not merged to `main`. Preserve the closure branch and contributor branches; publish via pull request and do not merge while mandatory external gates remain pending.

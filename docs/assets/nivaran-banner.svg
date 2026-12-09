@@ -3,21 +3,21 @@
   <desc id="description">From Complaint to Verified Resolution. Closed is not the same as resolved.</desc>
   <defs>
     <linearGradient id="background" x1="0" x2="1" y1="0" y2="1">
-      <stop offset="0" stop-color="#24144f"/>
-      <stop offset="1" stop-color="#5533a6"/>
+      <stop offset="0" stop-color="#082B4C"/>
+      <stop offset="1" stop-color="#123D65"/>
     </linearGradient>
     <linearGradient id="accent" x1="0" x2="1">
-      <stop offset="0" stop-color="#cfb9ff"/>
-      <stop offset="1" stop-color="#9b7cf2"/>
+      <stop offset="0" stop-color="#FFB000"/>
+      <stop offset="1" stop-color="#FFD166"/>
     </linearGradient>
   </defs>
   <rect width="1200" height="300" rx="28" fill="url(#background)"/>
   <circle cx="1020" cy="145" r="118" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>
   <circle cx="1020" cy="145" r="88" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="2"/>
   <path d="M985 147l24 24 48-55" fill="none" stroke="url(#accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="13"/>
-  <path d="M958 209c27 22 65 34 104 26" fill="none" stroke="#fff" stroke-linecap="round" stroke-opacity=".3" stroke-width="4"/>
+  <path d="M958 209c27 22 65 34 104 26" fill="none" stroke="#FFB000" stroke-linecap="round" stroke-opacity=".8" stroke-width="4"/>
   <text x="78" y="126" fill="#fff" font-family="Inter, Arial, sans-serif" font-size="62" font-weight="700" letter-spacing="2">NIVARAN AI</text>
-  <text x="82" y="178" fill="#e7ddff" font-family="Inter, Arial, sans-serif" font-size="27" font-weight="500">From Complaint to Verified Resolution.</text>
-  <text x="83" y="232" fill="#fff" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" letter-spacing="1.5">CLOSED ≠ RESOLVED</text>
-  <text x="1120" y="265" fill="#e7ddff" font-family="Inter, Arial, sans-serif" font-size="16" text-anchor="end">TEAM VOX4RA · HACKFUSION 4</text>
+  <text x="82" y="178" fill="#E5EEF7" font-family="Inter, Arial, sans-serif" font-size="27" font-weight="500">From Complaint to Verified Resolution.</text>
+  <text x="83" y="232" fill="#FFB000" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" letter-spacing="1.5">CLOSED ≠ RESOLVED</text>
+  <text x="1120" y="265" fill="#E5EEF7" font-family="Inter, Arial, sans-serif" font-size="16" text-anchor="end">TEAM VOX4RA · HACKFUSION 4</text>
 </svg>

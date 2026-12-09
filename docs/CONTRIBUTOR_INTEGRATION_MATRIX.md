@@ -7,14 +7,20 @@ work or attribute unverified implementation to a teammate.
 
 | Team member | Assigned responsibilities |
 |---|---|
-| Nidhi — Team Lead | Backend engineering, artificial intelligence, agentic AI systems |
-| Arati | Frontend development, UI/UX, documentation |
-| Samrudhi | Backend development, API integration |
-| Shreya | Multilingual support, accessibility, documentation |
+| Nidhi — Team Lead | Backend and AI |
+| Arati | Frontend and Documentation |
+| Samrudhi | Backend |
+| Shreya | Multilingual Support, Accessibility and Documentation |
 
 These are official team assignments, not a claim about individual Git activity.
 The source evidence below records preserved branches and commit ancestry
 separately. Git author metadata remains unchanged.
+
+> **Historical branch snapshot:** ancestry and integration statements below
+> describe the V4 integration branch and source refs, not the current `main`
+> release status. PR #7 and the later handover were merged after that snapshot.
+> Check the live Git history before treating a branch-status statement as
+> current.
 
 | Contributor | Source evidence | Implemented contribution | Integration status | Remaining evidence |
 |---|---|---|---|---|

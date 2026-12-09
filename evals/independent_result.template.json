@@ -1,0 +1,35 @@
+{
+  "candidate_commit": "PENDING_FULL_GIT_SHA",
+  "classification": {
+    "status": "not_run",
+    "model_id": null,
+    "dataset_size": null,
+    "metrics": null
+  },
+  "retrieval": {
+    "status": "not_run",
+    "model_id": null,
+    "dataset_size": null,
+    "metrics": null
+  },
+  "incident_similarity": {
+    "status": "not_run",
+    "model_id": null,
+    "dataset_size": null,
+    "metrics": null
+  },
+  "human_voice_wer_cer": {
+    "status": "not_run",
+    "report_path": null
+  },
+  "langfuse_ingestion": {
+    "status": "not_run",
+    "private_receipt_verified": false,
+    "public_synthetic_trace_url": null
+  },
+  "limitations": [
+    "This template contains no independent result.",
+    "Keep evaluator-owned labels and raw records outside the public repository.",
+    "Do not interpret a scorer run as independent unless a separate evaluator controls the labels."
+  ]
+}

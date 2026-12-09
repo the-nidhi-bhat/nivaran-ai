@@ -6,12 +6,11 @@
 
 ## Candidate identity
 
-- The merged integration checkpoint is `main` at
-  `be6e177cb25ea4b984778b18c2884b5ef9f55a1d` (PR #7). This is a preparation
-  reference, **not a Phase B freeze**. The handover branch also contains
-  documentation, acceptance-runner, regression-test, and bounded UI-label
-  changes; the independent evaluator must select and record the final exact
-  commit after all approved changes and gates are complete.
+- PR #7 (`be6e177cb25ea4b984778b18c2884b5ef9f55a1d`) is the historical
+  integration checkpoint. PR #8 and the final documentation/acceptance
+  handovers are later repository states; none is a Phase B freeze by itself.
+  The independent evaluator must select and record the exact final commit
+  being evaluated.
 - Evaluate only a clean checkout of the exact candidate commit selected by the
   independent evaluator. Record the full `git rev-parse HEAD` and
   `git status --short` in the evaluator's report before running anything.
@@ -124,3 +123,70 @@ evaluation data.
 8. Submit a signed report outside Git containing exact commit, environment,
    denominator, command, counts and measured resource scope. The developer
    agent must not open or score sealed labels.
+
+## Aggregate-only scorer and input contract
+
+`evals/score_independent_predictions.py` is a local scorer for predictions
+and labels that an independent evaluator already controls. It does **not**
+execute a model, provide labels, or make an evaluation independent. Keep both
+input and output files outside the repository. The command rejects paths inside
+the repository and rejects unexpected free-text fields. Use anonymized
+identifiers only; never include complaint descriptions, names, locations,
+tokens, transcripts, or private evidence. The evaluator's local inference
+collector validates each transient raw model response against the exact
+candidate output schema, then discards it and passes only a boolean
+`schema_valid` and parsed `candidate_category_id` to the scorer.
+
+The machine-readable input contract is
+[`evals/independent_evaluation.schema.json`](../evals/independent_evaluation.schema.json).
+The scorer performs additional semantic validation:
+
+- `classification`: expected and deterministic category IDs, parsed candidate
+  category ID, evaluator-measured schema validity, genuine-call flag, latency,
+  language, abstention expectation,
+  and independently checked human-review policy outcome. Candidate output is
+  checked against the exact structured schema in the clean candidate checkout
+  before the raw output is discarded. Results separate output-schema validity,
+  Category Master ID validity, semantic category accuracy, abstention,
+  deterministic classification, human-review recall, language slices, and
+  latency.
+- `retrieval`: anonymized relevant/ranked IDs, expected negative-query
+  rejection, whether protected material appeared, and latency. It reports
+  Recall@1/3/5, MRR@5, negative rejection, protected exclusion, and latency.
+- `incident_similarity`: pair labels, a bounded similarity score, and
+  geography/category/time compatibility flags. It reports thresholded
+  precision/recall/F1/accuracy and context-stratified accuracy. A similarity
+  score is not evidence of causation or permission to merge complaints.
+
+The scorer emits only aggregate counts and metrics; it does not emit record
+IDs or candidate outputs. Use
+[`evals/independent_result.template.json`](../evals/independent_result.template.json)
+as a not-run handover template. Do not replace `not_run` with a result unless
+the evaluator has run and verified it.
+
+After obtaining an evaluator-owned prediction-and-label file outside the
+repository and checking out the exact candidate commit:
+
+```powershell
+$evalDir = Join-Path $env:LOCALAPPDATA "nivaran-local\independent-eval"
+$candidateCommit = (git rev-parse HEAD).Trim()
+$python = ".\.venv\Scripts\python.exe"
+
+& $python .\evals\score_independent_predictions.py `
+    --task classification `
+    --input (Join-Path $evalDir "classification.json") `
+    --output (Join-Path $evalDir "classification.metrics.json") `
+    --candidate-commit $candidateCommit `
+    --model-id "record-the-exact-local-model-and-version"
+
+& $python .\evals\score_independent_predictions.py `
+    --task incident_similarity `
+    --input (Join-Path $evalDir "incident-similarity.json") `
+    --output (Join-Path $evalDir "incident-similarity.metrics.json") `
+    --candidate-commit $candidateCommit `
+    --model-id "record-the-exact-similarity-strategy-and-version"
+```
+
+For evaluator-controlled retrieval ranking, use `--task retrieval` with a
+separate `retrieval.json` input and report path. The unit tests for the scorer
+use tiny synthetic in-memory records and are not benchmark results.

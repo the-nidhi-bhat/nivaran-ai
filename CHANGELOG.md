@@ -2,16 +2,21 @@
 
 ## Unreleased — documentation and handover
 
-- Clarified that Qwen category output is advisory and that structured-output
-  validity does not establish semantic correctness.
-- Recorded the isolated four-portal acceptance result and the remaining
-  external evaluation gates.
-- Added repository navigation, implementation-grounded architecture and
-  schema documents, a synthetic dataset/geography note, accessibility status,
-  and third-party asset notices.
-- Updated the Windows demo launcher to prefer the repository virtual
-  environment instead of a maintainer-specific Python installation.
-- No production release or independent model-quality certification is claimed.
+- Reframed the root README as a visual, judge-friendly overview with genuine
+  application screenshots, verified public-control measurements, clear role
+  boundaries, Windows setup, and explicit model-authority limits.
+- Added evaluator-owned classification, retrieval, and incident-similarity
+  scoring inputs and aggregate-only reports; no sealed labels or results are
+  included.
+- Added automated axe scans to the isolated four-portal acceptance runner.
+- Corrected officer accessible-name mismatches found by that scan and
+  recaptured the loaded citizen and regional-administrator mobile screenshots.
+- Added a proposed MIT license without adding a root `LICENSE`; rights-holder
+  approval remains pending.
+- Added repository Code of Conduct, owner checklist, issue configuration,
+  contributor guidance, and updated third-party notices.
+- No production release, public deployment, independent evaluation pass, or
+  project-wide license grant is claimed.
 
 ## 2026-11-27 — GitHub starter v0.2.0
 
