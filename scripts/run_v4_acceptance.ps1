@@ -3,11 +3,28 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$environmentNames = @(
+    "NEXT_PUBLIC_NIVARAN_API_BASE",
+    "E2E_BASE_URL",
+    "E2E_API_URL",
+    "PHASE1_FIXTURE",
+    "NIVARAN_USE_E5",
+    "NIVARAN_LLM_PROVIDER",
+    "HF_HUB_OFFLINE",
+    "TRANSFORMERS_OFFLINE"
+)
+$script:initialEnvironment = @{}
+foreach ($name in $environmentNames) {
+    $script:initialEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
+}
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $frontend = Join-Path $root "frontend"
 $venvPython = Join-Path $root ".venv-v4\Scripts\python.exe"
-$reportRoot = Join-Path $root "reports\acceptance-run"
+$runId = (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + [guid]::NewGuid().ToString("N").Substring(0, 8)
+$reportRoot = Join-Path $root ("reports\acceptance-run\run-" + $runId)
 $script:ownedProcessIds = @()
+$script:currentSuite = "setup"
+$script:runResults = @()
 
 New-Item -ItemType Directory -Force -Path $reportRoot | Out-Null
 
@@ -21,8 +38,10 @@ function Stop-OwnedProcesses {
 }
 
 function Start-Fixture {
-    $fixtureOut = Join-Path $reportRoot "fixture.stdout.log"
-    $fixtureErr = Join-Path $reportRoot "fixture.stderr.log"
+    $suiteRoot = Join-Path -Path $reportRoot -ChildPath ([string]$script:currentSuite)
+    New-Item -ItemType Directory -Force -Path $suiteRoot | Out-Null
+    $fixtureOut = Join-Path $suiteRoot "fixture.stdout.log"
+    $fixtureErr = Join-Path $suiteRoot "fixture.stderr.log"
     $fixtureScript = Join-Path $frontend "e2e\officer-v4\serve_fixture.py"
     $fixture = Start-Process -PassThru -FilePath $venvPython `
         -ArgumentList ('"' + $fixtureScript + '"') `
@@ -47,6 +66,37 @@ function Start-Fixture {
     }
 }
 
+function Start-OfficerFixture {
+    $suiteRoot = Join-Path $reportRoot "officer"
+    New-Item -ItemType Directory -Force -Path $suiteRoot | Out-Null
+    $fixtureOut = Join-Path $suiteRoot "fixture.stdout.log"
+    $fixtureErr = Join-Path $suiteRoot "fixture.stderr.log"
+    $fixtureScript = Join-Path $frontend "e2e\officer-v4\serve_fixture.py"
+    $fixture = Start-Process -PassThru -FilePath $venvPython `
+        -ArgumentList ('"' + $fixtureScript + '"') `
+        -WorkingDirectory $root -WindowStyle Hidden `
+        -RedirectStandardOutput $fixtureOut -RedirectStandardError $fixtureErr
+    $script:ownedProcessIds += $fixture.Id
+    $deadline = (Get-Date).AddSeconds(45)
+    while ((Get-Date) -lt $deadline) {
+        $tcp = Test-NetConnection -ComputerName "127.0.0.1" -Port 8124 -InformationLevel Quiet -WarningAction SilentlyContinue
+        if ($tcp -or $fixture.HasExited) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    $tcp = Test-NetConnection -ComputerName "127.0.0.1" -Port 8124 -InformationLevel Quiet -WarningAction SilentlyContinue
+    if (-not $tcp) {
+        $outText = if (Test-Path $fixtureOut) { Get-Content $fixtureOut -Raw } else { "" }
+        $errText = if (Test-Path $fixtureErr) { Get-Content $fixtureErr -Raw } else { "" }
+        throw "Officer fixture failed to start.`nSTDOUT: $outText`nSTDERR: $errText"
+    }
+    $outText = Get-Content $fixtureOut -Raw
+    $match = [regex]::Match($outText, "Browser fixture input:\s*(.+)")
+    if (-not $match.Success) {
+        throw "Officer fixture started but did not report its browser-input.json path."
+    }
+    return $match.Groups[1].Value.Trim()
+}
+
 function Find-FixtureFile {
     $candidate = Get-ChildItem (Join-Path $root "test-results") -Recurse -Filter browser-input.json |
         Sort-Object LastWriteTime -Descending |
@@ -69,6 +119,10 @@ try {
     Set-Location $frontend
 
     $env:NEXT_PUBLIC_NIVARAN_API_BASE = "http://127.0.0.1:8124"
+    $env:NIVARAN_USE_E5 = "0"
+    $env:NIVARAN_LLM_PROVIDER = "none"
+    $env:HF_HUB_OFFLINE = "1"
+    $env:TRANSFORMERS_OFFLINE = "1"
     npm run build
     if ($LASTEXITCODE -ne 0) { throw "Fixture-aligned frontend build failed." }
 
@@ -91,31 +145,59 @@ try {
     $env:E2E_BASE_URL = "http://127.0.0.1:3100"
     $env:E2E_API_URL = "http://127.0.0.1:8124"
     $suiteGroups = @(
-        ,@("phase1", "e2e/phase1-account-geography.spec.ts"),
-        ,@("citizen-phase2", "e2e/citizen-phase2.spec.ts"),
-        ,@("citizen-preview", "e2e/citizen-preview.spec.ts"),
-        ,@("regional", "e2e/regional-admin.spec.ts"),
-        ,@("auditor", "e2e/auditor.spec.ts")
+        [pscustomobject]@{ Name = "phase1"; Spec = "e2e/phase1-account-geography.spec.ts" },
+        [pscustomobject]@{ Name = "citizen-phase2"; Spec = "e2e/citizen-phase2.spec.ts" },
+        [pscustomobject]@{ Name = "citizen-preview"; Spec = "e2e/citizen-preview.spec.ts" },
+        [pscustomobject]@{ Name = "regional"; Spec = "e2e/regional-admin.spec.ts" },
+        [pscustomobject]@{ Name = "auditor"; Spec = "e2e/auditor.spec.ts" }
     )
 
     $playwrightExit = 0
     foreach ($suite in $suiteGroups) {
+        $suiteName = [string]$suite.Name
+        $script:currentSuite = $suiteName
         Start-Fixture
         $fixtureFile = Find-FixtureFile
         $env:PHASE1_FIXTURE = $fixtureFile
-        $suiteName = $suite[0]
-        $suiteArgs = @($suite[1..($suite.Count - 1)])
+        $suiteArgs = @($suite.Spec)
         npx playwright test @suiteArgs --project chromium --reporter=line
         $groupExit = $LASTEXITCODE
         if ($groupExit -ne 0) {
             $playwrightExit = $groupExit
         }
+        $suiteRoot = Join-Path $reportRoot $suiteName
+        Copy-Item (Join-Path $frontend "test-results") (Join-Path $suiteRoot "test-results") -Recurse -Force -ErrorAction SilentlyContinue
+        $script:runResults += [pscustomobject]@{
+            suite = $suiteName
+            spec = $suite.Spec
+            exit_code = $groupExit
+            evidence_path = $suiteRoot
+        }
         Stop-Fixture
         Start-Sleep -Seconds 1
     }
 
-    Copy-Item (Join-Path $frontend "playwright-report") (Join-Path $reportRoot "playwright-report") -Recurse -Force -ErrorAction SilentlyContinue
-    Copy-Item (Join-Path $frontend "test-results") (Join-Path $reportRoot "test-results") -Recurse -Force -ErrorAction SilentlyContinue
+    $script:currentSuite = "officer"
+    $officerFixture = Start-OfficerFixture
+    node (Join-Path $frontend "e2e\officer-v4\check.cjs") $officerFixture
+    $officerExit = $LASTEXITCODE
+    if ($officerExit -ne 0) {
+        $playwrightExit = $officerExit
+    }
+    $officerEvidence = Join-Path (Split-Path $officerFixture -Parent) "screenshots"
+    if (Test-Path $officerEvidence) {
+        Copy-Item $officerEvidence (Join-Path $reportRoot "officer\screenshots") -Recurse -Force
+    }
+    $script:runResults += [pscustomobject]@{
+        suite = "officer"
+        spec = "e2e/officer-v4/check.cjs"
+        exit_code = $officerExit
+        evidence_path = (Join-Path $reportRoot "officer")
+    }
+    Stop-Fixture
+
+    $script:runResults | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $reportRoot "run-summary.json") -Encoding UTF8
+    Write-Output "Acceptance evidence: $reportRoot"
 
     if ($playwrightExit -ne 0) {
         throw "Browser acceptance runner failed with exit code $playwrightExit."
@@ -123,10 +205,14 @@ try {
 }
 finally {
     Stop-OwnedProcesses
-    Remove-Item Env:NEXT_PUBLIC_NIVARAN_API_BASE -ErrorAction SilentlyContinue
-    Remove-Item Env:E2E_BASE_URL -ErrorAction SilentlyContinue
-    Remove-Item Env:E2E_API_URL -ErrorAction SilentlyContinue
-    Remove-Item Env:PHASE1_FIXTURE -ErrorAction SilentlyContinue
+    foreach ($name in $environmentNames) {
+        $value = $script:initialEnvironment[$name]
+        if ($null -eq $value) {
+            Remove-Item ("Env:" + $name) -ErrorAction SilentlyContinue
+        } else {
+            Set-Item ("Env:" + $name) $value
+        }
+    }
 
     if ($RestoreStandardRuntime) {
         Set-Location $frontend

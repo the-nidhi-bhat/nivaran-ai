@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest a scoped improvement to the prototype.
+title: "[Feature]: "
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Problem or user need
+      description: Explain the need without including personal or sensitive data.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Describe a small, reviewable change and its expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety and privacy considerations
+      description: Note impacts on authorization, protected cases, AI, evidence, and synthetic-data boundaries.
+    validations:
+      required: true

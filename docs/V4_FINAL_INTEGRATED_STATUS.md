@@ -1,5 +1,10 @@
 # V4 Final Integrated Status
 
+> Historical integration snapshot. The candidate SHAs and test results below
+> predate the PR #7 merge and the later acceptance run; consult the current
+> [test report](TEST_REPORT.md), [README](../README.md), and
+> [demo evidence](demo-evidence/) for current status and tracked screenshots.
+
 **Verdict: CONDITIONAL GO - controlled local frontend/backend demonstration**
 
 ## Integrated candidate
@@ -53,7 +58,9 @@ The actual latest production frontend was imported without importing its older b
 
 ## Screenshots
 
-Sanitized screenshots are under [frontend/test-results/integrated/](/C:/Users/theni/OneDrive/Desktop/projects%20main/nivaran-ai-unified/frontend/test-results/integrated/):
+The screenshots from this historical run were in the ignored
+`frontend/test-results/integrated/` directory and are not included in this
+checkout. Current tracked screenshots are listed in the [README](../README.md).
 
 - `home.png`
 - `citizen.png`

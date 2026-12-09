@@ -25,6 +25,8 @@ Thumbs.db
 # E2E screenshot evidence can capture live demo citizen tokens in plain text.
 # Keep new captures local; screenshots already tracked in history stay as-is.
 reports/e2e/*.png
+# Isolated acceptance output may contain fixture logs and screenshots.
+reports/acceptance-run/
 
 # local GPU env (do not commit)
 .venv-gpu/

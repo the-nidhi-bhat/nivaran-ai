@@ -30,7 +30,7 @@ These are **external publications** supporting design motivations, not evidence 
 - "We designed assisted grievance intake because rural grievance studies indicate that technology-mediated reporting alone may not ensure adequate follow-up." [1]
 - "Speech and icons have been studied for low-literate users in India, motivating our simple multilingual citizen UI." [3–5]
 - "Rajasthan assisted digital-government studies support investigating guided access for citizens who struggle with portals." [2]
-- "The NIVARAN *prototype* includes offline text draft save and resumed online submission; transcription requires connectivity in the planned integration." [Your tested code and demo, not an external paper]
+- "The NIVARAN *prototype* includes offline text draft save and resumed online submission. Its consent-gated local voice-transcription endpoint requires an available local model and citizen review; human multilingual accuracy remains unverified." [Your tested code and demo, not an external paper]
 
 ## Claims you MUST NOT make without your own measurements
 
