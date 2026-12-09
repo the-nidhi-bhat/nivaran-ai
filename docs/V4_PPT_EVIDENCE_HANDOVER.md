@@ -1,6 +1,6 @@
 # HackFusion six-slide evidence handover
 
-Use the existing official presentation. The screenshots linked here were captured in Chromium on 8 December using the production frontend and an isolated synthetic FastAPI fixture. The geography picker screenshot uses the small browser fixture. The nationwide asset was checked separately.
+Use the existing official presentation. Desktop screenshots were captured in Chromium on 8 December using the production frontend and an isolated synthetic FastAPI fixture. The citizen and regional-administrator mobile dashboard screenshots were recaptured on 9 December after their dashboard content was visible. The geography picker screenshot uses the small browser fixture. The nationwide asset was checked separately.
 
 | Official slide | Copy for the slide | Evidence or presenter note |
 | --- | --- | --- |
@@ -19,10 +19,11 @@ production field impact or calibrated model accuracy.
 - Recorded full backend regression: 331 passed, 3 skipped (8 December report).
 - PR #7 required GitHub Actions backend checks: both `verify-backend` jobs
   passed. The workflow does not run frontend browser suites.
-- Fresh isolated acceptance runner: 13 Playwright tests passed across the
-  citizen, regional-administrator and auditor suites; the separate officer
-  validator also completed successfully. All six runner groups returned
-  exit code 0; generated evidence remains operator-local.
+- Fresh isolated acceptance runner: 14 Playwright checks passed across
+  account/geography, citizen, regional-administrator, auditor, and automated
+  axe checks for all four portals. The separate officer validator completed
+  all four PASS groups. The final runner summary is operator-local; human
+  accessibility review remains pending.
 - BM25 public controls: Recall@1 0.917, Recall@3/5 1.000, MRR@5 1.000.
 - Dense E5 public controls: Recall@1/3/5 0.833, MRR@5 0.833.
 - Hybrid public controls: Recall@1 0.917, Recall@3/5 1.000, MRR@5 1.000.
@@ -55,11 +56,10 @@ The isolated cross-portal recording rehearsal passed with two PDF uploads, two c
 
 ## Team VOX4RA credits
 
-- **Nidhi — Team Lead:** Backend Engineering, Artificial Intelligence,
-  Agentic AI Systems.
-- **Arati:** Frontend Development, UI/UX, Documentation.
-- **Samrudhi:** Backend Development, API Integration.
-- **Shreya:** Multilingual Support, Accessibility, Documentation.
+- **Nidhi — Team Lead:** Backend and AI.
+- **Arati:** Frontend and Documentation.
+- **Samrudhi:** Backend.
+- **Shreya:** Multilingual Support, Accessibility and Documentation.
 
 These are owner-approved team responsibilities. They are distinct from the
 preserved commit authorship and branch evidence in the

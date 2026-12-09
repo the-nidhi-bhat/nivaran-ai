@@ -1,5 +1,11 @@
 # TEAM_INTEGRATION_AUDIT
 
+> **Historical snapshot:** this read-only audit describes the integration
+> workspace and branch refs as of 2026-12-04. It is not the current `main`
+> status or release checklist. Use the
+> [contributor integration matrix](CONTRIBUTOR_INTEGRATION_MATRIX.md) and
+> [test report](TEST_REPORT.md) for current repository evidence.
+
 Date: 2026-12-04 (read-only audit, no application code changed)
 Branch audited: `integration/ai-backend-final` @ `3ad24eb8fa29751e8c8e0a975635a591df9285ba`
 Worktrees: `C:/Users/theni/OneDrive/Desktop/projects main/nivaran-ai` (`feature/m3-langgraph-orchestration` @ `cee4244`), `C:/Users/theni/OneDrive/Desktop/projects main/nivaran-ai-integration` (`integration/ai-backend-final` @ `3ad24eb`).

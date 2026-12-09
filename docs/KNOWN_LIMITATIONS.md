@@ -6,9 +6,23 @@
 - Raw descriptions in SQLite are not encrypted; only synthetic text is allowed.
 - Offline IndexedDB text drafts are not encrypted. Protected cases are disabled for local save in the UI. Ephemeral browser audio preview is available, but offline audio persistence, automatic background sync and voice transcription aren't connected.
 - One can record a completion assertion, but that cannot independently prove physical repair.
-- Current baseline lexical case retrieval is not embeddings/vector RAG.
-- Current incident groups use category + broad locality and need time/semantic thresholds + approval workflow.
+- Case Memory supports BM25, with optional cached multilingual E5 and hybrid
+  retrieval paths. Public synthetic controls exist, but relevance is not
+  independently validated; retrieval remains advisory and protected records
+  are filtered.
+- Incident suggestions use deterministic category/locality signals with
+  optional time/E5 evidence. Human authorization is required, individual
+  grievance IDs remain distinct, and independent incident-similarity quality
+  is unmeasured.
 - Current SLA rescue uses due-date rules; no predictive ML metrics can be claimed.
-- LangGraph, Langfuse public traces, real translations for the full workflow and real citizen testing are pending.
-- Next.js UI requires dependency installation and browser-based validation on the team's machines; consult `TEST_REPORT.md`.
+- LangGraph workflows have implementation and regression evidence; a genuine
+  public Langfuse trace is still unverified.
+- English, Hindi, and Marathi UI strings exist and locale-key parity can be
+  checked mechanically. Native-speaker completeness, meaning, and accessibility
+  review remain pending.
+- Human multilingual voice WER/CER, independent sealed model-quality scoring,
+  and independent incident-similarity scoring remain pending.
+- The Next.js UI requires frontend dependency installation; the isolated
+  acceptance runner covers synthetic browser flows but is not a full
+  accessibility or production acceptance audit. Consult `TEST_REPORT.md`.
 - Existing in-repo legacy HTML fallback is a different, simpler UI on FastAPI `/` and should not be represented as Next.js.

@@ -211,7 +211,7 @@ export default function OfficerCommandCenter() {
           <div className="command-language"><Globe2 size={16} aria-hidden="true"/><LanguageSwitcher value={locale} onChange={setLocale}/></div>
         </div>
         {canAccess && <div>
-          <button className="command-notification" type="button" aria-label={t('Notifications')} onClick={() => navigate('notifications')}>
+          <button className="command-notification" type="button" onClick={() => navigate('notifications')}>
             <Bell size={17} aria-hidden="true"/><span>{t('Notifications')}</span>
             {summary?.data && <b>{displayCount(summary.data.pending_notification_count)}</b>}
           </button>
@@ -264,7 +264,7 @@ export default function OfficerCommandCenter() {
       <main id="officer-content" className="command-main" tabIndex={-1}>
         <div className="command-banner">
           <div><h1>{t('Officer Command Center')}</h1><p>{t('Grievance management and accountable resolution')}</p></div>
-          <a href="https://commons.wikimedia.org/wiki/File:Vidhana_Soudha_(Bengaluru)_-_Panoramic_view.jpg" aria-label={t('Banner photo credit')}>© iMahesh · CC BY-SA 4.0</a>
+          <a href="https://commons.wikimedia.org/wiki/File:Vidhana_Soudha_(Bengaluru)_-_Panoramic_view.jpg">© iMahesh · CC BY-SA 4.0</a>
         </div>
         <div className="command-workspace">
           <div className="command-primary">

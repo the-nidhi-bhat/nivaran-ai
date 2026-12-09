@@ -1,32 +1,45 @@
 # NIVARAN AI Fresh Regression Report
 
-## Isolated four-portal acceptance — 9 December 2026
+## Latest isolated four-portal acceptance — 9 December 2026
 
-The new `scripts/run_v4_acceptance.ps1 -RestoreStandardRuntime` run completed
-with exit code 0 for all six groups:
+Command: `.\scripts\run_v4_acceptance.ps1 -RestoreStandardRuntime`
 
-| Group | Browser checks |
+The final fresh-fixture run completed with exit code 0. The first run exposed
+one serious axe accessible-name mismatch in the officer notification button
+and photo-credit link. Their redundant `aria-label` attributes were removed;
+the visible text now supplies the accessible name. The rerun passed the
+automated scan on all four portals.
+
+| Group | Result |
 |---|---:|
 | Phase 1 account/geography | 3 passed |
 | Citizen Phase 2 | 3 passed |
 | Citizen preview | 3 passed |
 | Regional administrator | 2 passed |
 | Auditor | 2 passed |
-| Officer V4 validator | Completed successfully (standalone validator, not a Playwright test count) |
+| Axe accessibility, citizen/officer/regional-admin/auditor | 1 passed |
+| Officer V4 validator | 4 PASS groups; standalone validator, not a Playwright test count |
 
-The 13 Playwright checks ran across fresh isolated synthetic fixtures. The
+All 14 Playwright checks ran against fresh isolated synthetic fixtures. The
 runner uses deterministic model-free settings, restores process environment
 variables, stops only its owned fixture/frontend processes, and rebuilt the
-standard frontend runtime after the acceptance run. This does not validate
-Qwen/E5 quality or replace the normal demo database.
+standard frontend production build. The build generated 23 pages and passed
+Next.js lint/type checking. This does not validate Qwen/E5 quality, replace the
+normal demo database, or constitute a human WCAG audit.
 
-The operator-local summary was written under
-`reports/acceptance-run/run-20261209-015546-2864d6e0/run-summary.json`; the
-entire output directory is ignored by Git and must not be committed.
+The operator-local summary is
+`reports/acceptance-run/run-20261209-160531-ce2a98b9/run-summary.json`; the
+whole output directory is ignored by Git and must not be committed.
 
-The advisory-label regression test and API test passed locally (**2 passed,
-14.92 seconds**). Frontend lint/typecheck and production build also passed
-after the UI copy change; the build generated 23 static pages.
+The README citizen and regional-administrator mobile screenshots were
+recaptured from the production frontend using a fresh synthetic fixture and
+role-specific loaded-content checks. Visual inspection confirmed that neither
+capture contains a loading placeholder:
+`docs/demo-evidence/citizen-dashboard-mobile.png` and
+`docs/demo-evidence/regional-admin-mobile.png`.
+
+The focused independent-scorer tests passed (**6 passed in 0.16s**). The
+frontend typecheck also passed after correcting Axe selector serialization.
 
 ## V4 closure checkpoint — 8 December 2026
 

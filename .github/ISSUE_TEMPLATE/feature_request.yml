@@ -1,6 +1,7 @@
 name: Feature request
 description: Suggest a scoped improvement to the prototype.
 title: "[Feature]: "
+labels: ["enhancement"]
 body:
   - type: textarea
     id: need

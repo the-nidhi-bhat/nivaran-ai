@@ -42,9 +42,14 @@ describe earlier implementations.
 
 - [Contributor guide](CONTRIBUTING.md)
 - [Root contributor entry point](../CONTRIBUTING.md)
+- [Code of Conduct](../CODE_OF_CONDUCT.md)
+- [Final owner checklist](../FINAL_OWNER_CHECKLIST.md)
+- [Proposed license — authorization pending](../LICENSE_PROPOSAL.md)
 - [Contributor integration matrix](CONTRIBUTOR_INTEGRATION_MATRIX.md)
 - [Team integration audit](TEAM_INTEGRATION_AUDIT.md)
 - [Third-party notices and unresolved provenance](../THIRD_PARTY_NOTICES.md)
+- [GitHub issue templates](../.github/ISSUE_TEMPLATE/)
+- [Pull request template](../.github/PULL_REQUEST_TEMPLATE.md)
 
 ## Historical snapshots
 
