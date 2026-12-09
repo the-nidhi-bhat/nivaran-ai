@@ -48,7 +48,7 @@ Authorization and policy are enforced by the server, not by the interface.
 ## System architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph People["Four role-based portals"]
     Citizen["Citizen"]
     Officer["Officer"]
