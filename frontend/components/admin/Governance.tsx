@@ -20,7 +20,7 @@ function StaffActions({staff}: {staff: Staff}) {
   const path = '/api/admin/staff/' + staff.user_id;
   return <details>
     <summary>{t('Manage staff')} · {staff.username}</summary>
-    <form className="admin-forms" onSubmit={event => {
+    <form method="post" className="admin-forms" onSubmit={event => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       const reason = String(fields.get('reason')).trim();
@@ -74,7 +74,7 @@ function ServiceAreaForm({directory}: {directory: Directory}) {
   const scope = selectedScope(value);
   const valid = Boolean(summary.jurisdiction && withinScope(summary.jurisdiction, scope));
   return <Card title={t('Configure a department service area')} id="new-service-area">
-    <form className="admin-forms" onSubmit={event => {
+    <form method="post" className="admin-forms" onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
       const data = new FormData(form);
@@ -183,7 +183,7 @@ function PolicyForm({catalogue, deadlines}: {catalogue: Catalogue; deadlines: bo
   const valid = Boolean(scope && summary.jurisdiction && withinScope(summary.jurisdiction, scope));
   return <Card title={t('Create a policy version')} id="policy-version-form">
     <p>{t('A saved version applies to future confirmations in its scope. Existing case deadlines and policy snapshots remain as recorded.')}</p>
-    <form className="admin-forms" onSubmit={event => {
+    <form method="post" className="admin-forms" onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
       const fields = new FormData(form);

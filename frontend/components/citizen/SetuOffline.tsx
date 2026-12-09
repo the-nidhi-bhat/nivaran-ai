@@ -303,7 +303,7 @@ export default function SetuOffline({token, userId, expire}: {token: string; use
       <p>{t('Save now. Review when connected. Local drafts are not server submissions until you synchronize and explicitly confirm them.')}</p>
       {!categories?.data ? categories?.error ? <Alert error>{t('The service could not complete the request. Try again.')}</Alert> :
         <Skeleton label={t('Loading results.')}/> :
-        <form className="citizen-form" noValidate onSubmit={event => {event.preventDefault(); void persistLocal();}}>
+        <form method="post" className="citizen-form" noValidate onSubmit={event => {event.preventDefault(); void persistLocal();}}>
           <Field label={t('Description')}>
             <textarea rows={5} maxLength={4000} disabled={readOnly} value={description} onChange={event => setDescription(event.target.value)}/>
           </Field>

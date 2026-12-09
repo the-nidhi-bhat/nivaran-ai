@@ -37,7 +37,7 @@ function StaffForms({token, expire}: {token: string; expire: () => void}) {
     <div className="account-links"><Link href="/admin">{t('Go to my portal')}</Link><Link href="/account/security">{t('Account security')}</Link></div>
     <Card id="provision-staff" title={t('Create staff account')}>
       <p>{t('The server checks your delegated roles, jurisdictions and staff limit.')}</p>
-      <form className="account-form" onSubmit={event => {
+      <form method="post" className="account-form" onSubmit={event => {
         event.preventDefault();
         const form = event.currentTarget;
         const fields = new FormData(form);
@@ -87,7 +87,7 @@ function StaffForms({token, expire}: {token: string; expire: () => void}) {
       </form>
     </Card>
     <Card id="authorize-recovery" title={t('Authorize staff recovery')}>
-      <form className="account-form" onSubmit={event => {
+      <form method="post" className="account-form" onSubmit={event => {
         event.preventDefault();
         const form = event.currentTarget;
         const id = String(new FormData(form).get('user_id'));

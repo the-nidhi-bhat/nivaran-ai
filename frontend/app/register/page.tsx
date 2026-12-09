@@ -16,7 +16,7 @@ export default function RegisterPage() {
   return <AuthFrame title="Create citizen account" wide>
     <div className="v4-card account-stack">
       <p>{t('Citizen accounts are self-service. Staff accounts are provisioned by authorized administrators.')}</p>
-      <form className="account-form" onSubmit={event => {
+      <form method="post" className="account-form" onSubmit={event => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
         const password = String(fields.get('new_password'));

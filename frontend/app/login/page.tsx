@@ -12,7 +12,7 @@ export default function LoginPage() {
   return <AuthFrame title="Sign in">
     <div className="v4-card account-stack">
       <p>{t('Use your citizen account or credentials issued by your organization.')}</p>
-      <form className="account-form" onSubmit={event => {
+      <form method="post" className="account-form" onSubmit={event => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
         void action.run(async () => {

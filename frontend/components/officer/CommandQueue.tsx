@@ -94,7 +94,7 @@ export default function CommandQueue({token, userId, view, status, alerts, onVie
   const columns = ['Grievance ID', 'Category', 'Incident locality', 'Submitted', 'Status', 'SLA deadline', 'Action'];
 
   return <Card id="command-queue-heading">
-    <form className="command-queue-form" onSubmit={event => {event.preventDefault(); setPage(1); setSearch(input.trim());}}>
+    <form method="post" className="command-queue-form" onSubmit={event => {event.preventDefault(); setPage(1); setSearch(input.trim());}}>
       <div className="command-queue-toolbar">
         <h2 id="command-queue-heading">{title}</h2>
         <div className="command-search">

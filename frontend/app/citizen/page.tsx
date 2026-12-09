@@ -264,7 +264,7 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
           <Button onClick={()=>setEasyMode(true)} aria-pressed={easyMode}>{t('Easy Mode')}</Button>
           <Button onClick={()=>setEasyMode(false)} aria-pressed={!easyMode}>{t('Normal Mode')}</Button>
         </div>
-        <form className="citizen-form" noValidate onSubmit={event=>{event.preventDefault();review();}}>
+        <form method="post" className="citizen-form" noValidate onSubmit={event=>{event.preventDefault();review();}}>
           <fieldset disabled={busy||analysis}>
             <Field label={c('describe')}><textarea name="description" rows={easyMode?5:7} maxLength={4000} value={description} onChange={event=>{
               setDescription(event.target.value);setError('');

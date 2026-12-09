@@ -115,7 +115,7 @@ function Assignment({id, detail}: {id: string; detail: Workbench}) {
       !detail.work_orders.length || detail.work_orders.at(-1)?.state === 'COMPLETED') return null;
   return <Card id="admin-assignment" title={t('Assign or transfer work order')}>
     <p>{t('The server verifies officer scope and department authority before saving.')}</p>
-    <Data source={staff}>{data => <form className="admin-forms" onSubmit={event => {
+    <Data source={staff}>{data => <form method="post" className="admin-forms" onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
       const fields = new FormData(form);

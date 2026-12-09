@@ -85,7 +85,7 @@ export function AuditExplorer({human = false}: {human?: boolean}) {
   const load = useCallback((signal: AbortSignal) => readAuditSet(token, query.id || undefined, signal), [token, query.id]);
   const local = useAuditLoad(human || text.trim() || oldest ? load : null);
   return <Card title={t(human ? 'Recorded human review decisions' : 'Authorized audit events')} id="auditor-audit-events">
-    <form className="admin-filters" onSubmit={event => {
+    <form method="post" className="admin-filters" onSubmit={event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget);
       setQuery({id: String(form.get('id')).trim(), action: String(form.get('action') ?? '').trim().toUpperCase()});
@@ -135,7 +135,7 @@ export function QueueExplorer({summary}: {summary: AuditSummary}) {
         <CaseStatus status={row.status}/>, date(row.due_at)]}))}/>;
   }
   return <Card title={t('Authorized grievance register')} id="auditor-register">
-    <form className="admin-filters" onSubmit={event => {
+    <form method="post" className="admin-filters" onSubmit={event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget);
       setFilter({search: String(form.get('search')).trim().toUpperCase(), status: String(form.get('status')), category_id: String(form.get('category')).trim()});
