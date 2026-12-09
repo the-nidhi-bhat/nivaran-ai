@@ -13,6 +13,8 @@ import {categoryName} from '@/lib/category-name';
 import {trackingText} from './tracking-copy';
 import styles from '../citizen/service.module.css';
 import track from './tracking.module.css';
+import '@/components/design-system/v4.css';
+import '../public.css';
 
 type CaseRecord = CitizenTracking;
 const events: typeof stages = {
@@ -175,10 +177,10 @@ export default function Track() {
   const explanationRequired = choice === 'partial' || choice === 'not_resolved';
   const sendReady = Boolean(choice) && verified && (!explanationRequired || note.trim().length >= 5);
 
-  return <main className={styles.page}>
+  return <main className={`${styles.page} v4 public-page`} lang={locale}>
     <header className={styles.intro}><p className={styles.kicker}>NIVARAN / PROOFLOCK</p><h1>{t('track')}</h1><p>{portal('Verify or track using your account. Older unowned cases require their private tracking code.')}</p></header>
     <section className={styles.panel} aria-label={t('track')}>
-      <form onSubmit={event=>{event.preventDefault();void load();}}>
+      <form method="post" onSubmit={event=>{event.preventDefault();void load();}}>
         <fieldset disabled={!!busy} className={track.lookup}>
           <label className={styles.field}>{t('ref')}<input autoCapitalize="characters" spellCheck={false} autoComplete="off" value={id} aria-invalid={fieldError==='invalidRef'} onChange={e=>{clear();setId(e.target.value);}} placeholder="NIV-..."/></label>
           <label className={styles.field}><span><LockKeyhole size={16} aria-hidden="true"/> {t('token')}{signedIn ? ' ('+portal('Optional for an account case')+')' : ''}</span><input type="password" autoComplete="off" value={token} aria-invalid={fieldError==='noToken'} onChange={e=>{clear();setToken(e.target.value);}}/></label>

@@ -33,7 +33,7 @@ function ApproveCandidate({candidate, cases, token, onApproved, onExpired}: {
     members.every(item => !protectedCase(item) && item.status !== 'DRAFT' &&
       item.category_id === candidate.category_id && item.broad_location.trim().toLowerCase() === location.toLowerCase()));
   if (!eligible || !location) return <Alert>{t('Approval requires matching authorized category and locality.')}</Alert>;
-  return <form className="operation-form" onSubmit={event => {
+  return <form method="post" className="operation-form" onSubmit={event => {
     event.preventDefault();
     if (reason.trim().length < 10) return;
     void run(async () => {

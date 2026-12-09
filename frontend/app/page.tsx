@@ -14,7 +14,7 @@ const shortcuts = [
   {label:'Verify Resolution',href:'/track#verification',icon:ShieldCheck},
   {label:'Help and Support',href:'/help',icon:HandHelping},
 ];
-const features: Record<number,string> = {0:'Multilingual AI Complaint Assistant',4:'SLA Rescue',5:'Trust Trail',6:'Setu Offline',7:'Saathi Assisted Filing'};
+const features: Record<number,string> = {0:'Multilingual AI Complaint Assistant',4:'SLA Rescue',5:'ProofLock',6:'Setu Offline',7:'Saathi Assisted Filing'};
 
 export default function Home() {
   const {t,locale,easyMode} = useCitizenPortalCopy();

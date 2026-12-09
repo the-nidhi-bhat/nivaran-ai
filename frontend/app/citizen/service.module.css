@@ -50,3 +50,17 @@
 .page [id] { scroll-margin-top:10rem; }
 @media(max-width:47rem) { .grid { grid-template-columns:1fr; } .progress { gap:.45rem; } .progress li { font-size:1rem; } }
 .homeLink {display:inline-flex;align-items:center;min-height:3rem;text-decoration:underline;font-weight:650;padding:.4rem;}
+
+.page:global(.public-page) { color:var(--v4-text);background:var(--v4-surface);font-family:var(--v4-body); }
+.page:global(.public-page) :is(h1,h2,h3) { color:var(--v4-navy);font-family:var(--v4-heading); }
+.page:global(.public-page) p { color:var(--v4-muted); }
+.page:global(.public-page) .kicker { color:var(--v4-blue); }
+.page:global(.public-page) :is(.panel,.aside) { border-color:var(--v4-border);border-radius:var(--v4-radius); }
+.page:global(.public-page) .aside { background:var(--v4-white); }
+.page:global(.public-page) .field :is(input,select,textarea) { border-color:var(--v4-border);border-radius:var(--v4-radius);color:var(--v4-text); }
+.page:global(.public-page) button,.page:global(.public-page) .primary { border-color:var(--v4-border);border-radius:var(--v4-radius);color:var(--v4-navy); }
+.page:global(.public-page) .primary { background:var(--v4-amber);border-color:var(--v4-amber);color:var(--v4-navy); }
+.page:global(.public-page) :is(.error,.note) { border-color:var(--v4-blue);background:#eaf0f6;color:var(--v4-text); }
+.page:global(.public-page) .error { border-color:#a12622;background:#fce9e7;color:#7e211b; }
+.page:global(.public-page) .badge { background:#e5eef9;color:var(--v4-blue); }
+.page:global(.public-page) :focus-visible { outline-color:var(--v4-amber); }

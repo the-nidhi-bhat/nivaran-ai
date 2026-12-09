@@ -22,6 +22,23 @@ async function signIn(page: Page, username: string, password: string, path: stri
   await expect(page).toHaveURL(path);
 }
 
+test('login credentials stay out of the URL before client hydration', async ({browser}) => {
+  const context = await browser.newContext({
+    baseURL: process.env.E2E_BASE_URL || 'http://127.0.0.1:3100',
+    javaScriptEnabled: false,
+  });
+  const page = await context.newPage();
+  await page.goto('/login');
+  await page.getByLabel('Username or email').fill('test-user-identifier');
+  await page.getByLabel('Password', {exact: true}).fill('test-only-password');
+  const submission = page.waitForRequest(request => request.url().includes('/login'));
+  await page.getByRole('button', {name: 'Sign in', exact: true}).click();
+  const request = await submission;
+  expect(request.method()).toBe('POST');
+  expect(new URL(request.url()).search).toBe('');
+  await context.close();
+});
+
 test('citizen registration, recovery, session revocation and authorization', async ({page, context}) => {
   const citizen = credentials();
   const replacement = credentials().password;

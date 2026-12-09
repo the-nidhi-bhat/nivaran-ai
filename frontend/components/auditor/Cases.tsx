@@ -27,7 +27,7 @@ export function CaseWorkspace({id, view, jurisdiction, choose, onView}: {
   const load = useCallback((signal: AbortSignal) => readCase(token, id, signal), [token, id]);
   const source = useAuditLoad(id ? load : null);
   return <>
-    <form className="admin-filters" onSubmit={event => {
+    <form method="post" className="admin-filters" onSubmit={event => {
       event.preventDefault();
       choose(String(new FormData(event.currentTarget).get('case')).trim().toUpperCase());
     }}>

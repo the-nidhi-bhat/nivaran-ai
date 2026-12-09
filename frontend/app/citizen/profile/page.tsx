@@ -101,7 +101,7 @@ function Profile({token, user, expire}: {token: string; user: Account; expire: (
             || t('No residential location saved.')}
         </dd>
       </dl>
-      <form className="citizen-form" noValidate onSubmit={event => {event.preventDefault(); void save();}}>
+      <form method="post" className="citizen-form" noValidate onSubmit={event => {event.preventDefault(); void save();}}>
         <Field label={t('Display name')}>
           <input value={displayName} maxLength={100} onChange={event => setDisplayName(event.target.value)}/>
         </Field>

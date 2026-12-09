@@ -34,7 +34,7 @@ function OperationalForm({action, busy, run}: {action: Action; busy: boolean; ru
   const [evidenceType, setEvidenceType] = useState('text');
   const attempt = useRef<{payload: string; key: string} | undefined>(undefined);
   const text = value.trim();
-  return <form className="operation-form" onSubmit={async event => {
+  return <form method="post" className="operation-form" onSubmit={async event => {
     event.preventDefault();
     const body = {...action.body};
     if (action.field) {
@@ -310,7 +310,7 @@ export default function OperationalWorkspace({section, token, user, list, select
           form({label: 'Claim work order', path: orderPath + '/claim'})}
         {canUseOrder && form({label: 'Record evidence metadata', path: orderPath + '/evidence',
           field: 'caption', min: 1, max: 1000, idempotent: true})}
-        {canUseOrder && order && <form key={order.work_order_id} onSubmit={async event => {
+        {canUseOrder && order && <form method="post" key={order.work_order_id} onSubmit={async event => {
           event.preventDefault();
           const formElement = event.currentTarget;
           const path = '/api/private-evidence/cases/' + encodeURIComponent(workbench.grievance_id)

@@ -30,6 +30,8 @@ test('public navigation, citizen dashboard, easy and normal reporting through a 
   await page.setViewportSize({width:1440,height:1000});
   await page.goto('/');
   await expect(page.getByRole('heading',{name:'Report. Resolve. Verify.'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'ProofLock',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Trust Trail',exact:true})).toHaveCount(1);
   await page.screenshot({path:test.info().outputPath('citizen-home-desktop.png')});
   await page.getByRole('link',{name:'Learn How It Works'}).click();
   await expect(page).toHaveURL('/how-it-works');

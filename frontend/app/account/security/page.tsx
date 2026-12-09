@@ -63,7 +63,7 @@ function Security({token, user, expire}: {token: string; user: Account; expire: 
       <AccountError message={sessions.error}/>
     </Card>
     <Card id="change-password" title={t('Change password')}>
-      <form className="account-form" onSubmit={event => {
+      <form method="post" className="account-form" onSubmit={event => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
         const next = String(fields.get('new_password'));
@@ -80,7 +80,7 @@ function Security({token, user, expire}: {token: string; user: Account; expire: 
       </form>
     </Card>
     <Card id="create-recovery" title={t('Create recovery code')}>
-      <form className="account-form" onSubmit={event => {
+      <form method="post" className="account-form" onSubmit={event => {
         event.preventDefault();
         const form = event.currentTarget;
         const fields = new FormData(form);
