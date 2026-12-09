@@ -49,29 +49,14 @@ Authorization and policy are enforced by the server, not by the interface.
 
 ```mermaid
 flowchart TB
-  subgraph People["Four role-based portals"]
-    Citizen["Citizen"]
-    Officer["Officer"]
-    Admin["Regional administrator"]
-    Auditor["Auditor"]
-  end
-
-  People --> Web["Next.js portals"]
+  Roles["Citizen · Officer · Regional administrator · Auditor"] --> Web["Next.js portals"]
   Web --> API["FastAPI API boundary"]
   API --> Auth["Authentication · role · ownership · jurisdiction"]
-  Auth --> Services["Application services"]
-  Services --> Policy["Deterministic Category Master and Policy Gate"]
-  Services --> Proof["ProofLock grievance lifecycle"]
-  Services --> Memory["Case Memory retrieval"]
-  Policy --> DB[("SQLite")]
-  Proof --> DB
-  Memory --> Filter["Protected-record access filter"]
-  Filter --> DB
-  Services --> Events["Audit and notification records"]
-  Events --> DB
-  Workflow["Agentic intake workflow"] -. "optional local inference" .-> Advisory["Unvalidated advisory output"]
-  Advisory -. "citizen-facing draft only" .-> Web
-  Services -. "optional sanitized private export" .-> Observability["Langfuse"]
+  Auth --> Core["Application services<br/>Deterministic Policy Gate · ProofLock<br/>Filtered Case Memory · audit events"]
+  Core --> DB[("SQLite")]
+  Model["Optional local model"] -. "advisory only" .-> Advisory["Unvalidated suggestion"]
+  Advisory -. "draft assistance only" .-> Web
+  Core -. "optional sanitized private export" .-> Langfuse["Langfuse"]
 ```
 
 ### ProofLock lifecycle
