@@ -6,12 +6,12 @@
 
 ## Candidate identity
 
-- Current consolidated backend branch: `integration/nivaran-v4-final`.
-- Consolidated backend source checkpoint: `f895f02895c556d7283e4ec07adb7c380def45ef`.
-- This is a preparation reference, **not a Phase B freeze**. The E5-enabled
-  regression and isolated Qwen/E5/Whisper measurements remain pending. The
-  independent evaluator must select and record the final exact commit only
-  after those gates and any resulting implementation changes are complete.
+- The merged integration checkpoint is `main` at
+  `be6e177cb25ea4b984778b18c2884b5ef9f55a1d` (PR #7). This is a preparation
+  reference, **not a Phase B freeze**. The handover branch also contains
+  documentation, acceptance-runner, regression-test, and bounded UI-label
+  changes; the independent evaluator must select and record the final exact
+  commit after all approved changes and gates are complete.
 - Evaluate only a clean checkout of the exact candidate commit selected by the
   independent evaluator. Record the full `git rev-parse HEAD` and
   `git status --short` in the evaluator's report before running anything.
@@ -59,21 +59,28 @@ Do not tune on independent evaluation cases.
 
 ## Baseline and outstanding evidence
 
-- Recovered pre-correction Qwen evidence: 12 requests attempted, 11 genuine
-  nonempty advisories, one timeout/fallback, zero validated category IDs among
-  the 11 genuine results; deterministic category agreement was 10/12. The
-  schema-constrained correction has no post-change model result yet.
+- Latest genuine local Qwen 0.5B evidence: 12 calls; the improved prompt
+  produced 2 structurally valid Category Master identifiers but 0 semantically
+  correct categories. Deterministic classification matched 10/12 public
+  controls. A `valid` identifier is schema/allow-list validation, not semantic
+  category correctness. This result does not certify the local adapter's
+  default Qwen2.5-1.5B-Instruct model.
+- Separate 1.5B comparison: 12 genuine calls, 0 valid category identifiers,
+  and 120.859 seconds subsequent median latency. This small local run is not an
+  independent sealed evaluation.
 - Model-free JSON Schema, intake and API regressions passed 82 tests. This is
   contract evidence, not model-quality evidence.
-- Latest consolidated-candidate BM25 controls: Recall@1 0.917, Recall@3 1.000,
-  Recall@5 1.000, MRR@5 1.000, negative rejection 3/3, 127 protected records
-  excluded, median query latency 96.63 ms under observed system load. Dense and
-  hybrid results are `not_run`.
+- Latest recorded public retrieval controls: BM25 Recall@1 0.917,
+  Recall@3/5 1.000, MRR@5 1.000; dense E5 Recall@1/3/5 0.833 and MRR@5 0.833;
+  hybrid Recall@1 0.917, Recall@3/5 1.000 and MRR@5 1.000. These small public
+  controls are not independent incident-similarity evaluation.
 - Genuine human-speech WER/CER, authorized Langfuse ingestion, public trace
   access and independent Phase B scores remain `blocked` pending their stated
   external prerequisites.
 
-No values in this manifest constitute a pass/fail judgment on sealed
+The benchmark values above are recorded in
+[`reports/gate_verification_2026-12-08.json`](../reports/gate_verification_2026-12-08.json).
+No value in this manifest constitutes a pass/fail judgment on sealed
 evaluation data.
 
 ## Independent evaluator handoff

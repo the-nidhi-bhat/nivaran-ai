@@ -1,5 +1,33 @@
 # NIVARAN AI Fresh Regression Report
 
+## Isolated four-portal acceptance — 9 December 2026
+
+The new `scripts/run_v4_acceptance.ps1 -RestoreStandardRuntime` run completed
+with exit code 0 for all six groups:
+
+| Group | Browser checks |
+|---|---:|
+| Phase 1 account/geography | 3 passed |
+| Citizen Phase 2 | 3 passed |
+| Citizen preview | 3 passed |
+| Regional administrator | 2 passed |
+| Auditor | 2 passed |
+| Officer V4 validator | Completed successfully (standalone validator, not a Playwright test count) |
+
+The 13 Playwright checks ran across fresh isolated synthetic fixtures. The
+runner uses deterministic model-free settings, restores process environment
+variables, stops only its owned fixture/frontend processes, and rebuilt the
+standard frontend runtime after the acceptance run. This does not validate
+Qwen/E5 quality or replace the normal demo database.
+
+The operator-local summary was written under
+`reports/acceptance-run/run-20261209-015546-2864d6e0/run-summary.json`; the
+entire output directory is ignored by Git and must not be committed.
+
+The advisory-label regression test and API test passed locally (**2 passed,
+14.92 seconds**). Frontend lint/typecheck and production build also passed
+after the UI copy change; the build generated 23 static pages.
+
 ## V4 closure checkpoint — 8 December 2026
 
 **Candidate branch**: `integration/nivaran-v4-production`
@@ -12,7 +40,7 @@
 | Backend pytest | 329 passed, 3 skipped |
 | Codex focused recovery | 22 passed |
 | Frontend TypeScript | Pass |
-| Production Next.js build | Pass; 23 routes generated |
+| Production Next.js build | Pass; 23 static pages generated |
 | Frontend production dependency audit | 0 vulnerabilities |
 | Release virtual-environment dependency audit | 0 vulnerabilities |
 | Secret pattern scan | No obvious live Langfuse/bootstrap secrets found |
@@ -37,16 +65,18 @@ cannot be mistaken for the frozen external V2 database.
 - Full backend: 331 passed, 3 skipped, 34:17.
 - Targeted LLM and regional backend set: 60 passed.
 - Frontend lint/typecheck: passed.
-- Frontend production build: passed, 23 routes.
+- Frontend production build: passed, 23 static pages generated.
 - Frontend dependency audit: 0 vulnerabilities.
 - Python release environment audit: 0 known vulnerabilities.
 
 ### Genuine local AI
 
 - Qwen `0.5B`: 12 genuine offline calls completed under the 4 GiB gate.
-  Deterministic Category Master matched 10/12 public controls.
-  The model produced zero validated category IDs, so model category quality
-  is not release-certified.
+  Baseline prompting produced 0 valid Category Master IDs; the improved prompt
+  produced 2 valid IDs but 0 semantically correct categories. Deterministic
+  Category Master matched 10/12 public controls. A separate 1.5B comparison
+  made 12 calls, produced 0 valid IDs, and had 120.859 seconds subsequent
+  median latency. Neither model is release-certified for classification.
 - BM25: Recall@1 0.917, Recall@3/5 1.000, MRR@5 1.000, 3/3 negative
   rejections, 127 protected records excluded.
 - Genuine dense E5: Recall@1/3/5 0.833, MRR@5 0.833, 3/3 negative
@@ -59,9 +89,6 @@ cannot be mistaken for the frozen external V2 database.
   controlled Windows-SAPI English WAV fixture. It returned exact text
   “The water pipe near my home is leaking.” and requires citizen review.
   This proves functional ASR loading/transcription, not human accuracy.
-- Improved Qwen 0.5B prompt run: 12 genuine calls, 2 valid Category Master
-  IDs, 0 category-correct model outputs. Baseline had 0 valid IDs. Cached
-  1.5B comparison: 0 valid IDs and 120.859 s subsequent median latency.
   Model output remains advisory-only and deterministic fallback is retained.
 
 ### External blockers
@@ -96,12 +123,11 @@ fresh fixtures per suite group. Reusing one exhausted fixture can return HTTP
 failure. Fresh fixture reruns passed the citizen, regional, auditor and officer
 paths.
 
-### Still externally blocked
+### Remaining external gates
 
-- Genuine E5 semantic/hybrid verification
-- Genuine live Qwen quality verification
-- Genuine consented EN/HI/MR WER/CER
-- Langfuse ingestion and signed-out public trace access
+- Independent sealed model-quality and incident-similarity scoring.
+- Genuine consented EN/HI/MR WER/CER.
+- Authorized Langfuse ingestion and signed-out public synthetic-trace access.
 
 ## Candidate verification checkpoint — 7 December 2026
 

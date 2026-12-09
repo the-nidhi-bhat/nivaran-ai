@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — documentation and handover
+
+- Clarified that Qwen category output is advisory and that structured-output
+  validity does not establish semantic correctness.
+- Recorded the isolated four-portal acceptance result and the remaining
+  external evaluation gates.
+- Added repository navigation, implementation-grounded architecture and
+  schema documents, a synthetic dataset/geography note, accessibility status,
+  and third-party asset notices.
+- Updated the Windows demo launcher to prefer the repository virtual
+  environment instead of a maintainer-specific Python installation.
+- No production release or independent model-quality certification is claimed.
+
 ## 2026-11-27 — GitHub starter v0.2.0
 
 - Reused the existing Day-1 FastAPI tested deterministic backend and preserved `/api` routes.

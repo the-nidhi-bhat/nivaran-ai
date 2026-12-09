@@ -1,184 +1,514 @@
-# NIVARAN AI — Every Voice Deserves Resolution
+# NIVARAN AI
 
-**HackFusion 4.0 · Team vOX4RA · Integrated local demonstration**
+<p align="center">
+  <img src="docs/assets/nivaran-banner.svg" alt="NIVARAN AI — From Complaint to Verified Resolution" width="100%">
+</p>
 
-> NIVARAN tracks a complaint from a citizen-confirmed draft through officer evidence, corrective work and fresh citizen verification. Four role-specific portals use a local FastAPI service and SQLite. All demonstration grievances are synthetic.
+<p align="center">
+  <strong>From Complaint to Verified Resolution.</strong><br>
+  <strong>CLOSED ≠ RESOLVED.</strong>
+</p>
 
-## Scope: Nanded now; district-configurable for later expansion
+**Team VOX4RA · HackFusion 4**<br>
+Policy-governed, multilingual grievance-management prototype for a synthetic Nanded district demonstration.
 
-The three organizer-supplied CSVs are **not all-India grievance data**. They contain a synthetic district-level illustration covering 16 named talukas in the Nanded area of Maharashtra: 30 grievance category/subcategory rows, 800 sample historical grievances and 20 mock departments. Use that exact demo region for truthful screenshots and evaluation. The technical architecture does not depend on Nanded-specific conditionals: additional regions would require approved new datasets, jurisdiction policy, SLAs, languages, and service integrations. No production government routing is implied. See [Scope](docs/PRODUCT_SCOPE.md).
+[![Backend CI](https://github.com/the-nidhi-bhat/nivaran-ai/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/the-nidhi-bhat/nivaran-ai/actions/workflows/tests.yml)
+[![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Next.js](https://img.shields.io/badge/Web-Next.js-000000?logo=next.js&logoColor=white)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 
-## Integrated capabilities
+> **Prototype notice:** NIVARAN AI is an independent academic hackathon project. It is not an official government grievance portal, does not connect to government systems, and is not certified for production use. Its grievance, department, contact, and SLA examples are synthetic.
 
-| Capability | Current state | What it does |
-|---|---|---|
-| Category master + directory | **WORKING** | Loads the three supplied CSVs into SQLite; validates category and department join IDs |
-| Citizen draft / confirmation | **WORKING** | Real persisted draft, private tracking token, confirm-before-routing |
-| Policy and protected handling | **WORKING** | Deterministic safety flags from dataset; never auto-close sensitive cases |
-| Mock routing / work orders | **WORKING** | Creates persisted mock work orders, local audit events; **no real messages** |
-| ProofLock baseline | **WORKING** | Blocks early close; requires officer completion assertion + citizen confirmation; disputes reopen |
-| Officer case queue | **BROWSER VERIFIED** | Officer login, scoped queue, assignment, evidence upload and corrective work |
-| RootCause Radar | **BASELINE** | Human-review candidates combine multilingual semantic similarity, validated geography, category and time; tiny synthetic controls are not validated duplicate accuracy |
-| SLA Rescue | **BASELINE** | Explainable, jurisdiction-scoped deterministic risk heuristic and idempotent scan; not trained or calibrated |
-| Case Memory | **BASELINE** | Shared E5/BM25 hybrid retrieval with protected-record exclusion; BM25 fallback is explicit and development thresholds are not production-calibrated |
-| NIVARAN Setu | **BASIC** | Cached PWA shell for production builds and IndexedDB **text draft** save/resume; manual confirmation after reconnection; no encrypted offline audio |
-| NIVARAN Saathi | **BROWSER VERIFIED** | Consented assistance creates an owner-only server draft; citizen confirmation remains required |
-| Three-language access | **PARTIAL** | English/Hindi/Marathi core strings and language picker; end-to-end translation QA needed |
-| Multilingual voice and speech | **PARTIAL** | Consent-based `/api/voice/transcribe` uses cached local faster-whisper with editable output and manual fallback; human WER/CER remains unmeasured pending consented recordings or a successful licensed sample run |
-| LangGraph / external observability | **PARTIAL** | Durable LangGraph workflow, sanitized local traces, correlated confirmation and feedback, and optional private Langfuse export are implemented. Signed-out public trace access remains unverified |
-| Image proof analysis / nationwide deployment | **NOT CONNECTED** | Research and future design, never presented as verified capability |
+## On this page
 
-**Three mandatory demo scenarios:** (1) routine case with allowed workflow and ProofLock, (2) protected sensitive case forced to human review, (3) duplicate/likely-SLA-breach scenario with individual ticket IDs. Observability live link must be added before final submission. Consult the event portal for exact selection-stage requirements.
+- [Why NIVARAN](#why-nivaran)
+- [Problem statement and research context](#problem-statement-and-research-context)
+- [What is implemented](#what-is-implemented)
+- [Four-role access model](#four-role-access-model)
+- [Screenshots](#screenshots)
+- [Architecture](#architecture)
+- [Technology](#technology)
+- [Evidence and limitations](#evidence-and-limitations)
+- [Quick start on Windows](#quick-start-on-windows)
+- [Demonstration flow](#demonstration-flow)
+- [Testing](#testing)
+- [Security, privacy, and licensing](#security-privacy-and-licensing)
+- [Team VOX4RA](#team-vox4ra)
+- [Documentation](#documentation)
 
-## Project layout
+## Why NIVARAN
 
-```text
-NIVARAN-AI/
-├── frontend/                 # Next.js: landing, citizen, track, officer, Saathi, Setu
-│   ├── app/                  # App Router pages
-│   ├── components/           # Small reusable citizen, shared & officer modules
-│   ├── lib/                  # API client, i18n and IndexedDB helpers
-│   ├── messages/             # en/hi/mr translations
-│   └── public/               # PWA shell + manifest (production build)
-├── backend/
-│   ├── app/                  # Existing tested FastAPI mock server + safe baseline insights
-│   ├── tests/                # Policy, API and CSV join tests
-│   └── schema.sql            # SQLite demo schema
-├── data/                     # ALL THREE original synthetic CSV files + source notes
-├── docs/                     # Workflows, contracts, limitations, integration roadmap
-├── diagrams/                 # Mermaid source diagrams
-├── research/                 # Verified paper links and claims-to-evidence mapping
-├── evals/                    # Sample data auditing & honest evaluation templates
-├── reference/                # Organizer guide PDF, website problem statement excerpt
-├── scripts/                  # Windows/Linux help scripts
-├── .github/                  # CI and PR template
-├── AGENTS.md                 # Shared rules for OpenCode/Codex/teammates
-└── .env.example              # Variable names only; no API keys
+A work order marked “complete” does not prove that a citizen's problem was
+resolved. NIVARAN keeps the original grievance available through the repair
+cycle and gives the citizen a chance to verify the current outcome or dispute
+it. A rejected outcome can return for corrective work rather than silently
+disappearing into a closed status.
+
+The application combines ordinary workflow software with constrained,
+optional local AI assistance. Models may help extract or retrieve information;
+they do not authorize actions. Deterministic Category Master policy, server
+authorization, human review for protected cases, and citizen confirmation
+control consequential workflow decisions. English, Hindi, and Marathi UI
+strings and an offline draft flow support the demonstration's accessibility
+goals; completeness and conformance have not been independently certified.
+
+The demonstration dataset is **synthetic Nanded district data**. It is not
+official administrative data, an India-wide grievance dataset, or evidence
+of real-world impact.
+
+## Problem statement and research context
+
+The supplied HackFusion brief asks teams to turn a traditional
+submit-and-wait grievance portal into a proactive, multi-agent redressal
+system. It highlights multilingual voice/text intake, Category Master policy,
+case retrieval, duplicate grouping, delay alerts, backend actions, and human
+oversight. The repository's supplied excerpt does not contain a problem
+statement identifier, so none is claimed. See the
+[official problem-statement excerpt](reference/HackFusion_Official_Problem_Statement_Excerpt.txt).
+
+The prototype's design motivation is supported by research on
+technology-assisted grievance redressal and low-literacy interfaces; those
+studies do not demonstrate NIVARAN impact. No official government grievance
+baseline statistic is asserted here. See
+[research references and claim limits](research/RESEARCH_EVIDENCE.md).
+
+## What is implemented
+
+| Capability | Current implementation and boundary |
+|---|---|
+| Citizen intake | FastAPI creates a server-side draft; citizen confirmation is required before submission/routing. Offline IndexedDB drafts remain local and are not submissions. |
+| Policy Gate | Deterministic rules and Category Master establish authoritative category, protected-case handling, and routing; model suggestions cannot override them. |
+| Optional Qwen assistance | Genuine local inference can produce structured advisory output. Schema/identifier validity does not establish semantic correctness. The measured Qwen category benchmark did not meet quality expectations; it cannot replace deterministic classification or route a grievance. |
+| Human review | Protected/uncertain cases are held for an authorized human decision. An LLM cannot override this policy or citizen confirmation. |
+| Case Memory | BM25 retrieval is implemented; multilingual E5 and hybrid retrieval are optional local paths. Retrieved cases are advisory and protected-case access filters apply. Independent incident-similarity evaluation is pending. |
+| Voice intake | A local Faster-Whisper path is implemented. Its transcript is editable and needs citizen review. Human multilingual WER/CER evaluation has not been completed. |
+| ProofLock | Officer completion assertion and evidence do not alone establish resolution. Eligible cases require citizen verification; disputes preserve the grievance and permit corrective work. |
+| Setu offline draft | Eligible drafts can be saved locally and synchronized after connectivity returns. A local draft is not a server submission. |
+| Saathi assisted filing | A citizen can grant a time-limited, revocable helper permission for one routine draft. The helper cannot submit it; the citizen confirmation boundary remains. |
+| Trust Trail | Structured audit events and authorized read-only views preserve workflow history. The local trail is not an external or tamper-proof trust anchor. |
+| Incident intelligence | Candidate groups use deterministic category/locality signals with optional time/E5 evidence. Grievance IDs remain distinct and candidates require review; no silent merge or independent similarity-quality claim. |
+| SLA Rescue | Due-soon/overdue signals use deterministic configured-SLA rules. This is not a trained or calibrated predictor and does not authorize automatic escalation or closure. |
+| Geographic/jurisdiction intelligence | A read-only external geographic snapshot can support location selection and scoped workflows. The snapshot is not bundled; the Nanded demonstration is synthetic and not verified official jurisdiction. |
+| Regional administrator and auditor | Server-authorized workspaces provide jurisdiction-scoped administration and read-only audit access as implemented. Acceptance evidence is synthetic. |
+| Langfuse | Optional integration scaffolding exists. Private credential setup, genuine ingestion, and anonymous public synthetic-trace verification remain pending. |
+
+These are implementation-status descriptions, not independently validated
+outcomes. See the [product scope](docs/PRODUCT_SCOPE.md) for exact boundaries.
+
+## Four-role access model
+
+The UI is not the security boundary. FastAPI enforces role, ownership,
+jurisdiction, protected-case, and evidence-access checks on server requests.
+The [API contract](docs/API_CONTRACT.md) and
+[security model](docs/SECURITY_AND_TRUST.md) are authoritative.
+
+| Role | Intended access |
+|---|---|
+| Citizen | Create and confirm own grievances, view permitted records and evidence, and verify or dispute an eligible current outcome. |
+| Officer | Work on assigned/permitted cases, record work and evidence, and request citizen verification; cannot unilaterally decide protected cases or declare citizen-verified resolution. |
+| Regional Administrator | Access permitted regional workbench functions and administrative scans within jurisdiction; cannot bypass protected-case policy. |
+| Auditor | Read-only access to authorized audit views; no grievance mutation. |
+
+## Screenshots
+
+The linked images are repository captures of the synthetic demo. Some citizen
+and regional-admin dashboard captures show loading placeholders; they are
+intentionally not presented as evidence of a fully loaded dashboard. No
+screenshots contain real citizen evidence or production records.
+
+<details>
+<summary>Public landing and citizen experience</summary>
+
+![NIVARAN public landing page](docs/demo-evidence/citizen-home-desktop.png)
+
+![Citizen geography selector on mobile](docs/demo-evidence/geography-mobile.png)
+
+![Auditor mobile portal in Marathi](docs/demo-evidence/auditor-marathi-mobile.png)
+
+</details>
+
+<details>
+<summary>Officer, ProofLock, and human review</summary>
+
+![Officer workbench](docs/demo-evidence/desktop-dashboard.png)
+
+![Officer mobile work queue](docs/demo-evidence/officer-mobile-queue.png)
+
+![ProofLock workflow](docs/demo-evidence/prooflock.png)
+
+![Protected-case human review](docs/demo-evidence/human-review.png)
+
+</details>
+
+<details>
+<summary>Regional administration and auditor</summary>
+
+![Regional administrator screen capture; loading placeholder is visible](docs/demo-evidence/regional-admin-desktop.png)
+
+![Regional administrator mobile screen capture](docs/demo-evidence/regional-admin-mobile.png)
+
+![Auditor ProofLock view](docs/demo-evidence/auditor-prooflock-desktop.png)
+
+![Trust Trail audit view](docs/demo-evidence/trust-trail.png)
+
+</details>
+
+These are real application captures, not generated mockups. A settled citizen
+dashboard and complaint-form capture were not available in the reviewed
+evidence set; consult the browser acceptance suites rather than inferring
+screens from these images. The regional administrator image shows a loading
+placeholder and is not evidence of loaded dashboard data.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Citizen["Citizen"] --> Web["Next.js portals"]
+    Officer["Officer"] --> Web
+    Admin["Regional administrator"] --> Web
+    Auditor["Auditor"] --> Web
+    Web --> API["FastAPI API"]
+    API --> Auth["Authentication, RBAC, ownership and jurisdiction"]
+    Auth --> Services["Application services"]
+    Services --> Policy["Deterministic Category Master and Policy Gate"]
+    Services --> Workflow["Grievance and work-order workflow"]
+    Workflow --> ProofLock["ProofLock and citizen verification"]
+    Workflow --> DB["SQLite and evidence storage"]
+    Policy --> DB
+    Services --> AI["Optional local inference and retrieval"]
+    AI --> Advisory["Advisory output only"]
+    Advisory --> Citizen
+    Workflow --> Audit["Trust Trail audit events"]
+    Audit --> DB
 ```
 
-## Start the backend (Windows PowerShell)
+```mermaid
+sequenceDiagram
+    actor Citizen
+    participant Web as Next.js
+    participant API as FastAPI
+    participant Policy as Deterministic policy
+    participant DB as SQLite
+    participant Officer
+    Citizen->>Web: Enter and review grievance
+    Web->>API: POST /api/grievances
+    API->>Policy: Classify and apply Category Master rules
+    Policy-->>API: Deterministic candidate and policy decision
+    API->>DB: Save server draft and audit event
+    API-->>Web: Draft for citizen review
+    Citizen->>Web: Confirm submission
+    Web->>API: POST /api/grievances/{gid}/confirm
+    API->>Policy: Recheck authorization and policy
+    API->>DB: Persist confirmed grievance and authorized work order
+    Officer->>API: Record work and completion evidence
+    API->>DB: Persist work order and audit event
+    API-->>Citizen: Make eligible outcome available for review
+    Citizen->>API: POST /api/grievances/{gid}/feedback
+    alt Citizen disputes outcome
+        API->>DB: Preserve grievance and reopen corrective work
+    else Citizen verifies eligible outcome
+        API->>DB: Record citizen verification and audit event
+    end
+```
 
-From the root of the cloned project:
+Diagrams are simplified views of the current local application, not production
+deployment claims. See [architecture and detailed diagrams](docs/ARCHITECTURE.md)
+and the [database schema](docs/DATABASE_SCHEMA.md).
+
+## Technology
+
+| Area | Actual project components |
+|---|---|
+| Frontend | Next.js 15.5.29, React 19.3.1, TypeScript 5.9.3, CSS |
+| API and persistence | Python 3.11 Windows CPU constraints (FastAPI 0.141.1); GitHub Actions uses Python 3.12; SQLite |
+| Orchestration | LangGraph 1.2.25 |
+| Local language model | Qwen via configured local Transformers or llama.cpp runtime |
+| Speech | Faster-Whisper 1.2.1 |
+| Retrieval | BM25, multilingual E5 via sentence-transformers 6.3.0, and hybrid retrieval |
+| Browser and backend tests | Playwright 1.65.1 and Pytest 9.1.1 in the Windows CPU constraint set |
+| Observability | Optional Langfuse 5.3.0 integration; not yet verified end-to-end |
+| CI | GitHub Actions backend and synthetic-data workflows |
+
+Versions and installation constraints are in the
+[frontend package manifest](frontend/package.json),
+[frontend lockfile](frontend/package-lock.json), [backend requirements](backend/requirements.txt), and
+[Windows CPU constraints](backend/constraints-win311-cpu.txt). Model weights,
+geographic reference database, and secrets are not bundled.
+The displayed Python package versions are the Windows CPU constraint set;
+CI installs the declared ranges on Python 3.12.
+
+## Evidence and limitations
+
+Evidence must be read with its scope and sample size. It does not establish
+production impact or independent model quality.
+
+- The recorded backend regression report lists **331 passed and 3 skipped**.
+  Model/resource-dependent tests may skip.
+- PR #7's required GitHub backend CI jobs passed. The workflow does not run
+  the frontend/browser acceptance suite.
+- `npm run lint` (currently TypeScript no-emit validation) and the frontend
+  production build passed after the advisory-label change; the build generated
+  23 static pages.
+- The fresh isolated acceptance runner passed **13 Playwright tests** across
+  citizen, regional-administrator, and auditor suites; its separate officer
+  validator also succeeded. All six runner groups returned exit code 0.
+  The runner's generated evidence is operator-local under the ignored
+  `reports/acceptance-run/` directory.
+- The public 32-fixture classifier controls reported routine accuracy 0.833,
+  macro-F1 0.849, protected recall 1.000, and safe-abstention 1.000. These
+  development controls are not an independent sealed evaluation.
+- Qwen 0.5B was run **12 times**. The improved prompt produced 2 structurally
+  valid Category Master identifiers but **0 semantically correct categories**;
+  deterministic classification matched 10/12 public controls. A `valid`
+  structured response means format/identifier checks only. Qwen output is
+  advisory and is not authorized to determine the effective category or route.
+  The local adapter's default model identifier is Qwen2.5-1.5B-Instruct; the
+  0.5B result does not establish quality for that separate model.
+- A separate 1.5B comparison made 12 genuine calls, produced 0 valid category
+  identifiers, and had 120.859 seconds subsequent median latency. This is
+  limited local benchmark evidence, not an independent sealed evaluation.
+- Public retrieval controls: BM25 Recall@1 0.917, Recall@3/5 1.000, MRR@5
+  1.000; dense E5 Recall@1/3/5 0.833 and MRR@5 0.833; hybrid Recall@1 0.917,
+  Recall@3/5 1.000, MRR@5 1.000. These public controls do not replace the
+  pending independent incident-similarity evaluation.
+- A controlled local Faster-Whisper English smoke test transcribed
+  successfully. Human multilingual WER/CER is not measured.
+- A dependency audit report recorded zero findings for the audited release
+  environments at that time; this is not a continuing security certification.
+
+**Pending gates and unverified claims:** private Langfuse configuration,
+genuine ingestion and public synthetic trace; nine consented human voice
+recordings and WER/CER evaluation; independent sealed model-quality evaluation;
+independent incident-similarity evaluation; clean-clone reproducibility;
+accessibility audit; translation completeness; and verified public deployment.
+Do not treat the integration checkpoint merge as evidence that these gates
+passed. Historical reports and protocols are indexed in
+[docs/INDEX.md](docs/INDEX.md).
+
+## Quick start on Windows
+
+This quick start runs the synthetic local demo without cloud AI credentials.
+It assumes Python 3.11, Git, and a Node.js/npm version compatible with the
+locked frontend dependencies. Optional model weights and geographic data must
+be provisioned separately.
+
+### 1. Clone and install dependencies
 
 ```powershell
-python -m venv .venv
+git clone https://github.com/the-nidhi-bhat/nivaran-ai.git
+Set-Location nivaran-ai
+
+py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r backend/requirements.txt -c backend/constraints-win311-cpu.txt
-$env:NIVARAN_AUTH_BOOTSTRAP_TOKEN = (python -c "import secrets; print(secrets.token_urlsafe(48))")
-python -m uvicorn app.main:app --app-dir backend --reload
-```
+python -m pip install --upgrade pip
+python -m pip install -r backend\requirements.txt -c backend\constraints-win311-cpu.txt
 
-- Backend: `http://127.0.0.1:8000/health`
-- Swagger: `http://127.0.0.1:8000/docs`
-- Legacy fallback web demo: `http://127.0.0.1:8000/`
-
-The bootstrap token is a one-time secret for provisioning the initial regional administrator through `POST /api/auth/bootstrap-admin`. It has no default and must not be committed or logged. See [the API contract](docs/API_CONTRACT.md) for the request format and scoped staff provisioning rules.
-
-The Windows x64 CPU/Python 3.11 constraints are platform-specific; use the
-unpinned manifest only for other environments until their dependency sets are
-separately resolved.
-
-
-## Geographic reference asset
-
-The frozen geographic SQLite database is a separate external asset, not part of
-the backend package or Git repository. The expected handoff file is
-408,752,128 bytes; this size refers to the geographic database, **not** to the
-standalone backend package. Configure its absolute path through
-`NATIONAL_DB_PATH` before starting the backend. The backend opens this reference
-database read-only; do not copy it into the source tree or package archive.
-
-```powershell
-$env:NATIONAL_DB_PATH = 'C:\path\to\nivaran_geographic_handoff_v2.db'
-```
-
-## Start the Next.js frontend (second terminal)
-
-```powershell
-cd frontend
-copy .env.example .env.local
-npm install
-npm run dev
-```
-
-Open `http://localhost:3000`. This UI talks to the local FastAPI server (`NEXT_PUBLIC_NIVARAN_API_BASE`).
-
-## Local AI demonstration modes
-
-The standard demonstration is deterministic and does not imply live model
-inference:
-
-```powershell
+$env:NIVARAN_DB_PATH = Join-Path (Get-Location) "data\nivaran-dev.sqlite3"
 $env:NIVARAN_LLM_PROVIDER = "none"
-python -m uvicorn app.main:app --app-dir backend --reload
+$env:NIVARAN_USE_E5 = "0"
+$env:HF_HUB_OFFLINE = "1"
+$env:TRANSFORMERS_OFFLINE = "1"
+Copy-Item frontend\.env.example frontend\.env.local
+Push-Location frontend
+npm ci
+Pop-Location
+
+$env:NIVARAN_AUTH_BOOTSTRAP_TOKEN = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
+.\scripts\start_dev.ps1
+$ready = $false
+$deadline = (Get-Date).AddSeconds(30)
+while (-not $ready -and (Get-Date) -lt $deadline) {
+    try {
+        Invoke-WebRequest http://127.0.0.1:8000/health -UseBasicParsing -TimeoutSec 2 | Out-Null
+        $ready = $true
+    } catch {
+        Start-Sleep -Seconds 1
+    }
+}
+if (-not $ready) { throw "Local API did not become ready at http://127.0.0.1:8000/health" }
+python scripts\provision_demo_accounts.py
 ```
 
-For genuine cached 0.5B local inference on a machine with at least 4 GiB
-available RAM:
+The startup script launches the local API and frontend. The account provisioner
+prompts for four distinct synthetic-account passwords and requires at least
+12 characters. It creates `demo-citizen`, `demo-officer`,
+`demo-regional-admin`, and `demo-auditor`. Open `http://localhost:3000`. The API is at
+`http://127.0.0.1:8000`, health check at `http://127.0.0.1:8000/health`, and
+Swagger UI at `http://127.0.0.1:8000/docs`. The generated bootstrap token is
+for this local demo process only; do not save or share it.
+
+If PowerShell blocks virtual-environment activation, use
+`.\.venv\Scripts\python.exe` directly for Python commands. Do not weaken
+machine-wide execution policy. The root `.env.example` documents optional
+backend settings; it is a template, not automatically loaded by PowerShell.
+The optional external geography snapshot is not committed; see
+[dataset and geography notes](docs/DATASET_AND_GEOGRAPHY.md).
+
+### 3. Optional genuine local AI
+
+Local models require separately provisioned weights and sufficient memory.
+The project applies a **4 GiB available-RAM gate** for local model loading;
+resource-constrained users should keep the deterministic fallback settings
+above. No paid API or external provider is required for the fallback.
+
+For genuine local Qwen inference, configure the local model/provider variables
+documented in [AI architecture](docs/AI_ARCHITECTURE.md) and
+[`.env.example`](.env.example), point to an already cached model, then restart
+the backend. Keep Hugging Face and Transformers offline flags enabled if
+network access is not intended. Model output remains advisory regardless of
+mode. E5 retrieval is separately optional; BM25 remains the fallback.
+
+Set the following in the same PowerShell process **before** running
+`scripts\start_dev.ps1` to try the genuine local model path:
 
 ```powershell
 $env:NIVARAN_LLM_PROVIDER = "local"
-$env:NIVARAN_LLM_MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
-$env:NIVARAN_LLM_TIMEOUT = "30"
-$env:NIVARAN_LLM_MAX_TOKENS = "192"
+$env:NIVARAN_LLM_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
+$env:NIVARAN_USE_E5 = "1"
 $env:HF_HUB_OFFLINE = "1"
 $env:TRANSFORMERS_OFFLINE = "1"
-$env:OMP_NUM_THREADS = "2"
-$env:MKL_NUM_THREADS = "2"
-python -m uvicorn app.main:app --app-dir backend --reload
 ```
 
-Do not enable local inference below the 4 GiB available-RAM gate. Model
-advisories remain non-authoritative; the Category Master, deterministic Policy
-Gate and citizen confirmation remain authoritative. The UI must display fallback
-or unavailable mode honestly rather than labeling fallback as model inference.
+This uses cached weights only; if they are absent, do not disable offline
+mode unless you intentionally authorize a model download. E5 may fall back
+to BM25 when unavailable. The measured Qwen 0.5B benchmark does not establish
+quality for the configured 1.5B model.
 
-The app's service worker registers in a **production build** (`npm run build` then `npm start`), not `npm run dev`. For an offline demo, load the app online once and **test a previously visited cached page** in an eligible browser. Offline drafts are local text only, not submitted tickets. Never pretend that `navigator.onLine` guarantees server availability.
+## Demonstration flow
 
-## Run backend tests and synthetic data audit
+1. A citizen enters a synthetic complaint and reviews the server-created draft.
+2. The citizen confirms; deterministic policy applies Category Master and
+   human-review rules.
+3. An authorized officer records a work order, actions, and completion evidence.
+4. The citizen reviews the current outcome and disputes it if the issue remains.
+5. Corrective work is recorded under the original grievance.
+6. The citizen verifies an eligible outcome; the auditor inspects the read-only
+   Trust Trail.
+
+See the detailed [demo instructions](docs/DEMO_SCRIPTS.md). “Closed” is not treated as
+proof that the issue was resolved.
+
+## Testing
+
+Run commands from the repository root unless noted.
+
+### Backend and synthetic-data checks
 
 ```powershell
-$env:PYTHONPATH = "backend"
-python -m pytest backend/tests -q
-python evals/data_audit.py
-python evals/time_holdout.py
+$env:PYTHONPATH = (Join-Path (Get-Location) "backend")
+$env:NIVARAN_LLM_PROVIDER = "none"
+$env:NIVARAN_USE_E5 = "0"
+$env:HF_HUB_OFFLINE = "1"
+$env:TRANSFORMERS_OFFLINE = "1"
+python -m pytest backend\tests -q
+python evals\data_audit.py
+python evals\time_holdout.py
 ```
 
-Linux/macOS substitute `PYTHONPATH=backend python -m pytest backend/tests -q`.
+The time-holdout and public-fixture evaluations are development evidence, not
+independent sealed evaluation.
 
-### Test the complete routine path
+### Frontend
 
-1. At `/citizen`, select demo category `C028` and submit a text draft, then **confirm** it.
-2. Open the receipt in the owning account. Anonymous tracking uses the private receipt token.
-3. Use an authenticated, explicitly provisioned officer or regional administrator session to load only its authorized queue. Staff provisioning and portal login have been exercised in Chromium.
-4. Attempt citizen `Yes, fixed` before work completion: ProofLock refuses.
-5. Officer records a meaningful work-completion **assertion** (not independently verified repair proof).
-6. Citizen confirms fixed; only an eligible routine case closes. A citizen dispute instead reopens.
-7. Repeat with `C017` to see protected human-only handling; no auto-close.
-8. Create two `C003` complaints from the same broad locality and see a *candidate* incident group in the officer panel. Use the explicitly labeled simulated-clock API `/api/officer/insights?simulate_days_ahead=4` only for testing due warnings.
+```powershell
+Push-Location frontend
+npm ci
+npm run lint
+npm run typecheck
+npm run build
+Pop-Location
+```
 
-## Read before changing code
+`lint` and `typecheck` currently both run TypeScript's no-emit check.
 
-- [`docs/PRODUCT_SCOPE.md`](docs/PRODUCT_SCOPE.md): region, features and success criteria.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): system design + components.
-- [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md): actual paths and DTOs: **existing `/api` prefix is canonical**.
-- [`docs/SECURITY_AND_TRUST.md`](docs/SECURITY_AND_TRUST.md): mandatory policy and privacy restrictions.
-- [`docs/IMPLEMENTATION_ROADMAP.md`](docs/IMPLEMENTATION_ROADMAP.md): the order of integration stages.
-- [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md): Git branch / PR standards for any coding assistant.
-- [`research/RESEARCH_EVIDENCE.md`](research/RESEARCH_EVIDENCE.md): published evidence supporting accessibility decisions.
+### Isolated four-portal acceptance
 
-## Repository boundaries
+The runner uses fresh synthetic fixtures and model-free deterministic
+configuration; it does not submit external messages or use the standard demo
+database. Install the project's test dependencies, frontend packages, and
+Playwright Chromium first:
 
-The **private `NIVARAN-TEAM-VAULT` Obsidian repo remains separate**. It contains internal planning and teammate-specific notes and should not be copied into the public code repository. This package contains only team-shareable product specifications and reference sources. No `.git` folder is included so it can be extracted **directly into your existing cloned code repo**. Inspect changes before committing; do not replace newer work on remote branches.
+```powershell
+py -3.11 -m venv .venv-v4
+.\.venv-v4\Scripts\python.exe -m pip install --upgrade pip
+.\.venv-v4\Scripts\python.exe -m pip install -r backend\requirements.txt -c backend\constraints-win311-cpu.txt
+Push-Location frontend
+npm ci
+npx playwright install chromium
+Pop-Location
+.\scripts\run_v4_acceptance.ps1 -RestoreStandardRuntime
+```
 
-## Release evidence
+The runner writes timestamped evidence under the ignored
+`reports/acceptance-run/` directory, restores its environment changes, and
+rebuilds the normal frontend runtime when requested. See
+[acceptance runner details](docs/TEST_REPORT.md).
 
-The integrated browser rehearsal covered a new complaint, two officer repairs, two PDF uploads, owner-only downloads, rejection under the original grievance ID and fresh citizen verification. Regional administration, auditor restrictions, Setu retry and Saathi draft preparation have separate browser evidence. The local demo database and credential vault stay outside Git.
+### Security and dependency checks
 
-- [Execution ledger](EXECUTION_LEDGER.md)
-- [Release acceptance matrix](docs/V4_MASTER_ACCEPTANCE_MATRIX.md)
-- [Six-slide handover and timed English narration](docs/V4_PPT_EVIDENCE_HANDOVER.md)
-- [Private Langfuse setup](docs/LANGFUSE_SETUP.md)
-- [Consented human voice evaluation](docs/HUMAN_VOICE_PROTOCOL.md)
+The repository includes focused authorization and privacy tests in
+`backend\tests`; run the backend suite above for them. For a fresh dependency
+audit, use the project's current manifests/lockfile and your organization's
+approved audit tooling. For example:
 
-Live model acceptance, public observability, independent scoring and publication are subject to the gates in the matrix.
+```powershell
+Push-Location frontend
+npm audit
+Pop-Location
+python -m pip install pip-audit
+python -m pip_audit -r backend\requirements.txt
+```
+
+Do not interpret a clean dependency audit as a security certification. See
+[security and trust](docs/SECURITY_AND_TRUST.md).
+
+## Security, privacy, and licensing
+
+- Server-side authorization checks apply to roles, ownership, jurisdiction,
+  protected cases, and evidence access.
+- Deterministic policy controls consequential decisions. LLM output cannot
+  authorize routing, work-order mutation, protected-case resolution, or
+  citizen verification.
+- External AI providers are not part of the default offline demo. Minimize and
+  mask data before any optional prompt, embedding, or trace. Do not send raw
+  PII to cloud AI.
+- Never auto-close sensitive or identity-protected cases. Citizen confirmation
+  is required after server draft creation; offline drafts are not submissions.
+- Do not send email, WhatsApp, or mock webhook identifiers externally.
+- Store local credentials and environment files outside version control.
+
+The repository currently has **no root license file**. No MIT license is
+asserted; owner/rights-holder authorization and third-party compatibility must
+be confirmed before licensing original project code. Bundled fonts include
+SIL Open Font License notices. Third-party assets/data/model terms are
+separate; see [third-party notices](THIRD_PARTY_NOTICES.md). No verified
+private vulnerability-reporting channel is currently configured; see
+[SECURITY.md](SECURITY.md).
+
+## Team VOX4RA
+
+- **Nidhi — Team Lead:** Backend Engineering, Artificial Intelligence,
+  Agentic AI Systems.
+- **Arati:** Frontend Development, UI/UX, Documentation.
+- **Samrudhi:** Backend Development, API Integration.
+- **Shreya:** Multilingual Support, Accessibility, Documentation.
+
+These are owner-approved assigned responsibilities, not a reconstruction of
+individual Git contribution statistics. Git history and branch evidence are
+preserved in the [contributor integration matrix](docs/CONTRIBUTOR_INTEGRATION_MATRIX.md).
+
+## Documentation
+
+Start at the [documentation index](docs/INDEX.md) for product scope, API,
+architecture, AI, privacy, accessibility, data, testing, evaluation protocols,
+and release evidence. See the [changelog](CHANGELOG.md). Contributions should
+follow the root [CONTRIBUTING.md](CONTRIBUTING.md) guide.
+
+## Project status
+
+PR #7's integration checkpoint is merged into `main`. That merge did **not**
+certify model quality, human voice accuracy, independent evaluation,
+observability, accessibility, translation completeness, or production
+readiness. No public deployment or official government integration is claimed.
+The pending external gates remain open as listed above.

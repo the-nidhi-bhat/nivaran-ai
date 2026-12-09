@@ -5,8 +5,11 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$py = "C:\Users\theni\AppData\Local\Programs\Python\Python311\python.exe"
-if (-not (Test-Path $py)) { $py = "python" }
+$py = Join-Path $root ".venv\Scripts\python.exe"
+if (-not (Test-Path $py)) {
+  $pythonCommand = Get-Command python -ErrorAction Stop
+  $py = $pythonCommand.Source
+}
 
 if (-not $DbPath) { $DbPath = Join-Path $root "data\nivaran-dev.sqlite3" }
 $dbDir = Split-Path -Parent $DbPath

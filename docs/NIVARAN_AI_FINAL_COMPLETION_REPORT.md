@@ -1,5 +1,12 @@
 # NIVARAN AI Final Completion Report
 
+> Historical snapshot dated 7 December 2026. Its measurements and release
+> status describe that candidate only; consult the current
+> [test report](TEST_REPORT.md), [independent evaluation manifest](INDEPENDENT_EVALUATION_MANIFEST.md),
+> and [README](../README.md) for the later integrated checkpoint and remaining
+> gates. Referenced workroom and package artifacts not present in this checkout
+> are not included deliverables.
+
 Date: 2026-12-07
 Repository: the-nidhi-bhat/nivaran-ai
 Candidate worktree: `C:\Users\theni\OneDrive\Desktop\projects main\nivaran-ai-unified`
@@ -55,7 +62,7 @@ Verified completion is substantial, but the mandated live AI, dense retrieval, h
 | 16 | Genuine Langfuse trace export | INCOMPLETE | Optional Langfuse integration exists | Local export tests exist; no private ingestion proof | `40d682c6b275d4326223e5486a358fdb7df3fa83` | Authorized credentials required |
 | 17 | Public live observability | INCOMPLETE | Offline trace viewer and public setup instructions exist | No public judge URL | `40d682c6b275d4326223e5486a358fdb7df3fa83` | Account and organizer approval required |
 | 18 | 41-view functional acceptance | INCOMPLETE | Production and QA frontend sources exist | Existing QA browser evidence partial | `375e395c6554e85c527dbea461040add494ff941` | Complete role/view matrix not passed |
-| 19 | 52-item research reconciliation | PARTIAL | `WAR_ROOM_REQUIREMENT_MAPPING.md` exists | 52 IDs mapped | `53f5d6e` | Final matrix reconciliation needed in this report |
+| 19 | 52-item research reconciliation | PARTIAL | A 52-item external workroom matrix was referenced at the time | 52 IDs mapped in that historical report | `53f5d6e` | Source matrix is not included in this checkout |
 | 20 | Credential remediation/session revocation | PARTIAL | Auth, password-change, recovery, and revocation implementation exists | Synthetic account revocation tests passed | `53f5d6e` | Legitimate operator accounts and credential rotation require authorization |
 | 21 | Former Codex cybersecurity | VERIFIED | Implementation review and remediation history preserved | Separate review found no confirmed vulnerabilities in reviewed changes | `53f5d6e` | Fresh human penetration test remains outside scope |
 | 22 | Former OpenCode Phase B | INCOMPLETE | Evaluation manifest and harness exist | Baseline summary exists; candidate freeze/independent score absent | `d8320a7fc7d00f7ff300c9716428e9395ff8b283` | Separate evaluator and sealed custody required |
@@ -69,7 +76,7 @@ Verified completion is substantial, but the mandated live AI, dense retrieval, h
 
 ## Original 52-item research matrix
 
-The canonical 52-item source is [WAR_ROOM_REQUIREMENT_MAPPING.md](/C:/Users/theni/OneDrive/Desktop/projects%20main/nivaran-ai-v4-preparation/WAR_ROOM_REQUIREMENT_MAPPING.md). It contains the original requirement text and detailed evidence. Summary reconciliation:
+The canonical 52-item source referenced at the time is not included in this checkout. The table below preserves the historical summary and is not current verification:
 
 | Tier | IDs | Final status summary |
 |---|---|---|
@@ -233,7 +240,7 @@ Residual risks include the npm vulnerability, no external human voice/privacy cr
 |---|---|
 | Final unified candidate branch | `fix/v4-delivery-corrections` |
 | Final candidate SHA | `53f5d6e` |
-| Standalone package | [nivaran-backend-final.zip](/C:/Users/theni/OneDrive/Desktop/projects%20main/nivaran-ai-unified/nivaran-backend-final.zip) |
+| Standalone package | `nivaran-backend-final.zip` (historical local artifact; not included in this checkout) |
 | Package size | 501863 bytes |
 | Package SHA-256 | `9D93ABC5186D32CD2FF2A74F91A7B599839700DAB6B2EBC2053020D98593064C` |
 | Package entries | 160 |
@@ -243,7 +250,7 @@ Residual risks include the npm vulnerability, no external human voice/privacy cr
 | Production frontend SHA | NOT_CONFIRMED |
 | Integrated application SHA | NOT_AVAILABLE |
 
-Startup and shutdown instructions are in [README.md](/C:/Users/theni/OneDrive/Desktop/projects%20main/nivaran-ai-unified/README.md) and [PACKAGE_README.md](/C:/Users/theni/OneDrive/Desktop/projects%20main/nivaran-ai-unified/dist/nivaran-backend/PACKAGE_README.md).
+Current startup and shutdown instructions are in the [repository README](../README.md). The package-specific README from this historical artifact is not included here.
 
 ## K. Submission readiness
 

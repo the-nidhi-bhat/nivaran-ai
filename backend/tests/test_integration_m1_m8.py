@@ -497,3 +497,37 @@ def test_intake_missing_location_is_not_supplied_to_graph(client, monkeypatch):
     assert response.status_code == 200
     assert observed == [""]
     assert "broad_location" in response.json()["missing_fields"]
+
+
+def test_llm_category_advice_cannot_replace_deterministic_candidate(monkeypatch):
+    from app import llm
+    from app.agents.langgraph_orchestration import intake_node
+
+    monkeypatch.setenv("NIVARAN_USE_E5", "0")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setenv("TRANSFORMERS_OFFLINE", "1")
+
+    class AdvisoryAdapter:
+        def analyze_grievance(self, *args, **kwargs):
+            return SimpleNamespace(
+                mode="llm_inference",
+                real_call=True,
+                provider="local",
+                model_id="test-advisory",
+                latency_ms=1,
+                structured={"category_id": "C017", "confidence": 0.99},
+                error=None,
+                ok=True,
+                category_output_status="valid",
+            )
+
+    monkeypatch.setattr(llm, "get_llm_adapter", lambda: AdvisoryAdapter())
+    update = intake_node({
+        "raw_description": "A blue square feels unusually quiet.",
+        "language": "en",
+        "broad_location": "",
+    })
+
+    assert update["draft"]["llm_suggested_category_id"] == "C017"
+    assert update["candidate_category_id"] is None
+    assert update["effective_category_id"] is None
