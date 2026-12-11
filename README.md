@@ -169,7 +169,7 @@ scripts/       Local setup, acceptance, and evaluation utilities
 ## Team VOX4RA
 
 - **Nidhi** — Team Lead, Backend & AI
-- **Arati** — Frontend & Documentation
+- **Arati** — Frontend & UI & UX
 - **Samrudhi** — Backend
 - **Shreya** — Multilingual Support, Accessibility & Documentation
 
