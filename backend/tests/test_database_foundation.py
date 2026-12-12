@@ -15,6 +15,7 @@ from app.db import (
     check_orphans,
     check_foreign_key_integrity,
     migrate_to_version_2,
+    migrate_to_version_7,
     atomic_transaction,
     SCHEMA_VERSION_CURRENT,
     ensure_workflow_schema,
@@ -157,12 +158,13 @@ def test_foreign_key_check_passes_after_migration(tmp_path):
 def test_migration_preserves_column_definitions(tmp_path):
     path = _make_db(tmp_path)
     with connect(path, isolation_level=None) as con:
-        # grievances columns should match original definitions plus FK
+        # grievances columns should match the current schema definitions plus FK
         cols = [dict(r) for r in con.execute('PRAGMA table_info(grievances)')]
         col_names = [c['name'] for c in cols]
         expected = [
             'grievance_id', 'token_sha256', 'draft_request_id', 'draft_request_secret_hash',
-            'description_private', 'description_redacted', 'category_id', 'category_source',
+            'description_private', 'description_redacted', 'category_id',
+            'effective_category_id', 'protected_disclosure_review', 'category_source',
             'category_confidence', 'broad_location', 'status',
             'department_id', 'workflow_thread_id', 'created_at', 'confirmed_at', 'due_at', 'closed_at',
             'citizen_feedback',
@@ -172,6 +174,40 @@ def test_migration_preserves_column_definitions(tmp_path):
         # department_id should be nullable (no NOT NULL constraint)
         dept_col = [c for c in cols if c['name'] == 'department_id'][0]
         assert dept_col['notnull'] == 0
+
+
+def test_policy_migration_adds_review_fields_without_rewriting_existing_rows(tmp_path):
+    path = str(tmp_path / 'schema-v6.db')
+    with connect(path, isolation_level=None) as con:
+        con.executescript(
+            """CREATE TABLE categories(category_id TEXT PRIMARY KEY);
+               CREATE TABLE grievances(
+                   grievance_id TEXT PRIMARY KEY,
+                   category_id TEXT NOT NULL
+               );
+               CREATE TABLE schema_version(
+                   id INTEGER PRIMARY KEY CHECK(id=1),
+                   version INTEGER NOT NULL,
+                   applied_at TEXT NOT NULL
+               );
+               INSERT INTO grievances(grievance_id, category_id)
+                   VALUES ('NIV-LEGACY', 'C003');
+               INSERT INTO schema_version(id, version, applied_at)
+                   VALUES (1, 6, 'synthetic');"""
+        )
+
+        migrate_to_version_7(con)
+
+        case = con.execute(
+            """SELECT grievance_id, category_id, effective_category_id,
+                      protected_disclosure_review
+               FROM grievances WHERE grievance_id='NIV-LEGACY'"""
+        ).fetchone()
+        assert case['grievance_id'] == 'NIV-LEGACY'
+        assert case['category_id'] == 'C003'
+        assert case['effective_category_id'] is None
+        assert case['protected_disclosure_review'] == 0
+        assert get_schema_version(con) == 7
 
 
 def test_workflow_schema_migration_is_repeatable_and_preserves_existing_rows(tmp_path):

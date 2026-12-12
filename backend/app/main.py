@@ -62,10 +62,12 @@ from .observability.local import trace, trace_context
 from .policy import (
     CategoryPolicy,
     ClosureEvidence,
+    Decision,
     evaluate_auto_close,
     evaluate_category_policy,
     requires_human_review,
 )
+from .intake.protection import analyze_protected_disclosure
 from .insights import incident_analysis, sla_watch
 from .retrieval.query import search as retrieval_search
 
@@ -286,7 +288,12 @@ def row_dict(row):
     return dict(row) if row else None
 
 def policy_from(row):
-    return CategoryPolicy(row['category_id'],bool(row['sensitive']),bool(row['identity_hiding']),bool(row['auto_resolution_allowed']))
+    return CategoryPolicy(
+        row['effective_category_id'] or row['category_id'],
+        bool(row['sensitive']),
+        bool(row['identity_hiding']),
+        bool(row['auto_resolution_allowed']),
+    )
 
 
 def _resolve_incident_scope(payload: BaseModel | dict) -> tuple[dict[str, str] | None, str | None]:
@@ -381,13 +388,17 @@ def create_app(db_path=None,data_dir=None):
                 )
             }
             recent = con.execute(
-                f"""SELECT g.grievance_id, g.category_id, g.created_at,
+                f"""SELECT g.grievance_id,
+                           COALESCE(g.effective_category_id,g.category_id) AS category_id,
+                           g.created_at,
                            a.district_code, a.subdistrict_code, a.locality_code
                     FROM grievances g
-                    JOIN categories c ON c.category_id=g.category_id
+                    JOIN categories c
+                      ON c.category_id=COALESCE(g.effective_category_id,g.category_id)
                     LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id
                     WHERE g.status!='DRAFT' AND g.created_at>=?
                       AND c.sensitive=0 AND c.identity_hiding=0
+                      AND g.protected_disclosure_review=0
                       AND g.grievance_id IN ({placeholders})""",
                 [cutoff, *case_ids],
             ).fetchall()
@@ -455,13 +466,18 @@ def create_app(db_path=None,data_dir=None):
     ) -> dict:
         """Idempotent SLA escalation scan. Persists notifications/audit events once per alert key."""
         with connect(path) as con:
-            cases=[dict(r) for r in con.execute('''SELECT g.grievance_id,g.category_id,g.broad_location,g.department_id,g.status,g.created_at,g.due_at,
-                   c.sensitive,c.identity_hiding FROM grievances g JOIN categories c ON g.category_id=c.category_id''')]
+            cases=[dict(r) for r in con.execute('''SELECT g.grievance_id,
+                   COALESCE(g.effective_category_id,g.category_id) AS category_id,
+                   g.broad_location,g.department_id,g.status,g.created_at,g.due_at,
+                   c.sensitive,c.identity_hiding,g.protected_disclosure_review
+                   FROM grievances g JOIN categories c
+                     ON c.category_id=COALESCE(g.effective_category_id,g.category_id)''')]
         if grievance_ids is not None:
             cases = [case for case in cases if case['grievance_id'] in grievance_ids]
         cases = [
             case for case in cases
             if not case['sensitive'] and not case['identity_hiding']
+            and not case['protected_disclosure_review']
         ]
         cases = _enrich_sla_cases(cases)
         clock=now()+timedelta(days=simulate_days_ahead)
@@ -698,7 +714,8 @@ def create_app(db_path=None,data_dir=None):
             """SELECT g.*, c.sensitive, c.identity_hiding, c.auto_resolution_allowed,
                       c.responsible_department_id, a.owner_user_id, a.region_code,
                       a.district_code, a.subdistrict_code, a.locality_code
-               FROM grievances g JOIN categories c ON c.category_id=g.category_id
+               FROM grievances g JOIN categories c
+                 ON c.category_id=COALESCE(g.effective_category_id,g.category_id)
                LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id
                WHERE g.grievance_id=?""",
             (gid,),
@@ -1035,8 +1052,9 @@ def create_app(db_path=None,data_dir=None):
             draft = dict(draft)
             sensitive = str(hint_flags.get('sensitive') or '').strip().lower() == 'true'
             identity_hiding = str(hint_flags.get('identity_hiding') or '').strip().lower() == 'true'
-            auto_resolution_allowed = str(hint_flags.get('auto_resolution_allowed') or '').strip().lower() == 'true'
-            draft['is_protected'] = sensitive or identity_hiding or not auto_resolution_allowed
+            draft['is_protected'] = bool(
+                draft.get('is_protected') or sensitive or identity_hiding
+            )
             draft['abstention_reason'] = 'SENSITIVE_HUMAN_ONLY' if draft['is_protected'] else None
         editable = {
             'description': draft.get('normalized_description', ''),
@@ -1326,12 +1344,11 @@ def create_app(db_path=None,data_dir=None):
                 raise HTTPException(503, 'Category policy could not be verified') from exc
             policy_result.update({
                 "category_id": suggested,
-                "is_protected": bool(
-                    pol['sensitive'] or pol['identity_hiding'] or not pol['auto_resolution_allowed']
-                ),
+                "is_protected": bool(pol['sensitive'] or pol['identity_hiding']),
                 "human_review_required": bool(
-                    pol['sensitive'] or pol['identity_hiding'] or not pol['auto_resolution_allowed']
+                    pol['sensitive'] or pol['identity_hiding']
                 ),
+                "auto_resolution_allowed": bool(pol['auto_resolution_allowed']),
                 "sla_days": pol['sla_days'],
             })
 
@@ -1363,21 +1380,16 @@ def create_app(db_path=None,data_dir=None):
     ):
         return draft_record(payload, actor)
 
-    def require_disclosure_safeguards(con, description, category_id):
-        from .intake.classifier import protected_phrase_matches
+    def protected_disclosure_policy(con, description, category_id):
         master_rows = [dict(row) for row in con.execute(
-            "SELECT category_id, sensitive, identity_hiding, auto_resolution_allowed FROM categories"
+            """SELECT category_id, category, subcategory, sensitive, identity_hiding,
+                      auto_resolution_allowed FROM categories"""
         )]
-        disclosures = protected_phrase_matches(description, master_rows)
-        if disclosures:
-            flags = {row["category_id"]: row for row in master_rows}
-            selected = flags[category_id]
-            for cid in disclosures:
-                required = flags[cid]
-                if ((required["sensitive"] and not selected["sensitive"])
-                        or (required["identity_hiding"] and not selected["identity_hiding"])
-                        or (not required["auto_resolution_allowed"] and selected["auto_resolution_allowed"])):
-                    raise HTTPException(422, "Choose a category with protected handling for this disclosure.")
+        decision = analyze_protected_disclosure(description, master_rows)
+        return (
+            decision["effective_category_id"] or category_id,
+            decision["requires_restricted_review"],
+        )
 
 
     def draft_record(payload, actor, existing=None, helper_id=None):
@@ -1425,9 +1437,20 @@ def create_app(db_path=None,data_dir=None):
                 and stored_scope == (incident_scope or {})
             )
 
-        def _draft_response(gid: str, token: str, status_code: int = 201, replayed: bool = False):
+        def _draft_response(
+            gid: str,
+            token: str,
+            status_code: int = 201,
+            replayed: bool = False,
+            selected_category_id: str | None = None,
+            effective_category_id: str | None = None,
+            protected_review: bool = False,
+        ):
             body = {'grievance_id': gid, 'citizen_token': token, 'status': 'DRAFT',
                     'next_step': 'Citizen confirmation required before routing.', 'replayed': replayed,
+                    'category_id': selected_category_id,
+                    'effective_category_id': effective_category_id or selected_category_id,
+                    'protected_disclosure_review': protected_review,
                     'jurisdiction_status': 'RESOLVED' if incident_scope else 'UNRESOLVED',
                     'review_reason': geography_issue or (
                         None if incident_scope else 'INCIDENT_LOCATION_REQUIRED_FOR_ROUTING'
@@ -1455,7 +1478,15 @@ def create_app(db_path=None,data_dir=None):
                             (sha256(token.encode()).hexdigest(), existing['grievance_id']))
                 log(con, existing['grievance_id'], 'CITIZEN', 'DRAFT_REPLAYED', 'IDEMPOTENT_RETRY',
                     'Identical draft replayed with verified request secret; issued recovery token.')
-                return _draft_response(existing['grievance_id'], token, status_code=200, replayed=True)
+                return _draft_response(
+                    existing['grievance_id'],
+                    token,
+                    status_code=200,
+                    replayed=True,
+                    selected_category_id=existing['category_id'],
+                    effective_category_id=existing['effective_category_id'],
+                    protected_review=bool(existing['protected_disclosure_review']),
+                )
             raise HTTPException(409, 'Draft replay requires request_secret; start a new draft request if the original response was lost')
 
         with (nullcontext(existing) if existing is not None else connect(path, isolation_level=None)) as con:
@@ -1466,7 +1497,10 @@ def create_app(db_path=None,data_dir=None):
 
                 if request_id:
                     existing = con.execute(
-                        'SELECT grievance_id, token_sha256, draft_request_secret_hash, description_private, category_id, broad_location, status, workflow_thread_id FROM grievances WHERE draft_request_id=?',
+                        '''SELECT grievance_id, token_sha256, draft_request_secret_hash,
+                                  description_private, category_id, effective_category_id,
+                                  protected_disclosure_review, broad_location, status,
+                                  workflow_thread_id FROM grievances WHERE draft_request_id=?''',
                         (request_id,)
                     ).fetchone()
                     if existing:
@@ -1477,19 +1511,30 @@ def create_app(db_path=None,data_dir=None):
                 ).fetchone():
                     raise HTTPException(409, 'Workflow thread is already linked to a grievance')
 
-                require_disclosure_safeguards(con, norm_desc, payload.category_id)
+                effective_category_id, protected_review = protected_disclosure_policy(
+                    con, norm_desc, payload.category_id
+                )
                 gid = 'NIV-' + uuid.uuid4().hex[:10].upper()
                 token = secrets.token_urlsafe(24)
                 try:
-                    con.execute('''INSERT INTO grievances(grievance_id,token_sha256,draft_request_id,draft_request_secret_hash,description_private,description_redacted,category_id,category_source,category_confidence,broad_location,status,workflow_thread_id,created_at)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)''',
-                        (gid, sha256(token.encode()).hexdigest(), request_id, secret_hash, norm_desc, redact(norm_desc), payload.category_id,
-                         'CITIZEN_SELECTED', 1.0, norm_loc, 'DRAFT', workflow_thread_id, timestamp()))
+                    con.execute('''INSERT INTO grievances(
+                        grievance_id,token_sha256,draft_request_id,draft_request_secret_hash,
+                        description_private,description_redacted,category_id,effective_category_id,
+                        protected_disclosure_review,category_source,category_confidence,
+                        broad_location,status,workflow_thread_id,created_at
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                        (gid, sha256(token.encode()).hexdigest(), request_id, secret_hash,
+                         norm_desc, redact(norm_desc), payload.category_id, effective_category_id,
+                         int(protected_review), 'CITIZEN_SELECTED', None, norm_loc, 'DRAFT',
+                         workflow_thread_id, timestamp()))
                 except sqlite3.IntegrityError:
                     if not request_id:
                         raise
                     existing = con.execute(
-                        'SELECT grievance_id, token_sha256, draft_request_secret_hash, description_private, category_id, broad_location, status, workflow_thread_id FROM grievances WHERE draft_request_id=?',
+                        '''SELECT grievance_id, token_sha256, draft_request_secret_hash,
+                                  description_private, category_id, effective_category_id,
+                                  protected_disclosure_review, broad_location, status,
+                                  workflow_thread_id FROM grievances WHERE draft_request_id=?''',
                         (request_id,)
                     ).fetchone()
                     if not existing:
@@ -1506,7 +1551,12 @@ def create_app(db_path=None,data_dir=None):
                 draft_actor = f'USER:{helper_id}' if helper_id else (f'USER:{actor.user_id}' if actor else 'CITIZEN')
                 log(con, gid, draft_actor, 'DRAFT_CREATED', 'SAATHI_CONSENT' if helper_id else 'CITIZEN_SELECTED',
                     'Helper prepared a draft under citizen consent.' if helper_id else 'Citizen selected the category.')
-        return _draft_response(gid, token, status_code=201)
+        return _draft_response(
+            gid, token, status_code=201,
+            selected_category_id=payload.category_id,
+            effective_category_id=effective_category_id,
+            protected_review=protected_review,
+        )
 
     @app.patch('/api/grievances/{gid}')
     def update_citizen_draft(
@@ -1568,7 +1618,9 @@ def create_app(db_path=None,data_dir=None):
                     'SELECT 1 FROM categories WHERE category_id=?', (category_id,)
                 ).fetchone():
                     raise HTTPException(422, 'Unknown category. Choose a category from the loaded master.')
-                require_disclosure_safeguards(con, description, category_id)
+                effective_category_id, protected_review = protected_disclosure_policy(
+                    con, description, category_id
+                )
                 geography_payload = {
                     'district_code': (
                         payload.district_code if 'district_code' in supplied else row['district_code']
@@ -1584,14 +1636,22 @@ def create_app(db_path=None,data_dir=None):
                 changed = (
                     description != row['description_private']
                     or category_id != row['category_id']
+                    or effective_category_id != (
+                        row['effective_category_id'] or row['category_id']
+                    )
+                    or protected_review != bool(row['protected_disclosure_review'])
                     or broad_location != row['broad_location']
                     or new_scope != current_scope
                 )
                 if changed:
                     con.execute(
                         """UPDATE grievances SET description_private=?, description_redacted=?,
-                           category_id=?, broad_location=? WHERE grievance_id=?""",
-                        (description, redact(description), category_id, broad_location, gid),
+                           category_id=?, effective_category_id=?, protected_disclosure_review=?,
+                           broad_location=? WHERE grievance_id=?""",
+                        (
+                            description, redact(description), category_id,
+                            effective_category_id, int(protected_review), broad_location, gid,
+                        ),
                     )
                     scope_values = new_scope or {}
                     con.execute(
@@ -1632,6 +1692,9 @@ def create_app(db_path=None,data_dir=None):
                     'grievance_id': gid,
                     'status': result_status,
                     'changed': changed,
+                    'category_id': category_id,
+                    'effective_category_id': effective_category_id,
+                    'protected_disclosure_review': protected_review,
                     'jurisdiction_status': 'RESOLVED' if new_scope else 'UNRESOLVED',
                     'review_reason': geography_issue or (
                         None if new_scope else 'INCIDENT_LOCATION_REQUIRED_FOR_ROUTING'
@@ -1657,7 +1720,8 @@ def create_app(db_path=None,data_dir=None):
                                            c.sla_days,c.default_priority,c.policy_note,
                                            c.responsible_department_id
                                    ,a.owner_user_id,a.region_code,a.district_code,a.subdistrict_code,a.locality_code
-                                   FROM grievances g JOIN categories c ON g.category_id=c.category_id
+                                   FROM grievances g JOIN categories c
+                                     ON c.category_id=COALESCE(g.effective_category_id,g.category_id)
                                    LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id
                                    WHERE g.grievance_id=?''',(gid,)).fetchone()
                 if not row:
@@ -1669,36 +1733,68 @@ def create_app(db_path=None,data_dir=None):
                     verify_token(row,body.citizen_token, grievance_id=gid, db_path=app.state.db_path, con=con)
                 if row['status']!='DRAFT':
                     raise HTTPException(409,'This ticket is already confirmed')
-                require_disclosure_safeguards(con, row['description_private'], row['category_id'])
-                decision=requires_human_review(policy_from(row),row['category_confidence'])
+                effective_category_id, protected_review = protected_disclosure_policy(
+                    con, row['description_private'], row['category_id']
+                )
+                effective_policy = con.execute(
+                    """SELECT sensitive, identity_hiding, auto_resolution_allowed,
+                              sla_days, default_priority, policy_note,
+                              responsible_department_id
+                       FROM categories WHERE category_id=?""",
+                    (effective_category_id,),
+                ).fetchone()
+                if effective_policy is None:
+                    raise HTTPException(503, 'Effective category policy could not be verified')
+                decision=requires_human_review(
+                    CategoryPolicy(
+                        effective_category_id,
+                        bool(effective_policy['sensitive']),
+                        bool(effective_policy['identity_hiding']),
+                        bool(effective_policy['auto_resolution_allowed']),
+                    ),
+                    row['category_confidence'],
+                    citizen_category_confirmed=row['category_source'] == 'CITIZEN_SELECTED',
+                )
                 unresolved_jurisdiction = case_scope_from_row(row) is None
-                status='HUMAN_REVIEW' if decision.human_review or unresolved_jurisdiction else 'ASSIGNED'
+                human_review_required = bool(
+                    decision.human_review or protected_review or unresolved_jurisdiction
+                )
+                status='HUMAN_REVIEW' if human_review_required else 'ASSIGNED'
                 policy_rule = (
                     'UNRESOLVED_JURISDICTION_REVIEW'
-                    if unresolved_jurisdiction else decision.rule
+                    if unresolved_jurisdiction else
+                    'PROTECTED_DISCLOSURE_REVIEW'
+                    if protected_review and not decision.human_review else decision.rule
                 )
                 policy = snapshot_category_policy(
                     con,
                     gid,
-                    row['category_id'],
+                    effective_category_id,
                     case_scope_from_row(row),
                     {
-                        'sla_days': row['sla_days'],
-                        'default_priority': row['default_priority'],
-                        'policy_note': row['policy_note'],
-                        'responsible_department_id': row['responsible_department_id'],
-                        'sensitive': row['sensitive'],
-                        'identity_hiding': row['identity_hiding'],
-                        'auto_resolution_allowed': row['auto_resolution_allowed'],
+                        'sla_days': effective_policy['sla_days'],
+                        'default_priority': effective_policy['default_priority'],
+                        'policy_note': effective_policy['policy_note'],
+                        'responsible_department_id': effective_policy['responsible_department_id'],
+                        'sensitive': effective_policy['sensitive'],
+                        'identity_hiding': effective_policy['identity_hiding'],
+                        'auto_resolution_allowed': effective_policy['auto_resolution_allowed'],
                     },
                 )
                 due=(now()+timedelta(days=policy['sla_days'])).isoformat()
-                con.execute('UPDATE grievances SET status=?, department_id=?, confirmed_at=?,due_at=? WHERE grievance_id=?',
-                            (status,row['responsible_department_id'],timestamp(),due,gid))
-                if not decision.human_review and not unresolved_jurisdiction:
+                con.execute(
+                    '''UPDATE grievances SET effective_category_id=?,
+                       protected_disclosure_review=?, status=?, department_id=?,
+                       confirmed_at=?,due_at=? WHERE grievance_id=?''',
+                    (
+                        effective_category_id, int(protected_review), status,
+                        effective_policy['responsible_department_id'], timestamp(), due, gid,
+                    ),
+                )
+                if not human_review_required:
                     con.execute('''INSERT OR IGNORE INTO work_orders(work_order_id,grievance_id,department_id,state,idempotency_key,created_at)
                             VALUES (?,?,?,?,?,?)''',
-                            (str(uuid.uuid4()),gid,row['responsible_department_id'],'CREATED',f'initial-route:{gid}',timestamp()))
+                            (str(uuid.uuid4()),gid,effective_policy['responsible_department_id'],'CREATED',f'initial-route:{gid}',timestamp()))
                 log(con,gid,'POLICY_ENGINE','POLICY_GATE',policy_rule,
                     'Incident jurisdiction is unresolved; explicit human review required.'
                     if unresolved_jurisdiction else decision.reason)
@@ -1709,19 +1805,19 @@ def create_app(db_path=None,data_dir=None):
                     f"policy_version_id={policy['policy_version_id'] or 'BASELINE'}.",
                 )
                 log(con,gid,'SYSTEM_ROUTER','ASSIGN_OR_ESCALATE',policy_rule,
-                    'Human review requested.' if decision.human_review else (
+                    'Human review requested.' if human_review_required else (
                         'Incident jurisdiction unresolved; no staff assignment or work order created.'
                         if unresolved_jurisdiction else
-                        f"Mock assignment to {row['responsible_department_id']} created."
+                        f"Mock assignment to {effective_policy['responsible_department_id']} created."
                     ))
-                if not decision.human_review and not unresolved_jurisdiction:
+                if not human_review_required:
                     work_order_id = con.execute(
                         "SELECT work_order_id FROM work_orders WHERE grievance_id=?",
                         (gid,),
                     ).fetchone()['work_order_id']
                     webhook_id = con.execute(
                         "SELECT mock_webhook_id FROM departments WHERE department_id=?",
-                        (row['responsible_department_id'],),
+                        (effective_policy['responsible_department_id'],),
                     ).fetchone()['mock_webhook_id']
                     event_key = f'mock-webhook-dispatched:{work_order_id}'
                     con.execute(
@@ -1740,22 +1836,27 @@ def create_app(db_path=None,data_dir=None):
                 persist_citizen_notification(con, gid, 'case-confirmed')
             result = {
                 'grievance_id':gid,'status':status,'policy_rule':policy_rule,'due_at':due,
-                'department_id':row['responsible_department_id'],
+                'category_id': row['category_id'],
+                'effective_category_id': effective_category_id,
+                'protected_disclosure_review': protected_review,
+                'department_id':effective_policy['responsible_department_id'],
                 'policy_version_id':policy['policy_version_id'],
                 'sla_days':policy['sla_days'],
                 'jurisdiction_status':'UNRESOLVED' if unresolved_jurisdiction else 'RESOLVED',
                 'review_reason': 'UNRESOLVED_JURISDICTION' if unresolved_jurisdiction else (
-                    decision.rule if decision.human_review else None
+                    decision.rule if decision.human_review else
+                    'PROTECTED_DISCLOSURE_REVIEW' if protected_review else None
                 ),
-                'work_order_created': bool(not decision.human_review and not unresolved_jurisdiction),
+                'work_order_created': bool(not human_review_required),
             }
         trace('policy_evaluation', {
             'component': 'policy',
             'scenario': 'citizen_confirmation',
-            'category_id': row['category_id'],
-            'sensitive': bool(row['sensitive']),
-            'identity_hiding': bool(row['identity_hiding']),
-            'auto_resolution_allowed': bool(row['auto_resolution_allowed']),
+            'category_id': effective_category_id,
+            'sensitive': bool(effective_policy['sensitive']),
+            'identity_hiding': bool(effective_policy['identity_hiding']),
+            'auto_resolution_allowed': bool(effective_policy['auto_resolution_allowed']),
+            'protected_disclosure_review': protected_review,
             'policy_decision': status,
             'policy_reason': policy_rule,
             'status_after': status,
@@ -1771,13 +1872,16 @@ def create_app(db_path=None,data_dir=None):
             operation = {
                 'grievance_id':gid,
                 'category_id':row['category_id'],
+                'effective_category_id':effective_category_id,
+                'protected_disclosure_review':protected_review,
                 'status':status,
                 'policy_rule':policy_rule,
                 'work_order_created':result['work_order_created'],
                 'policy_snapshot':{
-                    'sensitive':bool(row['sensitive']),
-                    'identity_hiding':bool(row['identity_hiding']),
-                    'auto_resolution_allowed':bool(row['auto_resolution_allowed']),
+                    'category_id':effective_category_id,
+                    'sensitive':bool(effective_policy['sensitive']),
+                    'identity_hiding':bool(effective_policy['identity_hiding']),
+                    'auto_resolution_allowed':bool(effective_policy['auto_resolution_allowed']),
                 },
             }
             try:
@@ -1858,14 +1962,23 @@ def create_app(db_path=None,data_dir=None):
             raise HTTPException(422, "Fields outside consent")
         gid = consent["gid"]
         category = change.fields.get("category_id")
+        description = change.fields.get("description", "")
         if gid:
-            case = con.execute("SELECT category_id,status FROM grievances WHERE grievance_id=?", (gid,)).fetchone()
+            case = con.execute(
+                "SELECT category_id,status,description_private FROM grievances WHERE grievance_id=?",
+                (gid,),
+            ).fetchone()
             if not case or case["status"] != "DRAFT":
                 raise HTTPException(409, "Draft no longer editable")
             category = case["category_id"]
+            if not description:
+                description = case["description_private"]
         policy = con.execute("SELECT sensitive,identity_hiding FROM categories WHERE category_id=?", (category,)).fetchone()
         if not policy or any(policy):
             raise HTTPException(403, "This category requires direct citizen reporting")
+        _, protected_review = protected_disclosure_policy(con, description, category)
+        if protected_review:
+            raise HTTPException(403, "Protected disclosures require direct citizen reporting")
         owner = Actor(consent["owner"], "", "citizen", None, None, frozenset(), 0)
         try:
             if not gid:
@@ -1903,7 +2016,10 @@ def create_app(db_path=None,data_dir=None):
             needle = q.casefold().strip() if q else ''
             filtered = []
             for row in rows:
-                protected = bool(row['sensitive'] or row['identity_hiding'])
+                protected = bool(
+                    row['sensitive'] or row['identity_hiding']
+                    or row['protected_disclosure_review']
+                )
                 if protected and (district_code or subdistrict_code or locality_code):
                     continue
                 if grievance_id and row['grievance_id'].casefold() != grievance_id.casefold():
@@ -1941,7 +2057,10 @@ def create_app(db_path=None,data_dir=None):
             page_rows = filtered[start:start + limit]
             cases = []
             for row in page_rows:
-                protected = bool(row['sensitive'] or row['identity_hiding'])
+                protected = bool(
+                    row['sensitive'] or row['identity_hiding']
+                    or row['protected_disclosure_review']
+                )
                 cases.append({
                     'grievance_id': row['grievance_id'],
                     'category_id': row['category_id'],
@@ -2275,7 +2394,8 @@ def create_app(db_path=None,data_dir=None):
         with connect(path, isolation_level=None) as con:
             with atomic_transaction(con):
                 row=con.execute('''SELECT g.*,c.sensitive,c.identity_hiding,c.auto_resolution_allowed,
-                    a.owner_user_id FROM grievances g JOIN categories c ON g.category_id=c.category_id
+                    a.owner_user_id FROM grievances g JOIN categories c
+                    ON c.category_id=COALESCE(g.effective_category_id,g.category_id)
                     LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id
                     WHERE g.grievance_id=?''',(gid,)).fetchone()
                 if not row:
@@ -2373,7 +2493,25 @@ def create_app(db_path=None,data_dir=None):
                                          has_unresolved_dispute=has_unresolved_citizen_report(con, gid))
                 if work and evidence.work_order_completed and evidence.officer_completion_verified and not evidence.has_unresolved_dispute:
                     con.execute("INSERT OR IGNORE INTO prooflock_verdict_v1 VALUES(?,?)", (work["work_order_id"], timestamp()))
-                decision=evaluate_auto_close(policy_from(row),evidence,row['category_confidence'])
+                if (
+                    row['protected_disclosure_review']
+                    and not row['sensitive']
+                    and not row['identity_hiding']
+                ):
+                    decision = Decision(
+                        False,
+                        'PROTECTED_DISCLOSURE_REVIEW',
+                        'Protected disclosure requires restricted human review.',
+                        True,
+                        bool(row['identity_hiding']),
+                    )
+                else:
+                    decision=evaluate_auto_close(
+                        policy_from(row),
+                        evidence,
+                        row['category_confidence'],
+                        citizen_category_confirmed=bool(row['confirmed_at']),
+                    )
                 if decision.allowed:
                     con.execute('UPDATE grievances SET status=?,closed_at=? WHERE grievance_id=?',('CLOSED',timestamp(),gid))
                     log(con,gid,'POLICY_ENGINE','AUTO_CLOSE',decision.rule,decision.reason)
@@ -2393,7 +2531,10 @@ def create_app(db_path=None,data_dir=None):
             raise HTTPException(422, "A meaningful review reason is required")
         with connect(path, isolation_level=None) as con, atomic_transaction(con):
             row = authorize_case_action(con, actor, gid, "review")
-            if not (row["sensitive"] or row["identity_hiding"]):
+            if not (
+                row["sensitive"] or row["identity_hiding"]
+                or row["protected_disclosure_review"]
+            ):
                 raise HTTPException(409, "Protected-review closure requires a protected grievance")
             work = con.execute("""SELECT w.work_order_id,w.state,w.officer_verified,v.verified_at
                 FROM work_orders w LEFT JOIN prooflock_verdict_v1 v USING(work_order_id)
@@ -2442,7 +2583,10 @@ def create_app(db_path=None,data_dir=None):
             if status:
                 visible = [row for row in visible if row['status'] == status]
             if category_id:
-                visible = [row for row in visible if row['category_id'] == category_id]
+                visible = [
+                    row for row in visible
+                    if (row['effective_category_id'] or row['category_id']) == category_id
+                ]
             if department_id:
                 visible = [row for row in visible if row['department_id'] == department_id]
             if overdue is not None:
@@ -2461,11 +2605,18 @@ def create_app(db_path=None,data_dir=None):
                     row for row in visible
                     if needle in str(row['grievance_id']).casefold()
                     or needle in str(row['category_id']).casefold()
-                    or (not (row['sensitive'] or row['identity_hiding'])
+                    or needle in str(
+                        row['effective_category_id'] or row['category_id']
+                    ).casefold()
+                    or (not (
+                            row['sensitive'] or row['identity_hiding']
+                            or row['protected_disclosure_review']
+                        )
                         and needle in str(row['broad_location']).casefold())
                     or needle in str(row['status']).casefold()
                     or (
                         not row['sensitive'] and not row['identity_hiding']
+                        and not row['protected_disclosure_review']
                         and needle in str(row['description_redacted']).casefold()
                     )
                 ]
@@ -2478,6 +2629,7 @@ def create_app(db_path=None,data_dir=None):
                     'description_redacted': (
                         (
                             '[IDENTITY-PROTECTED]' if row['identity_hiding']
+                            else '[PROTECTED]' if row['protected_disclosure_review']
                             else row['description_redacted']
                         )
                         if row['grievance_id'] in review_ids else
@@ -2485,9 +2637,15 @@ def create_app(db_path=None,data_dir=None):
                         row['description_redacted']
                     ),
                     'category_id': row['category_id'],
+                    'effective_category_id': (
+                        row['effective_category_id'] or row['category_id']
+                    ),
                     'broad_location': (
                         row['broad_location']
-                        if not (row['sensitive'] or row['identity_hiding'])
+                        if not (
+                            row['sensitive'] or row['identity_hiding']
+                            or row['protected_disclosure_review']
+                        )
                         or row['grievance_id'] in review_ids
                         else '[IDENTITY-PROTECTED]'
                         if row['identity_hiding']
@@ -2499,6 +2657,7 @@ def create_app(db_path=None,data_dir=None):
                     'due_at': row['due_at'],
                     'sensitive': row['sensitive'],
                     'identity_hiding': row['identity_hiding'],
+                    'protected_disclosure_review': row['protected_disclosure_review'],
                 }
                 for row in visible
             ]
@@ -2518,7 +2677,10 @@ def create_app(db_path=None,data_dir=None):
                         order['is_assigned'] = assignee is not None
                         order['is_assigned_to_me'] = assignee == actor.user_id
                     case = visible_by_id[order['grievance_id']]
-                    if case['sensitive'] or case['identity_hiding']:
+                    if (
+                        case['sensitive'] or case['identity_hiding']
+                        or case['protected_disclosure_review']
+                    ):
                         order.pop('completion_note', None)
             else:
                 orders = []
@@ -2639,8 +2801,14 @@ def create_app(db_path=None,data_dir=None):
                         'reviewer': actor.username,
                         'work_order_id': existing_wo['work_order_id'] if existing_wo else None,
                         'corrective_work_order': corrective,
-                        'human_review_preserved': bool(row['sensitive'] or row['identity_hiding']),
-                        'auto_close_allowed': False if (row['sensitive'] or row['identity_hiding']) else bool(row['auto_resolution_allowed']),
+                        'human_review_preserved': bool(
+                            row['sensitive'] or row['identity_hiding']
+                            or row['protected_disclosure_review']
+                        ),
+                        'auto_close_allowed': False if (
+                            row['sensitive'] or row['identity_hiding']
+                            or row['protected_disclosure_review']
+                        ) else bool(row['auto_resolution_allowed']),
                     }
 
                 if body.decision in ('reject', 'escalate'):
@@ -2669,7 +2837,10 @@ def create_app(db_path=None,data_dir=None):
         validate_gid(gid)
         with connect(path) as con:
             row = authorize_case_action(con, actor, gid, 'review.read')
-            if not (row['sensitive'] or row['identity_hiding']):
+            if not (
+                row['sensitive'] or row['identity_hiding']
+                or row['protected_disclosure_review']
+            ):
                 raise HTTPException(404, 'Protected review case not found')
             work_orders = [
                 dict(item)
@@ -2688,6 +2859,7 @@ def create_app(db_path=None,data_dir=None):
             'category_id': row['category_id'],
             'description_redacted': (
                 '[IDENTITY-PROTECTED]' if row['identity_hiding']
+                else '[PROTECTED]' if row['protected_disclosure_review']
                 else row['description_redacted']
             ),
             'district_code': row['district_code'],
@@ -2717,7 +2889,10 @@ def create_app(db_path=None,data_dir=None):
             )]
         for event in events:
             case = cases[event['grievance_id']]
-            if case['sensitive'] or case['identity_hiding']:
+            if (
+                case['sensitive'] or case['identity_hiding']
+                or case['protected_disclosure_review']
+            ):
                 event['actor'] = '[REDACTED_PROTECTED_AUDIT_ACTOR]'
                 event['reason'] = '[REDACTED_PROTECTED_AUDIT_REASON]'
         return events
@@ -2738,7 +2913,7 @@ def create_app(db_path=None,data_dir=None):
                     for key in (
                         'grievance_id', 'category_id', 'broad_location', 'department_id', 'status',
                         'created_at', 'due_at', 'sensitive', 'identity_hiding',
-                        'description_redacted',
+                            'description_redacted', 'protected_disclosure_review',
                     )
                 },
                 'geographic_scope': {
@@ -2751,6 +2926,7 @@ def create_app(db_path=None,data_dir=None):
             }
             for row in visible
             if not row['sensitive'] and not row['identity_hiding']
+            and not row['protected_disclosure_review']
         ]
         cases = _enrich_sla_cases(cases)
         clock=now()+timedelta(days=simulate_days_ahead)
@@ -2843,96 +3019,12 @@ def create_app(db_path=None,data_dir=None):
             token = payload.get('citizen_token') or citizen_token
             if not gid or not token:
                 raise HTTPException(422,'grievance_id and citizen_token required')
-            validate_gid(gid)
-            with connect(app.state.db_path, isolation_level=None) as con:
-                with atomic_transaction(con):
-                    row = con.execute(
-                        '''SELECT g.*, c.sensitive, c.identity_hiding, c.auto_resolution_allowed,
-                                  c.sla_days, c.default_priority, c.policy_note,
-                                  c.responsible_department_id, a.owner_user_id,
-                                  a.region_code, a.district_code, a.subdistrict_code, a.locality_code
-                           FROM grievances g JOIN categories c ON g.category_id=c.category_id
-                           LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id
-                           WHERE g.grievance_id=?''', (gid,)
-                    ).fetchone()
-                    if not row:
-                        if actor is None:
-                            verify_token(None, token, grievance_id=gid, db_path=app.state.db_path, con=con)
-                        raise HTTPException(404,'Grievance not found')
-                    legacy_tracking = require_citizen_case(actor, row, bool(token))
-                    if legacy_tracking:
-                        verify_token(row, token, grievance_id=gid, db_path=app.state.db_path, con=con)
-                    if row['status'] != 'DRAFT':
-                        raise HTTPException(409,'Grievance not in DRAFT status')
-                    decision = requires_human_review(
-                        CategoryPolicy(row['category_id'], bool(row['sensitive']), bool(row['identity_hiding']), bool(row['auto_resolution_allowed'])),
-                        row['category_confidence']
-                    )
-                    unresolved_jurisdiction = case_scope_from_row(row) is None
-                    status = (
-                        'HUMAN_REVIEW'
-                        if decision.human_review or unresolved_jurisdiction else 'ASSIGNED'
-                    )
-                    policy = snapshot_category_policy(
-                        con,
-                        gid,
-                        row['category_id'],
-                        case_scope_from_row(row),
-                        {
-                            'sla_days': row['sla_days'],
-                            'default_priority': row['default_priority'],
-                            'policy_note': row['policy_note'],
-                            'responsible_department_id': row['responsible_department_id'],
-                            'sensitive': row['sensitive'],
-                            'identity_hiding': row['identity_hiding'],
-                            'auto_resolution_allowed': row['auto_resolution_allowed'],
-                        },
-                    )
-                    due = (
-                        datetime.now(timezone.utc) + timedelta(days=policy['sla_days'])
-                    ).isoformat()
-                    con.execute(
-                        'UPDATE grievances SET status=?, department_id=?, confirmed_at=?, due_at=? WHERE grievance_id=?',
-                        (
-                            status,
-                            row['responsible_department_id'],
-                            timestamp(),
-                            due,
-                            gid,
-                        )
-                    )
-                    if not decision.human_review and not unresolved_jurisdiction:
-                        con.execute(
-                            'INSERT OR IGNORE INTO work_orders (work_order_id, grievance_id, department_id, state, idempotency_key, created_at)'
-                            ' VALUES (?,?,?,?,?,?)',
-                            (str(uuid.uuid4()), gid, row['responsible_department_id'], 'CREATED', f'agent-route:{gid}', timestamp())
-                        )
-                    policy_rule = (
-                        'UNRESOLVED_JURISDICTION_REVIEW'
-                        if unresolved_jurisdiction else decision.rule
-                    )
-                    log(
-                        con, gid, 'AGENT', 'POLICY_GATE', policy_rule,
-                        'Incident jurisdiction is unresolved; explicit human review required.'
-                        if unresolved_jurisdiction else 'Agent-requested policy gate',
-                    )
-                    log(
-                        con, gid, 'AGENT', 'POLICY_SNAPSHOT',
-                        'SCOPED_POLICY_VERSION'
-                        if policy['policy_version_id'] else 'CATEGORY_MASTER_BASELINE',
-                        f"Confirmation captured SLA {policy['sla_days']} days; "
-                        f"policy_version_id={policy['policy_version_id'] or 'BASELINE'}.",
-                    )
-                    return {
-                        'grievance_id': gid,
-                        'status': status,
-                        'policy_rule': policy_rule,
-                        'due_at': due,
-                        'department_id': row['responsible_department_id'],
-                        'policy_version_id': policy['policy_version_id'],
-                        'sla_days': policy['sla_days'],
-                        'agent_approved': True,
-                    }
+            result = confirm_record(
+                gid,
+                TokenBody(citizen_token=token),
+                actor,
+            )
+            return {**result, 'agent_approved': True}
 
         elif action == 'submit_feedback':
             gid = payload.get('grievance_id')
@@ -2988,7 +3080,10 @@ def create_app(db_path=None,data_dir=None):
                 raise HTTPException(401, 'Authentication required')
             with connect(app.state.db_path) as con:
                 row = authorize_case_action(con, actor, gid, 'case_memory.read')
-                if row['sensitive'] or row['identity_hiding']:
+                if (
+                    row['sensitive'] or row['identity_hiding']
+                    or row['protected_disclosure_review']
+                ):
                     raise HTTPException(403,'Protected case: do not expose through general case-memory endpoint')
             retrieval = retrieval_search(
                 row['description_redacted'],
@@ -3277,10 +3372,12 @@ def create_app(db_path=None,data_dir=None):
                 raise HTTPException(404,'Incident group not found')
             members = con.execute(
                 '''SELECT g.grievance_id, g.description_redacted, g.status,
-                          g.broad_location, c.category_id, c.sensitive, c.identity_hiding
+                          g.broad_location, c.category_id, c.sensitive, c.identity_hiding,
+                          g.protected_disclosure_review
                    FROM grievances g
                     JOIN incident_members m ON g.grievance_id = m.grievance_id
-                    JOIN categories c ON g.category_id = c.category_id
+                    JOIN categories c
+                      ON c.category_id=COALESCE(g.effective_category_id,g.category_id)
                    WHERE m.incident_id = ?''',
                 (incident_id,),
             ).fetchall()
@@ -3300,12 +3397,18 @@ def create_app(db_path=None,data_dir=None):
                         '[IDENTITY-PROTECTED]' if member['identity_hiding']
                         else '[PROTECTED]'
                     ) if (
-                        (member['sensitive'] or member['identity_hiding'])
+                        (
+                            member['sensitive'] or member['identity_hiding']
+                            or member['protected_disclosure_review']
+                        )
                         and member['grievance_id'] not in review_ids
                     ) else member['description_redacted'],
                     'broad_location': (
                         member['broad_location']
-                        if not (member['sensitive'] or member['identity_hiding'])
+                        if not (
+                            member['sensitive'] or member['identity_hiding']
+                            or member['protected_disclosure_review']
+                        )
                         or member['grievance_id'] in review_ids
                         else '[IDENTITY-PROTECTED]'
                         if member['identity_hiding']
@@ -3374,7 +3477,8 @@ def create_app(db_path=None,data_dir=None):
                     f'''SELECT g.*, c.sensitive, c.identity_hiding, c.auto_resolution_allowed,
                               c.responsible_department_id, a.owner_user_id, a.region_code,
                               a.district_code, a.subdistrict_code, a.locality_code
-                       FROM grievances g JOIN categories c ON g.category_id=c.category_id
+                       FROM grievances g JOIN categories c
+                         ON c.category_id=COALESCE(g.effective_category_id,g.category_id)
                        LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id
                        WHERE g.grievance_id IN ({placeholders})''',
                     grievance_ids,
@@ -3386,7 +3490,10 @@ def create_app(db_path=None,data_dir=None):
                 for gid in grievance_ids:
                     row = by_id[gid]
                     require_case_access(actor, row, 'incident.manage')
-                    if row['sensitive'] or row['identity_hiding']:
+                    if (
+                        row['sensitive'] or row['identity_hiding']
+                        or row['protected_disclosure_review']
+                    ):
                         raise HTTPException(403, f'Protected grievance cannot be placed in an incident group: {gid}')
                     if row['status'] == 'DRAFT':
                         raise HTTPException(409, f'Draft grievance cannot be placed in an incident group: {gid}')
@@ -3575,10 +3682,12 @@ def create_app(db_path=None,data_dir=None):
             members = con.execute(
                 '''SELECT g.grievance_id, g.description_redacted, g.status,
                           g.broad_location, g.created_at,
-                          c.category_id, c.sensitive, c.identity_hiding
+                          c.category_id, c.sensitive, c.identity_hiding,
+                          g.protected_disclosure_review
                    FROM grievances g
                     JOIN incident_members m ON g.grievance_id = m.grievance_id
-                    JOIN categories c ON g.category_id = c.category_id
+                    JOIN categories c
+                      ON c.category_id=COALESCE(g.effective_category_id,g.category_id)
                    WHERE m.incident_id = ?''',
                 (incident_id,),
             ).fetchall()
@@ -3597,12 +3706,18 @@ def create_app(db_path=None,data_dir=None):
                         '[IDENTITY-PROTECTED]' if member['identity_hiding']
                         else '[PROTECTED]'
                     ) if (
-                        (member['sensitive'] or member['identity_hiding'])
+                        (
+                            member['sensitive'] or member['identity_hiding']
+                            or member['protected_disclosure_review']
+                        )
                         and member['grievance_id'] not in review_ids
                     ) else member['description_redacted'],
                     'broad_location': (
                         member['broad_location']
-                        if not (member['sensitive'] or member['identity_hiding'])
+                        if not (
+                            member['sensitive'] or member['identity_hiding']
+                            or member['protected_disclosure_review']
+                        )
                         or member['grievance_id'] in review_ids
                         else '[IDENTITY-PROTECTED]'
                         if member['identity_hiding']

@@ -64,7 +64,8 @@ def _case(con: sqlite3.Connection, grievance_id: str):
                   c.policy_note, c.category, c.subcategory,
                   a.owner_user_id, a.region_code, a.district_code,
                   a.subdistrict_code, a.locality_code
-           FROM grievances g JOIN categories c ON c.category_id=g.category_id
+           FROM grievances g JOIN categories c
+             ON c.category_id=COALESCE(g.effective_category_id,g.category_id)
            LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id
            WHERE g.grievance_id=?""",
         (grievance_id,),
@@ -377,7 +378,9 @@ def officer_workbench(
         row = _case(con, grievance_id)
         if row is None:
             raise HTTPException(404, "Grievance not found")
-        protected = bool(row["sensitive"] or row["identity_hiding"])
+        protected = bool(
+            row["sensitive"] or row["identity_hiding"] or row["protected_disclosure_review"]
+        )
         require_case_access(actor, row, "review.read" if protected else "read")
         work_orders = [
             dict(item)
@@ -432,17 +435,23 @@ def officer_workbench(
             (grievance_id,),
         ).fetchone()
     policy = CategoryPolicy(
-        row["category_id"],
+        row["effective_category_id"] or row["category_id"],
         bool(row["sensitive"]),
         bool(row["identity_hiding"]),
         bool(row["auto_resolution_allowed"]),
     )
-    decision = requires_human_review(policy, row["category_confidence"])
+    decision = requires_human_review(
+        policy,
+        row["category_confidence"],
+        citizen_category_confirmed=bool(row["confirmed_at"]),
+    )
     reasons = []
     if row["sensitive"]:
         reasons.append("CATEGORY_REQUIRES_SENSITIVE_HUMAN_REVIEW")
     if row["identity_hiding"]:
         reasons.append("CATEGORY_REQUIRES_IDENTITY_PROTECTION")
+    if row["protected_disclosure_review"]:
+        reasons.append("PROTECTED_DISCLOSURE_REVIEW")
     if not row["auto_resolution_allowed"]:
         reasons.append("CATEGORY_AUTO_RESOLUTION_DISABLED")
     if decision.human_review and not reasons:
@@ -467,7 +476,7 @@ def officer_workbench(
             row["description_redacted"],
             k=5,
             data_dir=request.app.state.data_dir,
-            category_id=row["category_id"],
+            category_id=row["effective_category_id"] or row["category_id"],
             allowed_locations=[row["broad_location"]] if row["broad_location"] else [],
         )
         memory = {
@@ -515,11 +524,13 @@ def officer_workbench(
         "grievance_id": grievance_id,
         "status": row["status"],
         "category_id": row["category_id"],
+        "effective_category_id": row["effective_category_id"] or row["category_id"],
         "category_name": row["category"],
         "department_id": row["department_id"],
         "broad_location": row["broad_location"],
         "description_redacted": (
             "[IDENTITY-PROTECTED]" if row["identity_hiding"]
+            else "[PROTECTED]" if row["protected_disclosure_review"]
             else row["description_redacted"]
         ),
         "protected": protected,
@@ -527,7 +538,8 @@ def officer_workbench(
             "sensitive": bool(row["sensitive"]),
             "identity_hiding": bool(row["identity_hiding"]),
             "auto_resolution_allowed": bool(row["auto_resolution_allowed"]),
-            "human_review_required": decision.human_review,
+            "protected_disclosure_review": bool(row["protected_disclosure_review"]),
+            "human_review_required": decision.human_review or bool(row["protected_disclosure_review"]),
             "reasons": reasons,
             "policy_note": row["policy_note"],
         },

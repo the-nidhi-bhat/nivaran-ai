@@ -39,6 +39,7 @@ from typing import Sequence
 
 from app.policy import MIN_CONFIDENCE
 from app.db import DEFAULT_DATA_DIR
+from app.intake.protection import analyze_protected_disclosure
 from app.retrieval import embed, query
 from app.retrieval.index import redact
 
@@ -174,7 +175,7 @@ class IntakeService:
         flags_by_id = _load_protected_categories(self._data_dir)
         protected_cat_ids = {
             cid for cid, flags in flags_by_id.items()
-            if flags["sensitive"] or flags["identity_hiding"] or not flags["auto_resolution_allowed"]
+            if flags["sensitive"] or flags["identity_hiding"]
         }
         desc_lower = intake.raw_description.lower()
 
@@ -232,9 +233,10 @@ class IntakeService:
                 "advisory_sentiment": classifier_result.get("advisory_sentiment", False),
             }
             # Propagate policy-ready flags from the classifier
-            is_protected = classifier_result.get("sensitive", False) or \
-                          classifier_result.get("identity_hiding", False) or \
-                          not classifier_result.get("auto_resolution_allowed", True)
+            is_protected = (
+                classifier_result.get("sensitive", False)
+                or classifier_result.get("identity_hiding", False)
+            )
             source_mode = classifier_result.get("retrieval_status", "E5_SEMANTIC")
         # -----------------------------------------------------------------
         # Step 7: Resolve the shared retrieval context when the classifier is unavailable
@@ -271,15 +273,15 @@ class IntakeService:
         # Step 8: Build the draft output — consistent keys regardless of path
         # -----------------------------------------------------------------
         from app.intake.classifier import (
-            _deterministic_multilingual_match, _load_category_master, protected_phrase_matches,
+            _deterministic_multilingual_match, _load_category_master,
         )
 
         master = _load_category_master(self._data_dir)
-        disclosures = set(protected_phrase_matches(redacted, master))
-        if disclosures:
+        disclosure = analyze_protected_disclosure(redacted, master)
+        if disclosure["requires_restricted_review"]:
             is_protected = True
             resolution.update(
-                candidate_category_id=next(iter(disclosures)) if len(disclosures) == 1 else None,
+                candidate_category_id=disclosure["effective_category_id"],
                 candidate_confidence=0.0,
                 abstention_reason="SENSITIVE_HUMAN_ONLY",
             )

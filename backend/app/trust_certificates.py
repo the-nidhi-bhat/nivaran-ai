@@ -47,7 +47,11 @@ def trail(gid: str, request: Request, actor: Actor = Depends(get_actor)):
         case = _case(con, gid)
         if not case:
             raise HTTPException(404, "Case not found")
-        delegated = actor.role in {"officer","regional_admin"} and (case["sensitive"] or case["identity_hiding"])
+        protected = bool(
+            case["sensitive"] or case["identity_hiding"]
+            or case["protected_disclosure_review"]
+        )
+        delegated = actor.role in {"officer","regional_admin"} and protected
         require_case_access(actor, case, "review.read" if delegated else "read")
         previous, valid, events = "", True, []
         for row in con.execute("SELECT * FROM trust_certificates_v1 WHERE gid=? ORDER BY seq", (gid,)):
@@ -60,11 +64,11 @@ def trail(gid: str, request: Request, actor: Actor = Depends(get_actor)):
                 role = con.execute("SELECT role FROM users WHERE user_id=?", (attribution[5:],)).fetchone()
             event["actor_role"] = role[0] if role else (
                 attribution if attribution in {"CITIZEN","POLICY_ENGINE","AI_ADVISOR","AGENT"} else "STAFF_OR_SYSTEM")
-            if actor.role in {"officer","regional_admin"} and not (case["sensitive"] or case["identity_hiding"]):
+            if actor.role in {"officer","regional_admin"} and not protected:
                 event["actor"] = attribution
             if event["action"] in {"HUMAN_APPROVED_CLOSURE","REVIEW_APPROVED","REVIEW_REJECTED","REVIEW_ESCALATED"}:
                 event["human_review"] = True
-            if actor.role == "auditor" and (case["sensitive"] or case["identity_hiding"]):
+            if actor.role == "auditor" and protected:
                 event.pop("work_order_id", None)
             ai = con.execute("SELECT model,confidence,authorization,outcome FROM trust_ai_v1 WHERE event=?",
                              (event["event_id"],)).fetchone()

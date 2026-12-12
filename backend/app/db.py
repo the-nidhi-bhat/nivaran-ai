@@ -36,7 +36,7 @@ def timestamp() -> str:
 
 # Schema version constants
 SCHEMA_VERSION_UNVERSIONED = 0
-SCHEMA_VERSION_CURRENT = 6
+SCHEMA_VERSION_CURRENT = 7
 
 
 def ensure_workflow_schema(db_path: str) -> None:
@@ -501,6 +501,34 @@ def migrate_to_version_6(con: sqlite3.Connection) -> None:
         set_schema_version(con, 6)
 
 
+def migrate_to_version_7(con: sqlite3.Connection) -> None:
+    """Migration 6->7: persist effective category and protected-review decision."""
+    current = get_schema_version(con)
+    if current is None:
+        raise ValueError('Cannot migrate: schema_version table does not exist')
+    if current >= 7:
+        return
+    if current < 6:
+        migrate_to_version_6(con)
+
+    with atomic_transaction(con):
+        cols = {row['name'] for row in con.execute('PRAGMA table_info(grievances)')}
+        if 'effective_category_id' not in cols:
+            con.execute(
+                'ALTER TABLE grievances ADD COLUMN effective_category_id TEXT '
+                'REFERENCES categories(category_id)'
+            )
+        if 'protected_disclosure_review' not in cols:
+            con.execute(
+                'ALTER TABLE grievances ADD COLUMN protected_disclosure_review '
+                'INTEGER NOT NULL DEFAULT 0 CHECK(protected_disclosure_review IN (0,1))'
+            )
+        violations = check_foreign_key_integrity(con)
+        if violations:
+            raise ValueError(f'Migration 6->7 blocked by foreign-key violations: {violations}')
+        set_schema_version(con, 7)
+
+
 def _readonly_snapshot(path: Path) -> sqlite3.Connection:
     return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
 
@@ -627,6 +655,9 @@ def init_db(db_path: str, data_dir: Path = DEFAULT_DATA_DIR) -> dict:
         if current_version == 5:
             migrate_to_version_6(con)
             current_version = 6
+        if current_version == 6:
+            migrate_to_version_7(con)
+            current_version = 7
         if current_version == SCHEMA_VERSION_CURRENT:
             pass
         elif current_version > SCHEMA_VERSION_CURRENT:

@@ -110,6 +110,7 @@ def incident_analysis(cases: list[dict], *, time_window_hours: int = 72) -> dict
         and case.get('status') != 'DRAFT'
         and not case.get('identity_hiding')
         and not case.get('sensitive')
+        and not case.get('protected_disclosure_review')
         and (case.get('description_redacted') or '').strip()
         and _utc_datetime(case.get('created_at') or case.get('submission_date')) is not None
         and isinstance(case.get('geographic_scope'), dict)
@@ -337,7 +338,13 @@ def sla_watch(cases: list[dict], *, as_of: datetime|None=None, data_dir=None):
     medians = baseline.get('median_resolution_days_by_category', {})
     alerts = []
     for case in cases:
-        if case.get('status') in {'DRAFT', 'CLOSED'} or case.get('sensitive') or case.get('identity_hiding') or not case.get('due_at'):
+        if (
+            case.get('status') in {'DRAFT', 'CLOSED'}
+            or case.get('sensitive')
+            or case.get('identity_hiding')
+            or case.get('protected_disclosure_review')
+            or not case.get('due_at')
+        ):
             continue
         try:
             due = datetime.fromisoformat(case['due_at'])

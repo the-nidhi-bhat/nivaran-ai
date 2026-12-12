@@ -112,16 +112,14 @@ def resolve_category(
             "source_mode": mode,
         }
 
-    # Determine protected status by checking each concept separately.
-    # The three concepts (sensitive, identity_hiding, auto_resolution_allowed)
-    # are inspected individually; they are NOT combined into a single privacy flag.
+    # Sensitive and identity-hiding flags affect assignment; auto-resolution
+    # eligibility is evaluated only at the later closure boundary.
     protected_flags = protected_categories or {}
     sensitive = protected_flags.get(cat_id, {}).get("sensitive", False)
     identity_hiding = protected_flags.get(cat_id, {}).get("identity_hiding", False)
-    auto_resolution = protected_flags.get(cat_id, {}).get("auto_resolution_allowed", True)
 
-    # Treat category as protected if any of the three concepts demands it.
-    is_protected = sensitive or identity_hiding or not auto_resolution
+    # Auto-resolution eligibility governs closure, not routine assignment.
+    is_protected = sensitive or identity_hiding
 
     abstention_reason = None
     if is_protected:

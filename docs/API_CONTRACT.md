@@ -21,7 +21,7 @@ Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_
 | POST | `/api/grievances/{gid}/evidence` | Owning citizen session or legacy tracking token | Adds idempotent text metadata about citizen evidence; binary uploads and external URLs are not accepted |
 | GET | `/api/grievances/{gid}/evidence` | Owning citizen session or legacy tracking token | Reads evidence metadata for that case only |
 | POST | `/api/grievances/{gid}/feedback` | Owning citizen session or legacy tracking token | Backward-compatible `fixed` feedback plus `resolution=partial`; partial or disputed outcomes cannot close the case |
-| GET | `/api/officer/queue` | Authenticated officer, regional admin, or auditor | Only in-scope cases; supports `search`, `status`, `category_id`, `department_id`, `overdue`, `page`, and `limit`; protected cases remain sanitized |
+| GET | `/api/officer/queue` | Authenticated officer, regional admin, or auditor | Only in-scope cases; supports `search`, `status`, `category_id`, `department_id`, `overdue`, `page`, and `limit`; the category filter uses effective policy category, while responses include selected and effective IDs separately; protected cases remain sanitized |
 | GET | `/api/officer/dashboard` | Authenticated officer or regional admin | Scoped status, SLA, notification, and personal workload counts |
 | GET | `/api/officer/grievances/{gid}/workbench` | Authorized officer, regional admin, or delegated protected reviewer | Policy reasons, retrieval-based AI advisory, hybrid Case Memory (BM25-only fallback when E5 is unavailable), review status, work orders, and sanitized Trust Trail |
 | POST | `/api/officer/work-orders/{order_id}/claim` | Authorized officer | Atomically claims an unassigned in-scope work order; completion is restricted to its assignee when claimed |
@@ -107,6 +107,14 @@ Response (IDs and tracking secrets are randomly generated):
 ```json
 {"grievance_id":"NIV-...","citizen_token":"SECRET_PRIVATE_TOKEN","status":"DRAFT","next_step":"Citizen confirmation required before routing.","jurisdiction_status":"UNRESOLVED"}
 ```
+The response also includes the citizen-selected `category_id`,
+server-derived `effective_category_id`, and `protected_disclosure_review`.
+The selected category remains the citizen's choice; it is not model confidence.
+The server uses the Category Master and deterministic multilingual safety
+signals to flag a detected or unresolved protected disclosure. Such a draft is
+preserved for restricted human review after confirmation, without routine
+assignment or mock dispatch. These language signals are a conservative
+defense-in-depth measure, not universal semantic understanding.
 `jurisdiction_status` is `RESOLVED` or `UNRESOLVED`. Unresolved/invalid identifiers, or an unavailable geography reference, are not guessed: confirmation remains in `HUMAN_REVIEW` with no work order. A citizen may supply validated incident-location identifiers while the draft is editable; after confirmation, only an unresolved case's location may be edited, and it still requires explicit staff review.
 
 The optional `workflow_thread_id` on `POST /api/grievances` links a draft to a paused `POST /api/intake/draft` LangGraph checkpoint. The thread must exist, still await citizen confirmation, and match the submitted description and broad location. The intake response's `graph_execution.thread_id` is an opaque correlation identifier, not authorization or proof of consent. Only the authenticated owner's or verified tracking-token holder's `POST /api/grievances/{gid}/confirm` resumes the linked graph after deterministic routing is persisted. Agent graph requests cannot submit a confirmation event or perform grievance/work-order mutations. Linked confirmation responses include sanitized `workflow_execution` status and audit-node names; operational persistence remains authoritative if advisory graph continuation reports an error.

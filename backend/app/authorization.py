@@ -466,7 +466,11 @@ def can_access_case(actor: Actor, row: sqlite3.Row | dict, action: str) -> bool:
     scope = case_scope_from_row(row)
     if not actor.scope or not scope or not scope_contains(actor.scope, scope):
         return False
-    protected = bool(row["sensitive"]) or bool(row["identity_hiding"])
+    try:
+        safety_hold = bool(row["protected_disclosure_review"])
+    except (IndexError, KeyError):
+        safety_hold = False
+    protected = bool(row["sensitive"]) or bool(row["identity_hiding"]) or safety_hold
     if action == "review.read" and not protected:
         return False
     if protected:
@@ -537,7 +541,8 @@ def visible_case_rows(
         """SELECT g.*, c.sensitive, c.identity_hiding, c.auto_resolution_allowed,
                   c.responsible_department_id, a.owner_user_id, a.region_code,
                   a.district_code, a.subdistrict_code, a.locality_code
-           FROM grievances g JOIN categories c ON c.category_id=g.category_id
+           FROM grievances g JOIN categories c
+             ON c.category_id=COALESCE(g.effective_category_id,g.category_id)
            LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id"""
     ).fetchall()
     return [dict(row) for row in rows if can_access_case(actor, row, action)]
@@ -556,7 +561,7 @@ def require_group_access(
                   a.subdistrict_code, a.locality_code
            FROM incident_members m
            JOIN grievances g ON g.grievance_id=m.grievance_id
-           JOIN categories c ON c.category_id=g.category_id
+           JOIN categories c ON c.category_id=COALESCE(g.effective_category_id,g.category_id)
            LEFT JOIN grievance_authorization a ON a.grievance_id=g.grievance_id
            WHERE m.incident_id=?""",
         (incident_id,),

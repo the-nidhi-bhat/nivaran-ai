@@ -74,7 +74,12 @@ def authorize(con, actor, gid, order, writing, uploader=None):
     row = _case_action(con, actor, gid, action)
     if actor.role != "citizen" and row["status"] == "DRAFT":
         raise HTTPException(403, "Citizen draft evidence is private")
-    if (actor.role != "citizen" and (row["sensitive"] or row["identity_hiding"])
+    if (
+        actor.role != "citizen"
+        and (
+            row["sensitive"] or row["identity_hiding"]
+            or row["protected_disclosure_review"]
+        )
             and not writing and uploader != actor.user_id):
         raise HTTPException(403, "Protected evidence is restricted to the citizen and its authorized uploader")
     if order:

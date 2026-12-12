@@ -68,6 +68,28 @@ def test_eligible_routine_closure_requires_all_conditions():
     assert d.allowed and d.rule=='PROOFLOCK_PASSED'
 
 
+def test_auto_resolution_flag_blocks_closure_not_routine_assignment():
+    cat = CategoryPolicy(
+        'C999',
+        sensitive=False,
+        identity_hiding=False,
+        auto_resolution_allowed=False,
+    )
+
+    routing = requires_human_review(cat, 1.0, citizen_category_confirmed=True)
+    closure = evaluate_auto_close(
+        cat,
+        full_evidence(),
+        1.0,
+        citizen_category_confirmed=True,
+    )
+
+    assert routing.allowed is True
+    assert routing.human_review is False
+    assert closure.allowed is False
+    assert closure.rule == 'AUTO_RESOLUTION_DISABLED'
+
+
 def test_category_policy_reads_authoritative_master_flags():
     routine = evaluate_category_policy('C028')
     protected = evaluate_category_policy('C017')

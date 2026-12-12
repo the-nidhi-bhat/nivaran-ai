@@ -327,13 +327,16 @@ def policy_gate_node(state: ComplaintState) -> Dict[str, Any]:
         protected = bool(
             snapshot["sensitive"]
             or snapshot["identity_hiding"]
-            or not snapshot["auto_resolution_allowed"]
+            or persisted.get("protected_disclosure_review", False)
         )
         human_review = persisted["status"] == "HUMAN_REVIEW" or protected
         route = "human_review" if human_review else "eligible"
         return {
             "candidate_category_id": persisted["category_id"],
-            "effective_category_id": persisted["category_id"],
+            "effective_category_id": persisted.get(
+                "effective_category_id",
+                snapshot.get("category_id", persisted["category_id"]),
+            ),
             "policy_confidence": 1.0,
             "policy_snapshot": snapshot,
             "is_protected": protected,
@@ -382,9 +385,7 @@ def policy_gate_node(state: ComplaintState) -> Dict[str, Any]:
     identity_hiding = bool(flags.get("identity_hiding", False))
     auto_resolution_allowed = bool(flags.get("auto_resolution_allowed", False))
 
-    is_protected = (
-        sensitive or identity_hiding or not auto_resolution_allowed or meaning_protected
-    )
+    is_protected = sensitive or identity_hiding or meaning_protected
 
     policy = CategoryPolicy(
         category_id=effective or "UNKNOWN",
@@ -394,10 +395,7 @@ def policy_gate_node(state: ComplaintState) -> Dict[str, Any]:
     )
     decision = requires_human_review(policy, policy_confidence)
 
-    # Enforce human review whenever protection was found by meaning or the
-    # category disallows auto-resolution, regardless of what the ranker said.
-    # (Guards the latent gap where policy.py ignores auto_resolution_allowed.)
-    force_review = meaning_protected or (bool(effective) and not auto_resolution_allowed)
+    force_review = meaning_protected
 
     if force_review or decision.human_review or not decision.allowed:
         route = "human_review"

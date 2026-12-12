@@ -28,13 +28,13 @@ from functools import lru_cache
 import math
 import os
 import re
-import unicodedata
 import numpy as np
 
 import csv
 from pathlib import Path
 
 from app.policy import MIN_CONFIDENCE
+from app.intake.protection import analyze_protected_disclosure
 
 from app.retrieval import embed
 
@@ -61,9 +61,8 @@ def _load_protected_categories(data_dir: str | None = None) -> dict[str, dict[st
     """Load protected category flags from the Category Master CSV.
 
     Returns a dict mapping category_id -> {sensitive, identity_hiding, auto_resolution_allowed}.
-    The values are NOT combined into a single flag; each concept is tracked separately
-    per the specification.  A category requires mandatory human review when any of
-    sensitive=True, identity_hiding=True, or auto_resolution_allowed=False.
+    The values are NOT combined into a single flag. Sensitive and identity-hiding
+    require restricted review; auto-resolution eligibility is a separate closure rule.
     """
     import csv
     from pathlib import Path
@@ -245,6 +244,7 @@ def classify_complaint(
         e5_vectors if e5_available else None,
         _build_category_representations(master),
         _load_protected_categories(data_dir),
+        master,
     )
     is_protected_meaning = protected_result["is_protected"]
 
@@ -429,15 +429,6 @@ _MULTILINGUAL_CATEGORY_ALIASES: dict[str, tuple[str, ...]] = {
     "C029": ("repeated unresolved", "same complaint again", "बार बार", "पुन्हा पुन्हा"),
 }
 
-_PROTECTED_CATEGORY_ALIASES: dict[str, tuple[str, ...]] = {
-    "C010": ("exposed wire", "electrical hazard", "electric shock", "live wire", "करंट", "बिजली का तार", "बिजलीचा तारा", "bijli ka nanga taar", "ughadi vijeci taar"),
-    "C017": ("women safety", "harassment", "sexual harassment", "महिला सुरक्षा", "छेडछाड", "हल्ला", "छेड़छाड़", "chhedchhad", "chedchad", "follows me home"),
-    "C018": ("child safety", "child abuse", "बाल सुरक्षा", "मुलाची सुरक्षा"),
-    "C026": ("immediate threat", "public threat", "danger to life", "जान को खतरा", "धमकी", "dhamki", "dhamkavat"),
-    "C030": ("confidential medical", "private medical", "medical confidentiality", "वैद्यकीय गोपनीय", "गोपनीय मेडिकल"),
-}
-
-
 def _deterministic_multilingual_match(raw_description: str, master: list[dict]) -> str | None:
     """Match strong Devanagari, romanized, and English category phrases.
 
@@ -477,27 +468,8 @@ def _deterministic_multilingual_match(raw_description: str, master: list[dict]) 
     return None
 
 
-def _flag_bool(value) -> bool:
-    """Accept Category Master CSV booleans and SQLite integer booleans."""
-    return value is True or str(value).strip().lower() in {"true", "1"}
-
-
 def protected_phrase_matches(raw_description: str, master: list[dict]) -> list[str]:
-    text = unicodedata.normalize("NFKC", embed.normalize_text(raw_description)).casefold()
-    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
-    mentioned = set(re.findall(r"\bc[0-9]{3,}\b", text))
-    matches = []
-    for entry in master:
-        cid = entry["category_id"]
-        is_protected = (
-            _flag_bool(entry.get("sensitive"))
-            or _flag_bool(entry.get("identity_hiding"))
-            or not _flag_bool(entry.get("auto_resolution_allowed"))
-        )
-        aliases = _PROTECTED_CATEGORY_ALIASES.get(cid, ())
-        if is_protected and (cid.lower() in mentioned or any(alias in text for alias in aliases)):
-            matches.append(cid)
-    return matches
+    return analyze_protected_disclosure(raw_description, master)["category_ids"]
 
 
 def _ensure_lexical_fallback(master: list[dict]) -> None:
@@ -557,121 +529,29 @@ def _detect_protected_by_meaning(
     e5_vectors: dict[str, list[float] | None] | None,
     reps: dict[str, dict],
     protected_flags: dict[str, dict[str, bool]],
+    master: list[dict] | None = None,
 ) -> dict:
-    """Determine whether the complaint's meaning maps to a protected category.
-
-    Returns a dict with keys:
-    - is_protected: bool
-    - evidence: dict with method and category details
-
-    The function checks both:
-    1. E5 semantic similarity between complaint and category descriptions
-    2. Lexical fallback: token matching against Category Master aliases
-    """
-    import math as _math
-
-    result: dict = {
-        "is_protected": False,
-        "evidence": {"method": "none", "category_id": None, "category_description": ""},
+    """Apply the shared deterministic safety boundary; E5 remains advisory."""
+    if master is None:
+        master = _load_category_master()
+    decision = analyze_protected_disclosure(raw_description, master)
+    category_id = decision["effective_category_id"]
+    category = next(
+        (entry for entry in master if entry.get("category_id") == category_id),
+        {},
+    )
+    return {
+        "is_protected": decision["requires_restricted_review"],
+        "evidence": {
+            "method": "multilingual_policy_patterns",
+            "category_id": category_id,
+            "category_description": " ".join(
+                str(category.get(key) or "")
+                for key in ("category", "subcategory")
+            ).strip(),
+            "uncertain": decision["uncertain"],
+        },
     }
-
-    # Generic words that appear in many category names and must never, on their
-    # own, mark a complaint as protected (e.g. "issue" in a health-centre name).
-    _GENERIC_TOKENS = {
-        "issue", "issues", "category", "categories", "clear", "unknown",
-        "general", "other", "service", "services", "facility", "facilities",
-        "public", "work", "works", "department", "problem", "matters",
-    }
-
-    desc_lower = raw_description.lower()
-
-    # --- Check via E5 semantic similarity ---
-    if e5_vectors:
-        try:
-            norm_desc = embed.normalize_text(raw_description)
-            complaint_vec = [float(x) for x in embed.encode([norm_desc], "query")[0]]
-            na = _math.sqrt(sum(x * x for x in complaint_vec)) if complaint_vec else 0.0
-        except Exception:
-            complaint_vec, na = [], 0.0
-
-        if complaint_vec and na:
-            best_cat = None
-            best_sim = 0.0
-            for cat_id, vec in e5_vectors.items():
-                if vec is None or cat_id not in reps:
-                    continue
-                cat_vec = [float(x) for x in vec]
-                if not cat_vec:
-                    continue
-                nb = _math.sqrt(sum(x * x for x in cat_vec))
-                sim = (
-                    sum(a * b for a, b in zip(complaint_vec, cat_vec)) / (na * nb)
-                    if nb else 0.0
-                )
-                flags = reps[cat_id]
-                is_sensitive = _flag_bool(flags["sensitive"])
-                is_hidden = _flag_bool(flags["identity_hiding"])
-                auto_res = _flag_bool(flags["auto_resolution_allowed"])
-                is_protected = is_sensitive or is_hidden or not auto_res
-                # Require a meaningful similarity before treating a category as
-                # protected — a weak cosine to a protected topic is not evidence.
-                if is_protected and sim >= 0.70 and sim > best_sim:
-                    best_cat, best_sim = cat_id, sim
-
-            if best_cat:
-                flags = reps[best_cat]
-                result["is_protected"] = True
-                result["evidence"] = {
-                    "method": "E5_semantic",
-                    "category_id": best_cat,
-                    "category_description": reps[best_cat]["description"],
-                    "sensitive": _flag_bool(flags["sensitive"]),
-                    "identity_hiding": _flag_bool(flags["identity_hiding"]),
-                    "auto_resolution_allowed": _flag_bool(flags["auto_resolution_allowed"]),
-                    "matched_token": None,
-                    "similarity": round(float(best_sim), 4),
-                }
-                return result
-
-    # --- Check via lexical fallback ---
-    # Reset lexical index for this description
-    _ensure_lexical_fallback(_load_category_master())
-
-    tokens = re.findall(r"\b\w+\b", desc_lower)
-    # Use a set to avoid re-checking the same token multiple times
-    seen_tokens: set[str] = set()
-
-    for tok in tokens:
-        if tok in seen_tokens:
-            continue
-        seen_tokens.add(tok)
-        if len(tok) <= 2 or tok in _GENERIC_TOKENS:
-            continue
-        # Check all categories that have this token as an alias
-        for cat_id, alias_tokens in _lexical_aliases.items():
-            if tok in alias_tokens:
-                # Only check protected status if cid is in reps
-                if cat_id not in reps:
-                    continue
-                flags = reps[cat_id]
-                is_sensitive = _flag_bool(flags["sensitive"])
-                is_hidden = _flag_bool(flags["identity_hiding"])
-                auto_res = _flag_bool(flags["auto_resolution_allowed"])
-                is_protected = is_sensitive or is_hidden or not auto_res
-                if is_protected:
-                    result["is_protected"] = True
-                    result["evidence"] = {
-                        "method": "lexical_fallback",
-                        "category_id": cat_id,
-                        "category_description": reps[cat_id]["description"],
-                        "sensitive": is_sensitive,
-                        "identity_hiding": is_hidden,
-                        "auto_resolution_allowed": auto_res,
-                        "matched_token": tok,
-                    }
-                    return result
-
-    return result
 
 
 # -------------------------------------------------------------------------
@@ -772,13 +652,15 @@ def classify_complaint_with_policy(
     # score ~0.80 with multilingual-e5-small), so protected meaning is derived
     # from deterministic Category Master lexical evidence only. E5 remains in
     # use below purely for category *suggestion* ranking, never as authority.
+    disclosure = analyze_protected_disclosure(raw_description, master)
     protected_result = _detect_protected_by_meaning(
         raw_description,
         None,
         _build_category_representations(master),
         _load_protected_categories(data_dir),
+        master,
     )
-    is_protected_meaning = protected_result["is_protected"]
+    is_protected_meaning = disclosure["requires_restricted_review"]
 
     # Step 4: Encode the complaint and score categories
     normalized = embed.normalize_text(raw_description)
@@ -840,7 +722,7 @@ def classify_complaint_with_policy(
 
     deterministic_cat = _deterministic_multilingual_match(raw_description, master)
     deterministic_match = False
-    matches = protected_phrase_matches(raw_description, master)
+    matches = disclosure["category_ids"]
     protected_match = matches[0] if matches else None
     if protected_match:
         override_cat = protected_match
@@ -915,12 +797,14 @@ def classify_complaint_with_policy(
             is_protected_meaning
             or _category_flag(master, final_cat, "sensitive")
             or _category_flag(master, final_cat, "identity_hiding")
-            or not _category_flag(master, final_cat, "auto_resolution_allowed")
         )
     else:
         final_protected = bool(is_protected_meaning)
 
-    if len(matches) > 1:
+    if len(matches) > 1 or (
+        disclosure["requires_restricted_review"]
+        and disclosure["effective_category_id"] is None
+    ):
         final_cat, final_conf = None, 0.0
     if final_protected:
         reason = "SENSITIVE_HUMAN_ONLY"
