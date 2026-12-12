@@ -307,6 +307,8 @@ def _resolve_incident_scope(payload: BaseModel | dict) -> tuple[dict[str, str] |
         return scope, None
     except HTTPException as exc:
         if exc.status_code == 422:
+            if exc.detail == "QUARANTINED_GEOGRAPHY":
+                return None, "QUARANTINED_GEOGRAPHY"
             return None, "INVALID_OR_MISMATCHED_GEOGRAPHY"
         if exc.status_code == 503:
             return None, "GEOGRAPHY_REFERENCE_UNAVAILABLE"
@@ -1553,6 +1555,12 @@ def create_app(db_path=None,data_dir=None):
                 draft_actor = f'USER:{helper_id}' if helper_id else (f'USER:{actor.user_id}' if actor else 'CITIZEN')
                 log(con, gid, draft_actor, 'DRAFT_CREATED', 'SAATHI_CONSENT' if helper_id else 'CITIZEN_SELECTED',
                     'Helper prepared a draft under citizen consent.' if helper_id else 'Citizen selected the category.')
+                if geography_issue:
+                    log(
+                        con, gid, 'POLICY_ENGINE', 'GEOGRAPHY_REVIEW',
+                        geography_issue,
+                        'Incident geography is not eligible for routine routing; citizen draft was retained.',
+                    )
         return _draft_response(
             gid, token, status_code=201,
             selected_category_id=payload.category_id,
@@ -1686,6 +1694,12 @@ def create_app(db_path=None,data_dir=None):
                         'SAATHI_CONSENT' if helper_id else 'CITIZEN_EDIT',
                         'Authorized helper clarified the draft.' if helper_id else 'Citizen updated an editable draft field.',
                     )
+                    if geography_issue:
+                        log(
+                            con, gid, 'POLICY_ENGINE', 'GEOGRAPHY_REVIEW',
+                            geography_issue,
+                            'Edited incident geography is not eligible for routine routing; draft was retained.',
+                        )
                     if unresolved_human_review and new_scope:
                         persist_citizen_notification(con, gid, 'jurisdiction-resolved-by-citizen')
                 result_status = row['status']
@@ -1757,12 +1771,40 @@ def create_app(db_path=None,data_dir=None):
                     row['category_confidence'],
                     citizen_category_confirmed=row['category_source'] == 'CITIZEN_SELECTED',
                 )
-                unresolved_jurisdiction = case_scope_from_row(row) is None
+                stored_scope = case_scope_from_row(row)
+                validated_scope = None
+                geography_issue = None
+                if stored_scope:
+                    try:
+                        validated_scope = resolve_geographic_scope(**stored_scope)
+                    except HTTPException as exc:
+                        if exc.status_code == 422:
+                            geography_issue = (
+                                "QUARANTINED_GEOGRAPHY"
+                                if exc.detail == "QUARANTINED_GEOGRAPHY"
+                                else "INVALID_OR_MISMATCHED_GEOGRAPHY"
+                            )
+                        elif exc.status_code == 503:
+                            geography_issue = "GEOGRAPHY_REFERENCE_UNAVAILABLE"
+                        else:
+                            raise
+                else:
+                    previous_geography_review = con.execute(
+                        """SELECT rule_code FROM audit_events
+                           WHERE grievance_id=? AND action='GEOGRAPHY_REVIEW'
+                           ORDER BY created_at DESC, rowid DESC LIMIT 1""",
+                        (gid,),
+                    ).fetchone()
+                    if previous_geography_review:
+                        geography_issue = previous_geography_review["rule_code"]
+                unresolved_jurisdiction = validated_scope is None
                 human_review_required = bool(
                     decision.human_review or protected_review or unresolved_jurisdiction
                 )
                 status='HUMAN_REVIEW' if human_review_required else 'ASSIGNED'
                 policy_rule = (
+                    'QUARANTINED_GEOGRAPHY_REVIEW'
+                    if geography_issue == 'QUARANTINED_GEOGRAPHY' else
                     'UNRESOLVED_JURISDICTION_REVIEW'
                     if unresolved_jurisdiction else
                     'PROTECTED_DISCLOSURE_REVIEW'
@@ -1772,7 +1814,7 @@ def create_app(db_path=None,data_dir=None):
                     con,
                     gid,
                     effective_category_id,
-                    case_scope_from_row(row),
+                    validated_scope,
                     {
                         'sla_days': effective_policy['sla_days'],
                         'default_priority': effective_policy['default_priority'],
@@ -1794,10 +1836,21 @@ def create_app(db_path=None,data_dir=None):
                     ),
                 )
                 if not human_review_required:
+                    try:
+                        resolve_geographic_scope(**validated_scope)
+                    except HTTPException as exc:
+                        if exc.status_code in {422, 503}:
+                            raise HTTPException(
+                                409,
+                                "Incident geography changed before routing; retry confirmation for human review",
+                            ) from exc
+                        raise
                     con.execute('''INSERT OR IGNORE INTO work_orders(work_order_id,grievance_id,department_id,state,idempotency_key,created_at)
                             VALUES (?,?,?,?,?,?)''',
                             (str(uuid.uuid4()),gid,effective_policy['responsible_department_id'],'CREATED',f'initial-route:{gid}',timestamp()))
                 log(con,gid,'POLICY_ENGINE','POLICY_GATE',policy_rule,
+                    'Incident geography is not eligible for routine routing; restricted review required.'
+                    if geography_issue else
                     'Incident jurisdiction is unresolved; explicit human review required.'
                     if unresolved_jurisdiction else decision.reason)
                 log(
@@ -1845,7 +1898,8 @@ def create_app(db_path=None,data_dir=None):
                 'policy_version_id':policy['policy_version_id'],
                 'sla_days':policy['sla_days'],
                 'jurisdiction_status':'UNRESOLVED' if unresolved_jurisdiction else 'RESOLVED',
-                'review_reason': 'UNRESOLVED_JURISDICTION' if unresolved_jurisdiction else (
+                'review_reason': geography_issue or (
+                    'UNRESOLVED_JURISDICTION' if unresolved_jurisdiction else
                     decision.rule if decision.human_review else
                     'PROTECTED_DISCLOSURE_REVIEW' if protected_review else None
                 ),
@@ -2200,7 +2254,17 @@ def create_app(db_path=None,data_dir=None):
                 info['description'] = private_description
             scope = case_scope_from_row(row)
             info['jurisdiction_status'] = 'RESOLVED' if scope else 'UNRESOLVED'
+            review_event = None
+            if row['status'] == 'HUMAN_REVIEW':
+                review_event = con.execute(
+                    """SELECT rule_code FROM audit_events
+                       WHERE grievance_id=? AND action IN ('GEOGRAPHY_REVIEW', 'POLICY_GATE')
+                       ORDER BY created_at DESC, rowid DESC LIMIT 1""",
+                    (gid,),
+                ).fetchone()
             info['review_reason'] = (
+                review_event['rule_code'] if review_event else 'HUMAN_REVIEW_REQUIRED'
+            ) if row['status'] == 'HUMAN_REVIEW' else (
                 'UNRESOLVED_JURISDICTION' if not scope and row['status'] != 'DRAFT' else None
             )
             info['audit']=[dict(x) for x in con.execute('SELECT action,rule_code,reason,created_at FROM audit_events WHERE grievance_id=? ORDER BY created_at',(gid,))]

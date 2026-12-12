@@ -123,6 +123,7 @@ CREATE TABLE geo_quarantine_registry (
     entity_type TEXT NOT NULL,
     entity_key TEXT NOT NULL,
     quarantined INTEGER NOT NULL CHECK (quarantined IN (0, 1)),
+    routing_eligible INTEGER NOT NULL CHECK (routing_eligible IN (0, 1)),
     reason_code TEXT NOT NULL,
     PRIMARY KEY (entity_type, entity_key)
 );
@@ -180,7 +181,7 @@ ROWS = {
         (10002, 100, 1, 1, "QUARANTINED_TEST_FIXTURE"),
     ],
     "geo_quarantine_registry": [
-        ("locality", "VILLAGE:DEMO-QUARANTINED", 1, "SYNTHETIC_QUARANTINE_TEST"),
+        ("locality", "VILLAGE:DEMO-QUARANTINED", 1, 0, "SYNTHETIC_QUARANTINE_TEST"),
     ],
 }
 

@@ -14,10 +14,10 @@ Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_
 | GET | `/api/citizen/grievances` | Authenticated citizen | Account-scoped grievance history, including multiple drafts; supports `status`, `page`, and `limit` |
 | POST | `/api/intake/draft` | Public | Returns an editable recommendation and a durable LangGraph checkpoint paused before confirmation; does not create a grievance |
 | POST | `/api/intake/clarify` | Public | Re-runs the advisory draft with citizen-provided clarification; does not create a grievance |
-| POST | `/api/grievances` | Citizen, optionally with own account session | Creates a persisted SERVER DRAFT only; returns `grievance_id` and private `citizen_token`; unresolved geography is kept unassigned |
-| PATCH | `/api/grievances/{gid}` | Owning citizen session or legacy tracking token | Edits an owned draft; a confirmed unresolved case may update incident location only and remains in human review |
-| POST | `/api/grievances/{gid}/confirm` | Owning citizen session or legacy tracking token | Explicitly confirms a draft; captures the current jurisdiction-scoped policy version and SLA snapshot; unresolved jurisdiction creates no work order or staff assignment |
-| GET | `/api/grievances/{gid}` | Owning citizen session or legacy tracking token | Returns the caller's case status, safe audit, work-order state, and ProofLock-oriented resolution status |
+| POST | `/api/grievances` | Citizen, optionally with own account session | Creates a persisted SERVER DRAFT only; returns `grievance_id` and private `citizen_token`; protected-category conflicts and unresolved geography are retained for review, not silently routed |
+| PATCH | `/api/grievances/{gid}` | Owning citizen session or legacy tracking token | Edits an owned draft; safety and geography checks run again; a confirmed unresolved case may update incident location only and remains in human review |
+| POST | `/api/grievances/{gid}/confirm` | Owning citizen session or legacy tracking token | Explicitly confirms a draft; captures the current jurisdiction-scoped policy version and SLA snapshot; protected conflicts, quarantined geography, or unresolved jurisdiction create no routine work order or staff assignment |
+| GET | `/api/grievances/{gid}` | Owning citizen session or legacy tracking token | Returns the caller's case status, persisted safe `review_reason` when held for human review, safe audit, work-order state, and ProofLock-oriented resolution status |
 | POST | `/api/grievances/{gid}/evidence` | Owning citizen session or legacy tracking token | Adds idempotent text metadata about citizen evidence; binary uploads and external URLs are not accepted |
 | GET | `/api/grievances/{gid}/evidence` | Owning citizen session or legacy tracking token | Reads evidence metadata for that case only |
 | POST | `/api/grievances/{gid}/feedback` | Owning citizen session or legacy tracking token | Backward-compatible `fixed` feedback plus `resolution=partial`; partial or disputed outcomes cannot close the case |
@@ -183,6 +183,8 @@ Read-only reference endpoints backed by the generated synthetic Nanded demo snap
 
 `GET /health` reports geography `mode` (`synthetic_demo` or `operator_override`), `scope`, `connection_status`, `read_only`, and required table count. `operator_supplied` scope does not itself assert nationwide coverage. The synthetic snapshot contains all 10 runtime geography tables and only synthetic identifiers/records.
 
+Schema validation checks the ten tables and columns required by runtime queries. In particular, `pincode_mappings.active` is not required: the authorized full-dataset schema does not provide it, and pincode endpoints do not filter on it. This compatibility does not relax active checks on hierarchy records, locality-district mappings, quarantine registry entries, or authorization scopes.
+
 Stable identifiers are `geo_id` (numeric reference key) and the entity business code (`official_code`, `district_code`, `subdistrict_code`, `locality_code`, `ward_code`, `pri_code`, `village_code`, `pincode`). Codes are scoped to their entity type. Lists and searches accept `page` (>= 1) and `limit` (1..100, default 50) and include:
 
 ```json
@@ -320,7 +322,9 @@ These controls provide explicit regional and department scoping, not a claim of 
 
 Authentication tables are created by the repeatable additive `auth_schema_migrations` migration on application startup. It does not rebuild or rewrite existing grievance tables or tracking tokens. An incompatible pre-existing authentication table is rejected explicitly instead of being overwritten.
 
-Draft creation, editing and confirmation return 422 when a recognized protected disclosure requires stronger Category Master safeguards than the selected category provides. The client can retain the editable text and ask the citizen to select an appropriately protected category before retrying.
+Draft creation, editing and confirmation preserve a legitimate complaint when a protected disclosure conflicts with the citizen-selected category. The server persists the selected `category_id` separately from the `effective_category_id` and `protected_disclosure_review` decision; the citizen's selection is not treated as model confidence. A detected or meaningfully uncertain conflict is retained as a draft and, after explicit citizen confirmation, enters `HUMAN_REVIEW` without ordinary assignment, work-order creation, or mock dispatch. The citizen can inspect the resulting status and safe review reason. These deterministic multilingual signals are conservative defense in depth, not universal semantic understanding.
+
+Geography is resolved by the shared server-side boundary at filing and edit time, revalidated at confirmation and before corrective work creation. Inactive, mismatched, quarantined, or unresolved geography cannot authorize routine routing. A confirmed case with an invalid or quarantined location is retained for human review and receives no routine work order. The geography validation endpoint and all filing adapters use the same routing eligibility rules.
 
 Administrator bootstrap has a separate per-client attempt budget. The sixth attempt within the 15-minute window receives 429 and a Retry-After header.
 

@@ -70,7 +70,8 @@ def _create_geography_snapshot(path):
                 quarantined INTEGER NOT NULL, active INTEGER NOT NULL
             );
             CREATE TABLE geo_quarantine_registry (
-                entity_type TEXT NOT NULL, entity_key TEXT NOT NULL, quarantined INTEGER NOT NULL
+                entity_type TEXT NOT NULL, entity_key TEXT NOT NULL, quarantined INTEGER NOT NULL,
+                routing_eligible INTEGER NOT NULL
             );
             INSERT INTO regions VALUES
                 (1, 'R001', 'R001', 1, 'Region One', 'Region One', 'TEST'),

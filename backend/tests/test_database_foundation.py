@@ -3,6 +3,7 @@
 All tests use temporary SQLite databases. No production database files are touched.
 """
 import sqlite3
+import hashlib
 import pytest
 from pathlib import Path
 from fastapi.testclient import TestClient
@@ -208,6 +209,49 @@ def test_policy_migration_adds_review_fields_without_rewriting_existing_rows(tmp
         assert case['effective_category_id'] is None
         assert case['protected_disclosure_review'] == 0
         assert get_schema_version(con) == 7
+
+
+def test_legacy_protected_case_assessment_is_read_only_and_omits_complaint_text(tmp_path):
+    from scripts.assess_legacy_protected_cases import assess_database
+
+    path = tmp_path / "legacy-v6-assessment.sqlite3"
+    with sqlite3.connect(path) as con:
+        con.executescript(
+            """CREATE TABLE categories(
+                   category_id TEXT PRIMARY KEY, category TEXT, subcategory TEXT,
+                   sensitive INTEGER, identity_hiding INTEGER, auto_resolution_allowed INTEGER
+               );
+               CREATE TABLE grievances(
+                   grievance_id TEXT PRIMARY KEY, category_id TEXT NOT NULL,
+                   description_private TEXT NOT NULL, status TEXT NOT NULL
+               );
+               CREATE TABLE work_orders(
+                   work_order_id TEXT PRIMARY KEY, grievance_id TEXT NOT NULL
+               );
+               INSERT INTO categories VALUES
+                   ('C001', 'Personal Safety', 'Women Safety', 1, 1, 0),
+                   ('C003', 'Public Works', 'Water Supply', 0, 0, 1);
+               INSERT INTO grievances VALUES
+                   ('NIV-LEGACY-PROTECTED', 'C003',
+                    'Someone follows me on my way home and I feel afraid.', 'ASSIGNED'),
+                   ('NIV-LEGACY-ROUTINE', 'C003', 'Synthetic water supply issue.', 'ASSIGNED');
+               INSERT INTO work_orders VALUES
+                   ('WO-LEGACY-001', 'NIV-LEGACY-PROTECTED');"""
+        )
+    before = hashlib.sha256(path.read_bytes()).hexdigest()
+
+    report = assess_database(path)
+
+    assert report["cases_scanned"] == 2
+    assert report["candidate_count"] == 1
+    candidate = report["candidates"][0]
+    assert candidate["grievance_id"] == "NIV-LEGACY-PROTECTED"
+    assert candidate["selected_category_id"] == "C003"
+    assert candidate["candidate_category_ids"] == ["C001"]
+    assert candidate["work_order_count"] == 1
+    assert "SELECTED_CATEGORY_NOT_PROTECTED" in candidate["reason_codes"]
+    assert "Someone follows me" not in repr(report)
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == before
 
 
 def test_workflow_schema_migration_is_repeatable_and_preserves_existing_rows(tmp_path):

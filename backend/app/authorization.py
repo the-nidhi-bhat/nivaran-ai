@@ -138,7 +138,7 @@ def resolve_geographic_scope(
     locality_code: str | None = None,
     include_ancestors: bool = False,
 ) -> dict[str, str] | None:
-    """Resolve and validate explicit V2 identifiers, returning their full ancestry."""
+    """Resolve active, routable identifiers and return their canonical ancestry."""
     if not any((region_code, district_code, subdistrict_code, locality_code)):
         return None
     if (subdistrict_code or locality_code) and not district_code:
@@ -159,26 +159,57 @@ def resolve_geographic_scope(
             ).fetchone()
             if region is None:
                 raise HTTPException(422, "Unknown region_code")
+            _require_routable_geography(con, "region", region_code, region["geo_id"])
 
         district = None
         if district_code:
             district = con.execute(
-                """SELECT geo_id, district_code, region_ref FROM districts
-                   WHERE district_code=? AND active=1""",
+                """SELECT d.geo_id, d.district_code, d.region_ref,
+                          r.geo_id AS region_geo_id, r.official_code AS region_code,
+                          r.iso_code AS region_iso_code
+                   FROM districts d
+                   JOIN regions r ON r.geo_id=d.region_ref AND r.active=1
+                   WHERE d.district_code=? AND d.active=1""",
                 (district_code,),
             ).fetchone()
             if district is None:
                 raise HTTPException(422, "Unknown district_code")
+            _require_routable_geography(
+                con, "district", district["district_code"], district["geo_id"]
+            )
+            _require_routable_geography(
+                con, "region",
+                district["region_code"] or district["region_iso_code"] or
+                str(district["region_geo_id"]),
+                district["region_geo_id"],
+            )
 
         subdistrict = None
         if subdistrict_code:
             subdistrict = con.execute(
-                """SELECT geo_id, subdistrict_code, district_ref FROM subdistricts
-                   WHERE subdistrict_code=? AND active=1""",
+                """SELECT s.geo_id, s.subdistrict_code, s.district_ref,
+                          d.district_code, r.geo_id AS region_geo_id,
+                          r.official_code AS region_code, r.iso_code AS region_iso_code
+                   FROM subdistricts s
+                   JOIN districts d ON d.geo_id=s.district_ref AND d.active=1
+                   JOIN regions r ON r.geo_id=d.region_ref AND r.active=1
+                   WHERE s.subdistrict_code=? AND s.active=1""",
                 (subdistrict_code,),
             ).fetchone()
             if subdistrict is None:
                 raise HTTPException(422, "Unknown subdistrict_code")
+            _require_routable_geography(
+                con, "subdistrict", subdistrict["subdistrict_code"], subdistrict["geo_id"]
+            )
+            _require_routable_geography(
+                con, "district", subdistrict["district_code"], subdistrict["district_ref"]
+            )
+            _require_routable_geography(
+                con, "region",
+                subdistrict["region_code"] or subdistrict["region_iso_code"] or
+                str(subdistrict["region_geo_id"]),
+                subdistrict["region_geo_id"],
+            )
             if district and subdistrict["district_ref"] != district["geo_id"]:
                 raise HTTPException(
                     422, "subdistrict_code does not belong to district_code"
@@ -187,16 +218,60 @@ def resolve_geographic_scope(
         locality = None
         if locality_code:
             locality = con.execute(
-                """SELECT geo_id, locality_code, district_ref, subdistrict_ref
-                   FROM localities WHERE locality_code=? AND active=1""",
+                """SELECT l.geo_id, l.locality_code, l.district_ref, l.subdistrict_ref,
+                          s.geo_id AS subdistrict_geo_id,
+                          s.subdistrict_code, s.active AS subdistrict_active,
+                          d.district_code, r.geo_id AS region_geo_id,
+                          r.official_code AS region_code, r.iso_code AS region_iso_code
+                   FROM localities l
+                   JOIN districts d ON d.geo_id=l.district_ref AND d.active=1
+                   JOIN regions r ON r.geo_id=d.region_ref AND r.active=1
+                   LEFT JOIN subdistricts s ON s.geo_id=l.subdistrict_ref
+                   WHERE l.locality_code=? AND l.active=1""",
                 (locality_code,),
             ).fetchone()
             if locality is None:
                 raise HTTPException(422, "Unknown locality_code")
-            if district and locality["district_ref"] != district["geo_id"]:
-                raise HTTPException(
-                    422, "locality_code does not belong to district_code"
+            if locality["subdistrict_ref"] is not None:
+                if locality["subdistrict_active"] != 1:
+                    raise HTTPException(422, "Inactive subdistrict relationship")
+                _require_routable_geography(
+                    con, "subdistrict",
+                    locality["subdistrict_code"] or str(locality["subdistrict_geo_id"]),
+                    locality["subdistrict_geo_id"],
                 )
+            _require_routable_geography(
+                con, "locality", locality["locality_code"], locality["geo_id"]
+            )
+            _require_routable_geography(
+                con, "district", locality["district_code"], locality["district_ref"]
+            )
+            _require_routable_geography(
+                con, "region",
+                locality["region_code"] or locality["region_iso_code"] or
+                str(locality["region_geo_id"]),
+                locality["region_geo_id"],
+            )
+            if district:
+                mapping = con.execute(
+                    """SELECT active, quarantined FROM locality_district_mappings
+                       WHERE locality_geo_id=? AND district_geo_id=?
+                       ORDER BY quarantined DESC LIMIT 1""",
+                    (locality["geo_id"], district["geo_id"]),
+                ).fetchone()
+                _require_routable_mapping(
+                    con, locality["geo_id"], district["geo_id"]
+                )
+                if mapping and mapping["quarantined"]:
+                    raise HTTPException(422, "QUARANTINED_GEOGRAPHY")
+                if mapping and mapping["active"] != 1:
+                    raise HTTPException(422, "INACTIVE_GEOGRAPHIC_MAPPING")
+                if locality["district_ref"] != district["geo_id"] and not mapping:
+                    raise HTTPException(
+                        422, "locality_code does not belong to district_code"
+                    )
+            elif locality["district_ref"] is None:
+                raise HTTPException(422, "locality_code has no active district relationship")
             if subdistrict and locality["subdistrict_ref"] != subdistrict["geo_id"]:
                 raise HTTPException(
                     422, "locality_code does not belong to subdistrict_code"
@@ -257,6 +332,41 @@ def resolve_geographic_scope(
         return normalized
     finally:
         dependency.close()
+
+
+def _require_routable_geography(
+    con: sqlite3.Connection,
+    entity_type: str,
+    entity_code: str,
+    geo_id: int,
+) -> None:
+    record = con.execute(
+        """SELECT quarantined, routing_eligible
+           FROM geo_quarantine_registry
+           WHERE entity_type=? AND entity_key IN (?, ?)
+             AND (quarantined=1 OR routing_eligible=0)
+           LIMIT 1""",
+        (entity_type, str(entity_code), str(geo_id)),
+    ).fetchone()
+    if record:
+        raise HTTPException(422, "QUARANTINED_GEOGRAPHY")
+
+
+def _require_routable_mapping(
+    con: sqlite3.Connection,
+    locality_geo_id: int,
+    district_geo_id: int,
+) -> None:
+    record = con.execute(
+        """SELECT 1 FROM geo_quarantine_registry
+           WHERE entity_type='locality_district_mapping'
+             AND entity_key LIKE ?
+             AND (quarantined=1 OR routing_eligible=0)
+           LIMIT 1""",
+        (f"{locality_geo_id}:{district_geo_id}:%",),
+    ).fetchone()
+    if record:
+        raise HTTPException(422, "QUARANTINED_GEOGRAPHY")
 
 
 @dataclass(frozen=True)

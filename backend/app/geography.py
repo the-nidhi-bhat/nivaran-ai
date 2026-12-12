@@ -23,12 +23,66 @@ REQUIRED_COLUMNS = {
     "ulb_wards": {"ward_code", "locality_geo_id", "active"},
     "pri_local_bodies": {"pri_code", "district_code", "parent_pri_code", "active"},
     "gp_village_mappings": {"village_code", "pri_code"},
-    "pincode_mappings": {"pincode", "entity_type", "entity_code", "active"},
+    "pincode_mappings": {"pincode", "entity_type", "entity_code"},
     "locality_district_mappings": {
         "locality_geo_id", "district_geo_id", "quarantined", "active",
     },
-    "geo_quarantine_registry": {"entity_type", "entity_key", "quarantined"},
+    "geo_quarantine_registry": {
+        "entity_type", "entity_key", "quarantined", "routing_eligible",
+    },
 }
+
+LOCALITY_ROUTING_ELIGIBLE = """
+    EXISTS (
+        SELECT 1 FROM districts d
+        JOIN regions r ON r.geo_id=d.region_ref
+        WHERE d.geo_id=localities.district_ref AND d.active=1 AND r.active=1
+          AND NOT EXISTS (
+              SELECT 1 FROM geo_quarantine_registry q
+              WHERE q.entity_type='district'
+                AND q.entity_key IN (d.district_code, CAST(d.geo_id AS TEXT))
+                AND (q.quarantined=1 OR q.routing_eligible=0)
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM geo_quarantine_registry q
+              WHERE q.entity_type='region'
+                AND q.entity_key IN (r.official_code, r.iso_code, CAST(r.geo_id AS TEXT))
+                AND (q.quarantined=1 OR q.routing_eligible=0)
+          )
+    )
+    AND (
+        localities.subdistrict_ref IS NULL
+        OR EXISTS (
+            SELECT 1 FROM subdistricts s
+            WHERE s.geo_id=localities.subdistrict_ref AND s.active=1
+              AND NOT EXISTS (
+                  SELECT 1 FROM geo_quarantine_registry q
+                  WHERE q.entity_type='subdistrict'
+                    AND q.entity_key IN (s.subdistrict_code, CAST(s.geo_id AS TEXT))
+                    AND (q.quarantined=1 OR q.routing_eligible=0)
+              )
+        )
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM geo_quarantine_registry q
+        WHERE q.entity_type='locality'
+          AND q.entity_key IN (localities.locality_code, CAST(localities.geo_id AS TEXT))
+          AND (q.quarantined=1 OR q.routing_eligible=0)
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM locality_district_mappings m
+        WHERE m.locality_geo_id=localities.geo_id
+          AND m.district_geo_id=localities.district_ref
+          AND (m.quarantined=1 OR COALESCE(m.active, 0)!=1)
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM geo_quarantine_registry q
+        WHERE q.entity_type='locality_district_mapping'
+          AND q.entity_key LIKE CAST(localities.geo_id AS TEXT) || ':'
+                                  || CAST(localities.district_ref AS TEXT) || ':%'
+          AND (q.quarantined=1 OR q.routing_eligible=0)
+    )
+"""
 
 
 def _configured_path() -> tuple[Path, bool]:
@@ -188,25 +242,33 @@ def district_subdistricts(district_code: str, db: DB, p: Paging):
 
 @router.get("/localities")
 def localities(db: DB, p: Paging):
-    return p.query(db, "localities", "localities", "active=1", order="name_en, geo_id")
+    return p.query(db, "localities", "localities",
+                   f"active=1 AND ({LOCALITY_ROUTING_ELIGIBLE})", order="name_en, geo_id")
 
 
 @router.get("/localities/{locality_code}")
 def locality(locality_code: str, db: DB):
-    return detail(db, "localities", "active=1 AND locality_code=?", (locality_code,))
+    return detail(
+        db, "localities",
+        f"active=1 AND locality_code=? AND ({LOCALITY_ROUTING_ELIGIBLE})",
+        (locality_code,),
+    )
 
 
 @router.get("/states/{state_code}/localities")
 def state_localities(state_code: str, db: DB, p: Paging):
     key = region(state_code, db)["geo_id"]
-    return p.query(db, "localities", "localities", """active=1 AND district_ref IN
-                   (SELECT geo_id FROM districts WHERE active=1 AND region_ref=?)""", (key,), "name_en, geo_id")
+    return p.query(db, "localities", "localities", f"""active=1 AND ({LOCALITY_ROUTING_ELIGIBLE})
+                   AND district_ref IN (SELECT geo_id FROM districts WHERE active=1 AND region_ref=?)""",
+                   (key,), "name_en, geo_id")
 
 
 @router.get("/subdistricts/{subdistrict_code}/localities")
 def taluk_localities(subdistrict_code: str, db: DB, p: Paging):
     key = subdistrict(subdistrict_code, db)["geo_id"]
-    return p.query(db, "localities", "localities", "active=1 AND subdistrict_ref=?", (key,), "name_en, geo_id")
+    return p.query(db, "localities", "localities",
+                   f"active=1 AND ({LOCALITY_ROUTING_ELIGIBLE}) AND subdistrict_ref=?",
+                   (key,), "name_en, geo_id")
 
 
 @router.get("/municipalities")
@@ -305,8 +367,11 @@ def candidates(db, p, term, entity, exact):
             continue
         match = "name_en=? COLLATE NOCASE OR name_local=? COLLATE NOCASE" if exact else (
             "instr(lower(name_en),lower(?))>0 OR instr(lower(name_local),lower(?))>0")
+        route_filter = (
+            f" AND ({LOCALITY_ROUTING_ELIGIBLE})" if kind == "locality" else ""
+        )
         selects.append(f"SELECT '{kind}' AS entity_type, geo_id, {code} AS code, name_en, name_local "
-                       f"FROM {table} WHERE active=1 AND ({match} OR {code}=? OR geo_id=?)")
+                       f"FROM {table} WHERE active=1{route_filter} AND ({match} OR {code}=? OR geo_id=?)")
         params.extend((term, term, term, term))
     return p.query(db, "results", "(" + " UNION ALL ".join(selects) + ")", params=params,
                    order="name_en COLLATE NOCASE, entity_type, geo_id")
@@ -352,21 +417,22 @@ def validate_location(district_code: str, db: DB, locality_code: str | None = No
     result = {"district_code": district_code, "locality_code": locality_code, "valid": False,
               "operationally_authorized": False, "supporting_records": 0}
     try:
+        from .authorization import resolve_geographic_scope
+
+        resolve_geographic_scope(district_code=district_code, locality_code=locality_code)
         d = district(district_code, db)
         loc = locality(locality_code, db) if locality_code is not None else None
     except HTTPException as exc:
         if exc.status_code != 404:
-            raise
-        return {**result, "reason": "UNKNOWN_LOCATION"}
-    if loc:
-        rows = db.execute("""SELECT quarantined FROM locality_district_mappings
-                          WHERE active=1 AND locality_geo_id=? AND district_geo_id=?""",
-                          (loc["geo_id"], d["geo_id"])).fetchall()
-        quarantined = db.execute("""SELECT 1 FROM geo_quarantine_registry WHERE entity_type='locality'
-                                 AND entity_key=? AND quarantined=1""", (loc["locality_code"],)).fetchone()
-        if quarantined or any(r["quarantined"] for r in rows):
-            return {**result, "reason": "QUARANTINED"}
-        if loc["district_ref"] is None or (loc["district_ref"] != d["geo_id"] and not rows):
-            return {**result, "reason": "DISTRICT_UNRESOLVED_OR_MISMATCH"}
+            if exc.status_code != 422:
+                raise
+        detail_text = str(exc.detail).upper()
+        reason = (
+            "QUARANTINED" if "QUARANTINED" in detail_text else
+            "INACTIVE_GEOGRAPHIC_MAPPING" if "INACTIVE" in detail_text else
+            "UNKNOWN_LOCATION" if "UNKNOWN" in detail_text else
+            "DISTRICT_UNRESOLVED_OR_MISMATCH"
+        )
+        return {**result, "reason": reason}
     return {**result, "valid": True, "reason": "ADMINISTRATIVE_MATCH", "district_name": d["name_en"],
             "locality_name": loc["name_en"] if loc else "", "supporting_records": 2 if loc else 1}

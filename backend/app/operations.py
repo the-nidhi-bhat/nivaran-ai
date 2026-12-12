@@ -19,6 +19,7 @@ from .authorization import (
     require_case_access,
     require_group_access,
     require_roles,
+    resolve_geographic_scope,
     scope_contains,
     visible_case_rows,
 )
@@ -108,6 +109,23 @@ def ensure_review_work_order_record(
     department_id: str | None,
     corrective_required: bool,
 ):
+    location = con.execute(
+        """SELECT region_code, district_code, subdistrict_code, locality_code
+           FROM grievance_authorization WHERE grievance_id=?""",
+        (grievance_id,),
+    ).fetchone()
+    scope = case_scope_from_row(location) if location else None
+    if scope is None:
+        raise HTTPException(409, "Current incident geography does not support routing")
+    try:
+        resolve_geographic_scope(**scope)
+    except HTTPException as exc:
+        if exc.status_code == 422:
+            raise HTTPException(
+                409, "Current incident geography does not support routing"
+            ) from exc
+        raise
+
     latest = con.execute(
         """SELECT work_order_id, state, idempotency_key FROM work_orders
            WHERE grievance_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1""",

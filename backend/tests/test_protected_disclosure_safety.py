@@ -75,6 +75,12 @@ def test_category_mismatch_is_persisted_for_restricted_human_review(client):
     assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()["status"] == "HUMAN_REVIEW"
     assert confirmed.json()["work_order_created"] is False
+    detail = client.get(
+        f"/api/grievances/{gid}",
+        headers={"X-Citizen-Token": response.json()["citizen_token"]},
+    )
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["review_reason"] == "SENSITIVE_HUMAN_ONLY"
     with closing(connect(client.app.state.db_path)) as con:
         case = con.execute(
             """SELECT category_id, effective_category_id, category_confidence, status

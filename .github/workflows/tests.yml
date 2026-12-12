@@ -102,18 +102,21 @@ jobs:
                       entity_type TEXT NOT NULL,
                       entity_key TEXT NOT NULL,
                       quarantined INTEGER NOT NULL,
+                      routing_eligible INTEGER NOT NULL,
                       reason_code TEXT NOT NULL,
                       PRIMARY KEY (entity_type, entity_key)
                   );
                   INSERT INTO regions VALUES
                       (1, 'R001', 'R001', 1, 'Test Region', 'Test Region', 'STATE'),
                       (29, '29', '29', 1, 'Karnataka', 'कर्नाटक', 'STATE'),
-                      (27, '27', '27', 1, 'Maharashtra', 'महाराष्ट्र', 'STATE');
+                      (27, '27', '27', 1, 'Maharashtra', 'महाराष्ट्र', 'STATE'),
+                      (900, 'TEST-REGION', 'TEST-REGION', 1, 'Synthetic Test Region', 'Synthetic Test Region', 'TEST');
                   INSERT INTO districts VALUES
                       (10, 'D001', 29, 1, 'Synthetic District One', 'Synthetic District One'),
                       (20, 'D002', 27, 1, 'Synthetic District Two', 'Synthetic District Two'),
                       (527, '527', 29, 1, 'Belagavi', 'बेळगाव'),
-                      (485, '485', 27, 1, 'Nanded', 'नांदेड');
+                      (485, '485', 27, 1, 'Nanded', 'नांदेड'),
+                      (9000, 'TEST-DISTRICT', 900, 1, 'Synthetic Test District', 'Synthetic Test District');
                   INSERT INTO subdistricts VALUES
                       (100, 'S001', 10, 1, 'Synthetic Subdistrict One', 'Synthetic Subdistrict One'),
                       (200, 'S002', 20, 1, 'Synthetic Subdistrict Two', 'Synthetic Subdistrict Two'),
