@@ -5,6 +5,7 @@ CI (which installs only backend/requirements.txt). Embedding-dependent tests ski
 when sentence-transformers is absent instead of claiming a pass.
 """
 import ast
+import json
 import unicodedata
 from pathlib import Path
 
@@ -98,6 +99,36 @@ def test_model_unavailable_is_labelled_lexical_fallback(monkeypatch):
         assert "LEXICAL" in row["basis"]
         assert "NOT semantic RAG" in row["basis"]
         assert "resolution_text" not in row and "complaint_text" not in row
+
+
+def test_retrieval_trace_contains_sanitized_retrieved_ids(tmp_path, monkeypatch):
+    trace_dir = tmp_path / "traces"
+    monkeypatch.setenv("NIVARAN_TRACE_DIR", str(trace_dir))
+    monkeypatch.setenv("NIVARAN_USE_E5", "0")
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "")
+    monkeypatch.setenv("NIVARAN_OTLP_ENDPOINT", "")
+    monkeypatch.setattr(embed, "available", lambda: False)
+    monkeypatch.setattr(embed, "_encoder", None)
+    monkeypatch.setattr(embed, "model_cache_fingerprint", lambda: "test-cache-fingerprint")
+
+    result = query.search("The water supply pipe has been leaking for several days", k=5)
+    retrieved_ids = [
+        row["historical_grievance_id"] for row in result["results"]
+    ]
+    assert retrieved_ids
+
+    records = [
+        json.loads(line)
+        for line in (trace_dir / "nivaran_trace.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    retrieval_trace = next(record for record in records if record["event"] == "retrieval_search")
+    assert retrieval_trace["retrieved_case_ids"] == retrieved_ids
+    assert set(retrieval_trace) <= {
+        "ts", "event", "component", "scenario", "retrieval_status", "retrieval_mode",
+        "ranking_method", "mode", "retrieved_case_ids", "result_count", "fallback_used",
+        "latency_ms", "trace_id",
+    }
 
 
 def test_fallback_never_returns_protected_records(monkeypatch):

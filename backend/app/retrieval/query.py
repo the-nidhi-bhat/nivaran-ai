@@ -388,7 +388,7 @@ def search(
         "retrieval_status": result.get("retrieval_status"),
         "retrieval_mode": result.get("mode"),
         "ranking_method": result.get("ranking_method"),
-        "retrieved_case_ids": [item.get("grievance_id") for item in results],
+        "retrieved_case_ids": [item.get("historical_grievance_id") for item in results],
         "result_count": len(results),
         "fallback_used": not bool(result.get("is_semantic_rag")),
         "latency_ms": round((time.perf_counter() - started) * 1000, 2),
