@@ -170,8 +170,10 @@ scripts/       Local setup, acceptance, and evaluation utilities
 
 - **Nidhi** — Team Lead, Backend & AI
 - **Arati** — Frontend & UI & UX
-- **Vaishnavi** — Backend
+- **Vaishnavi** — Pitcher
+- **Samruddhi** — Backend
 - **Shreya** — Multilingual Support, Accessibility & Documentation
+
 
 ## Contribution and license
 
