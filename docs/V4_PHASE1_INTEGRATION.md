@@ -28,7 +28,7 @@ Render inside the existing LocaleProvider and a container using the V4 class. Us
 
 When removing previously saved values via PATCH, send explicit nulls for cleared location fields according to the receiving route's update rules. The helpers omit absent keys by design. Keep `broad_location` as a separate human-readable field. Keep the server draft and citizen confirmation steps separate. When geography is missing or unresolved, the backend retains the case for human review. PIN, ward, panchayat and village mappings are informational.
 
-The selector reads the existing public `/geography/...` endpoints at the configured API base. The backend requires the approved frozen V2 snapshot through `NATIONAL_DB_PATH` or its default sibling preparation path. A missing snapshot yields a retryable 503. Registration can proceed with residence skipped. There is no client geography dataset or operational authorization derived from a displayed name.
+The selector reads the existing public `/geography/...` endpoints at the configured API base. When `NATIONAL_DB_PATH` is unset, the backend generates a small synthetic Nanded demo snapshot locally; an explicit operator override remains supported. The demo is not official or nationwide coverage. A missing or invalid explicit override yields a retryable 503. Registration can proceed with residence skipped. There is no client geography dataset or operational authorization derived from a displayed name.
 
 ## Account dependencies
 

@@ -1,4 +1,4 @@
-"""Public administrative geography from the frozen Session 2 V2 snapshot."""
+"""Public administrative geography from a demo snapshot or operator override."""
 import os
 import sqlite3
 from contextlib import closing
@@ -7,21 +7,101 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from .demo_geography import DEFAULT_DEMO_PATH
+
 router = APIRouter(prefix="/geography", tags=["geography"])
-DEFAULT_PATH = (Path(__file__).resolve().parents[3] / "nivaran-ai-v4-preparation"
-                / "data/handoff/nivaran_geographic_handoff_v2.db")
+DEFAULT_PATH = DEFAULT_DEMO_PATH
+
+REQUIRED_COLUMNS = {
+    "regions": {"geo_id", "official_code", "iso_code", "active", "name_en", "name_local", "region_type"},
+    "districts": {"geo_id", "district_code", "region_ref", "active", "name_en", "name_local"},
+    "subdistricts": {"geo_id", "subdistrict_code", "district_ref", "active", "name_en", "name_local"},
+    "localities": {
+        "geo_id", "locality_code", "district_ref", "subdistrict_ref", "active",
+        "name_en", "name_local", "area_type",
+    },
+    "ulb_wards": {"ward_code", "locality_geo_id", "active"},
+    "pri_local_bodies": {"pri_code", "district_code", "parent_pri_code", "active"},
+    "gp_village_mappings": {"village_code", "pri_code"},
+    "pincode_mappings": {"pincode", "entity_type", "entity_code", "active"},
+    "locality_district_mappings": {
+        "locality_geo_id", "district_geo_id", "quarantined", "active",
+    },
+    "geo_quarantine_registry": {"entity_type", "entity_key", "quarantined"},
+}
+
+
+def _configured_path() -> tuple[Path, bool]:
+    if "NATIONAL_DB_PATH" in os.environ:
+        configured = os.environ["NATIONAL_DB_PATH"].strip()
+        if not configured:
+            raise ValueError("NATIONAL_DB_PATH is set but empty")
+        return Path(configured).expanduser(), True
+    return DEFAULT_PATH, False
+
+
+def _validate_schema(db: sqlite3.Connection) -> None:
+    available = {
+        row["name"]
+        for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
+    }
+    missing_tables = sorted(set(REQUIRED_COLUMNS) - available)
+    if missing_tables:
+        raise ValueError("Geography database is missing required tables")
+    for table, expected in REQUIRED_COLUMNS.items():
+        columns = {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}
+        if not expected.issubset(columns):
+            raise ValueError("Geography database has an incompatible schema")
+
+
+def ensure_demo_snapshot() -> None:
+    if "NATIONAL_DB_PATH" in os.environ or DEFAULT_PATH.exists():
+        return
+    from .demo_geography import build_demo_geography
+
+    build_demo_geography(DEFAULT_PATH)
+
+
+def geography_health() -> dict[str, object]:
+    try:
+        path, is_override = _configured_path()
+        with closing(sqlite3.connect(
+            path.resolve().as_uri() + "?mode=ro&immutable=1",
+            uri=True,
+            check_same_thread=False,
+        )) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA query_only=ON")
+            _validate_schema(db)
+        status = "connected"
+    except (OSError, sqlite3.DatabaseError, ValueError):
+        is_override = "NATIONAL_DB_PATH" in os.environ
+        status = "configuration_error" if is_override else "unavailable"
+    return {
+        "mode": "operator_override" if is_override else "synthetic_demo",
+        "scope": "operator_supplied" if is_override else "synthetic_nanded_district_demonstration",
+        "connection_status": status,
+        "read_only": True,
+        "required_table_count": len(REQUIRED_COLUMNS),
+    }
 
 
 def database():
-    path = Path(os.getenv("NATIONAL_DB_PATH") or DEFAULT_PATH)
     try:
+        path, _ = _configured_path()
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1",
                                      uri=True, check_same_thread=False)) as db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA query_only=ON")
+            _validate_schema(db)
             yield db
-    except (sqlite3.DatabaseError, OSError) as exc:
-        raise HTTPException(503, "Geographic reference database unavailable") from exc
+    except (sqlite3.DatabaseError, OSError, ValueError) as exc:
+        detail = (
+            "Geographic reference configuration is invalid"
+            if "NATIONAL_DB_PATH" in os.environ
+            else "Geographic reference database unavailable"
+        )
+        raise HTTPException(503, detail) from exc
 
 
 DB = Annotated[sqlite3.Connection, Depends(database)]

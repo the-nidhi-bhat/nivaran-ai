@@ -138,8 +138,15 @@ $env:NIVARAN_USE_E5 = "0"
 $env:HF_HUB_OFFLINE = "1"
 $env:TRANSFORMERS_OFFLINE = "1"
 $env:NIVARAN_AUTH_BOOTSTRAP_TOKEN = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
+py -3.11 scripts\build_demo_geography.py
 .\scripts\start_dev.ps1 -DbPath (Join-Path (Get-Location) "data\nivaran-dev.sqlite3")
 ```
+
+The geography builder uses only its checked-in synthetic fixture, creates
+`data\demo_geography.sqlite3` (ignored by Git), and can be omitted because
+backend startup creates it when absent. Set `NATIONAL_DB_PATH` only to an
+operator-approved read-only SQLite dataset; an invalid explicit value is an
+error, not a reason to fall back to demo geography.
 
 After the API starts, provision synthetic demo accounts:
 

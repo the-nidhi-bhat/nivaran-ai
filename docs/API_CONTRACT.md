@@ -7,7 +7,7 @@ Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_
 | Method | Endpoint | Who | Behavior |
 |---|---|---|---|
 | GET | `/` | Public local | Legacy static fallback page; not an API workflow |
-| GET | `/health` | Public local | Reports configured/importable integration capabilities; it does not claim model weights are loaded or external services are connected |
+| GET | `/health` | Public local | Reports configured/importable integration capabilities and geography mode/scope/connection status; it exposes no filesystem paths or credentials and does not claim model weights are loaded or external services are connected |
 | GET | `/api/categories` | Public local | 30 policy categories, nonprivate fields |
 | GET | `/api/departments` | Public local | 20 **synthetic** department records + source metadata |
 | GET | `/api/citizen/dashboard` | Authenticated citizen | Account-scoped counts, recent grievances, and local notification count; no-store |
@@ -133,7 +133,7 @@ Authenticated account owners may omit `citizen_token`. `resolution` may be `reso
 
 Evidence metadata accepts `idempotency_key`, `evidence_type` (`text`, `photo`, `document`, `audio`, `other`), and a bounded `caption`. Private binary evidence is available only through `/api/private-evidence/cases/{gid}` and `/api/private-evidence/{eid}/versions/{version}`: WAV, PNG, JPEG and PDF formats are signature and filename validated, SHA-256 hashed, quota bounded and versioned in private local storage. Public responses never expose binary content or private evidence paths.
 
-Regional administrators may delegate protected review only to an active officer or regional administrator role they are authorized to provision. The delegation is validated against the grantor's and reviewer's explicit V2 geographic scopes, cannot be granted to oneself, and is auditable/revocable. It grants only protected review, dispute-clearance, and completion-assertion actions in that scope; it never grants auditor mutations or automatic closure. The review context omits account identity; identity-hiding complaint text is withheld.
+Regional administrators may delegate protected review only to an active officer or regional administrator role they are authorized to provision. The delegation is validated against the grantor's and reviewer's explicit scopes resolved by the configured geography source, cannot be granted to oneself, and is auditable/revocable. It grants only protected review, dispute-clearance, and completion-assertion actions in that scope; it never grants auditor mutations or automatic closure. The review context omits account identity; identity-hiding complaint text is withheld.
 
 Operational requests use `Authorization: Bearer <access_token>`. `X-Demo-Admin-Key` is not an authorization mechanism; requests that rely on it are unauthenticated.
 
@@ -179,7 +179,9 @@ Supporting-case items expose only historical grievance ID, category/status metad
 
 ## Geographic reference API (`/geography`)
 
-Read-only reference endpoints backed by the frozen Session 2 V2 SQLite snapshot. Set `NATIONAL_DB_PATH` to override the default snapshot path. Connections use the SQLite URI `mode=ro&immutable=1` plus `PRAGMA query_only=ON`; the API never writes to the snapshot. If the snapshot cannot be opened, routes return `503` instead of falling back to guessed data.
+Read-only reference endpoints backed by the generated synthetic Nanded demo snapshot when `NATIONAL_DB_PATH` is unset. The snapshot is generated from the repository fixture by `python scripts/build_demo_geography.py` (also generated at backend startup if absent); it is not official geography or nationwide coverage. `NATIONAL_DB_PATH`, when present, is an explicit operator-controlled override. Connections use SQLite `mode=ro&immutable=1` plus `PRAGMA query_only=ON`; the API never writes to either dataset. A missing, empty, unreadable, or incompatible explicit override returns `503` and never falls back to demo data.
+
+`GET /health` reports geography `mode` (`synthetic_demo` or `operator_override`), `scope`, `connection_status`, `read_only`, and required table count. `operator_supplied` scope does not itself assert nationwide coverage. The synthetic snapshot contains all 10 runtime geography tables and only synthetic identifiers/records.
 
 Stable identifiers are `geo_id` (numeric reference key) and the entity business code (`official_code`, `district_code`, `subdistrict_code`, `locality_code`, `ward_code`, `pri_code`, `village_code`, `pincode`). Codes are scoped to their entity type. Lists and searches accept `page` (>= 1) and `limit` (1..100, default 50) and include:
 
@@ -255,7 +257,7 @@ These account endpoints authenticate identities and return only the authenticate
 | POST | `/api/auth/bootstrap-admin` | Bootstrap secret | Creates the first `regional_admin` once; disabled unless configured. |
 | POST | `/api/auth/staff` | `regional_admin` session | Creates an `officer`, `regional_admin`, or `auditor`; no public staff registration or session issuance. |
 
-Registration accepts `username`, `email`, `password` (12–128 characters), optional `display_name`, `preferred_language` (`en`, `hi`, `mr`), and optional profile `district_code`, `subdistrict_code`, and `locality_code`. Public registration always assigns `citizen`; role and department selection are not accepted. Staff provisioning additionally requires an explicit `role` and an `authorized_region_code`, `authorized_district_code`, `authorized_subdistrict_code`, or `authorized_locality_code`; officers require a valid `department_assignment`. A regional administrator may provision only delegated roles and scopes within its own assignment and staff limit. Duplicate username/email returns 409. Unknown or parent-mismatched geographic codes return 422; if the frozen V2 reference DB is unavailable while validating a supplied location, the request returns 503.
+Registration accepts `username`, `email`, `password` (12–128 characters), optional `display_name`, `preferred_language` (`en`, `hi`, `mr`), and optional profile `district_code`, `subdistrict_code`, and `locality_code`. Public registration always assigns `citizen`; role and department selection are not accepted. Staff provisioning additionally requires an explicit `role` and an `authorized_region_code`, `authorized_district_code`, `authorized_subdistrict_code`, or `authorized_locality_code`; officers require a valid `department_assignment`. A regional administrator may provision only delegated roles and scopes within its own assignment and staff limit. Duplicate username/email returns 409. Unknown or parent-mismatched geographic codes return 422; if the configured read-only geography source is unavailable while validating a supplied location, the request returns 503. The synthetic demo identifiers validate only against the synthetic demo fixture and are not official jurisdiction proof.
 
 Successful registration/login/bootstrap returns:
 ```json
@@ -306,7 +308,7 @@ Regional policy versions may change only SLA days, default priority, and policy 
 Protected operational routes and staff agent/business actions require an authenticated bearer session. Citizen agent workflow actions retain the authorized account-session or legacy tracking-token rules. The former `X-Demo-Admin-Key` header never grants access. Authorization is deny-by-default:
 
 - Citizen account sessions can read and mutate only cases owned by that account. A legacy tracking token remains valid for unowned legacy cases, but cannot override a different account owner.
-- Staff access requires an explicit authorized geography. Incident location, resolved against the V2 reference data, determines operational scope; profile/residence, free-text `broad_location`, and unresolved identifiers do not grant access.
+- Staff access requires an explicit authorized geography. Incident location, resolved against the configured read-only geography source, determines operational scope; profile/residence, free-text `broad_location`, and unresolved identifiers do not grant access. The default synthetic demo identifiers are not proof of real-world jurisdiction.
 - Officers additionally require a matching department assignment. Regional administrators are limited to their explicitly assigned jurisdiction and delegated staff provisioning limits.
 - Auditors can read in-scope cases and sanitized protected-case views, but cannot perform operational mutations. Protected or identity-hiding cases are denied to officers and regional administrators unless an active, explicit protected-review delegation covers the case; protected cases remain excluded from general case-memory retrieval.
 - Delegated protected reviewers may use only the protected-review context, human review/dispute-clearance, and completion-assertion operations in the delegated jurisdiction. Delegation does not enable automatic closure or ordinary case-memory access.
@@ -314,7 +316,7 @@ Protected operational routes and staff agent/business actions require an authent
 - Work-order assignments, transfer history, completion evidence captions, corrective actions, incident status changes, and notification acknowledgements are persisted and audited. Evidence is metadata-only; officer completion remains an assertion and does not replace citizen confirmation.
 - Queue, audit, insights, notification, incident, evidence, and agent/business-tool operations apply the same case-level checks; collection responses are filtered to authorized cases. Mutations also enforce valid workflow state and the deterministic policy/ProofLock boundary.
 
-These controls provide explicit regional and department scoping, not a claim of complete cross-jurisdiction authorization for every future integration. The frozen V2 geography service is the source for validating identifiers; a missing, ambiguous, or unresolved scope fails closed.
+These controls provide explicit regional and department scoping, not a claim of complete cross-jurisdiction authorization for every future integration. The configured geography service validates identifiers; the default is synthetic Nanded demo data, while an operator may explicitly configure an authorized dataset. A missing, ambiguous, or unresolved scope fails closed.
 
 Authentication tables are created by the repeatable additive `auth_schema_migrations` migration on application startup. It does not rebuild or rewrite existing grievance tables or tracking tokens. An incompatible pre-existing authentication table is rejected explicitly instead of being overwritten.
 

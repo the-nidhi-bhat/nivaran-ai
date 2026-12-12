@@ -27,7 +27,7 @@
 - Login limits are persisted in SQLite and enforced per normalized account/client-IP pair and per client IP. Proxy forwarding headers are not trusted for rate-limit identity.
 - Browser clients send bearer tokens in `Authorization`; the API does not authenticate with cookies, so cookie-based CSRF is not applicable. Do not put bearer or tracking secrets in URLs, logs, or analytics. Any remotely reachable deployment requires TLS.
 - Public registration is citizen-only and rejects extra role fields. Staff provisioning requires an authenticated `regional_admin`; the first administrator requires a one-time `NIVARAN_AUTH_BOOTSTRAP_TOKEN` of at least 32 characters, with no default value.
-- Profile language is restricted to English, Hindi, or Marathi. Supplied district/subdistrict/locality identifiers are checked against the configured read-only V2 geography service and parent relationships.
+- Profile language is restricted to English, Hindi, or Marathi. Supplied district/subdistrict/locality identifiers are checked against the configured read-only geography source and parent relationships. The default source is a limited synthetic Nanded demo fixture, not official jurisdiction proof.
 - Role metadata supports dashboard routing. Operational authorization is enforced server-side for the current protected routes; frontend integration and production identity/security review remain outstanding.
 - Authentication schema changes use a separate, repeatable additive migration. Existing grievance rows and legacy high-entropy tracking-token verification are untouched; account passwords and tracking secrets are separate credentials.
 
@@ -67,7 +67,7 @@
 
 - Protected operational HTTP endpoints and staff agent/business actions reject the legacy `X-Demo-Admin-Key` and require a valid account bearer session. Citizen agent workflows retain the authorized account-session or legacy tracking-token rules.
 - Citizens may access account-owned cases only as the owning user. Legacy tracking secrets remain available for unowned legacy cases and do not override an account owner.
-- Staff scope comes from explicit, V2-validated geographic assignments. A case must have a resolved incident location in that scope; residence and free-text location labels are never authorization evidence.
+- Staff scope comes from explicit assignments validated by the configured read-only geography source. A case must have a resolved incident location in that scope; residence and free-text location labels are never authorization evidence. The default synthetic demo identifiers do not establish real-world jurisdiction.
 - Officers additionally require a matching assigned department. Regional administrators are constrained to their explicit jurisdiction and delegated provisioning limits. Auditors are read-only.
 - Officers and regional administrators cannot access protected or identity-hiding cases without an active explicit protected-review delegation. Auditors may read their in-scope sanitized form; general case-memory retrieval remains unavailable for protected cases.
 - Delegated reviewers can access only sanitized review context and human review, dispute-clearance, and completion-assertion operations within the delegated jurisdiction. Delegation does not enable ordinary case-memory retrieval or automatic closure.
@@ -96,7 +96,7 @@
 ## Regional administration and auditor governance (Task 3C)
 
 - Regional dashboards, grievance oversight, incident groups, SLA alerts, staff lists, and policy overrides are filtered to the administrator's validated jurisdiction. Incident groups are included only when every member case is in scope; protected-member rationale is withheld.
-- Department service areas are explicit, validated geographic boundaries. Once a department has service-area configuration, officers can access only cases inside active areas; revoking every area denies access. Officer provisioning and administrator reassignment apply the same check. Geography parent identifiers are returned only when verified from the frozen V2 parent relationship.
+- Department service areas are explicit, validated geographic boundaries. Once a department has service-area configuration, officers can access only cases inside active areas; revoking every area denies access. Officer provisioning and administrator reassignment apply the same check. Geography parent identifiers are returned only when verified from the configured parent relationship.
 - Administrators may manage only direct reports and cannot expand their own delegated roles or staff limit. Deactivating a regional administrator cascades deactivation and session revocation to that administrator's provisioned descendants; each account must be explicitly reactivated.
 - Category policy overrides are validated, scoped, versioned, and audited. They can change SLA days, default priority, and policy note only; safety flags and responsible department remain sourced from Category Master. Confirmation snapshots the selected policy, and later versions never rewrite historical snapshots or due dates.
 - Auditor endpoints are read-only and jurisdiction-filtered. Audit pagination is applied in SQL; protected audit reasons and internal staff identities are redacted. Sanitized health responses omit filesystem paths, credentials, and raw runtime details.

@@ -20,35 +20,70 @@ def _create_geography_snapshot(path):
             """
             CREATE TABLE regions (
                 geo_id INTEGER PRIMARY KEY,
-                official_code TEXT,
-                iso_code TEXT,
-                active INTEGER NOT NULL
+                official_code TEXT NOT NULL,
+                iso_code TEXT NOT NULL,
+                active INTEGER NOT NULL,
+                name_en TEXT NOT NULL,
+                name_local TEXT NOT NULL,
+                region_type TEXT NOT NULL
             );
             CREATE TABLE districts (
                 geo_id INTEGER PRIMARY KEY,
                 district_code TEXT NOT NULL,
                 region_ref INTEGER NOT NULL,
-                active INTEGER NOT NULL
+                active INTEGER NOT NULL,
+                name_en TEXT NOT NULL,
+                name_local TEXT NOT NULL
             );
             CREATE TABLE subdistricts (
                 geo_id INTEGER PRIMARY KEY,
                 subdistrict_code TEXT NOT NULL,
                 district_ref INTEGER NOT NULL,
-                active INTEGER NOT NULL
+                active INTEGER NOT NULL,
+                name_en TEXT NOT NULL,
+                name_local TEXT NOT NULL
             );
             CREATE TABLE localities (
                 geo_id INTEGER PRIMARY KEY,
                 locality_code TEXT NOT NULL,
                 district_ref INTEGER NOT NULL,
                 subdistrict_ref INTEGER,
+                active INTEGER NOT NULL,
+                name_en TEXT NOT NULL,
+                name_local TEXT NOT NULL,
+                area_type TEXT NOT NULL
+            );
+            CREATE TABLE ulb_wards (
+                ward_code TEXT PRIMARY KEY, locality_geo_id INTEGER NOT NULL, active INTEGER NOT NULL
+            );
+            CREATE TABLE pri_local_bodies (
+                pri_code TEXT PRIMARY KEY, district_code TEXT NOT NULL, parent_pri_code TEXT,
                 active INTEGER NOT NULL
             );
-            INSERT INTO regions VALUES (1, 'R001', 'R001', 1), (2, 'R002', 'R002', 1);
+            CREATE TABLE gp_village_mappings (village_code TEXT NOT NULL, pri_code TEXT NOT NULL);
+            CREATE TABLE pincode_mappings (
+                pincode TEXT NOT NULL, entity_type TEXT NOT NULL, entity_code TEXT NOT NULL,
+                active INTEGER NOT NULL
+            );
+            CREATE TABLE locality_district_mappings (
+                locality_geo_id INTEGER NOT NULL, district_geo_id INTEGER NOT NULL,
+                quarantined INTEGER NOT NULL, active INTEGER NOT NULL
+            );
+            CREATE TABLE geo_quarantine_registry (
+                entity_type TEXT NOT NULL, entity_key TEXT NOT NULL, quarantined INTEGER NOT NULL
+            );
+            INSERT INTO regions VALUES
+                (1, 'R001', 'R001', 1, 'Region One', 'Region One', 'TEST'),
+                (2, 'R002', 'R002', 1, 'Region Two', 'Region Two', 'TEST');
             INSERT INTO districts VALUES
-                (10, 'D001', 1, 1), (20, 'D002', 2, 1);
-            INSERT INTO subdistricts VALUES (100, 'S001', 10, 1), (200, 'S002', 20, 1);
+                (10, 'D001', 1, 1, 'District One', 'District One'),
+                (20, 'D002', 2, 1, 'District Two', 'District Two');
+            INSERT INTO subdistricts VALUES
+                (100, 'S001', 10, 1, 'Subdistrict One', 'Subdistrict One'),
+                (200, 'S002', 20, 1, 'Subdistrict Two', 'Subdistrict Two');
             INSERT INTO localities VALUES
-                (1000, 'L001', 10, 100, 1), (2000, 'L002', 20, 200, 1);
+                (1000, 'L001', 10, 100, 1, 'Locality One', 'Locality One', 'RURAL'),
+                (2000, 'L002', 20, 200, 1, 'Locality Two', 'Locality Two', 'RURAL');
             """
         )
 

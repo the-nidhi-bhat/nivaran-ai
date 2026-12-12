@@ -299,7 +299,7 @@ flowchart LR
   Next --> API["FastAPI on loopback"]
   API --> SQLite[("Local SQLite demo DB")]
   API --> CSV["Synthetic Category Master and demo CSVs"]
-  API --> Geo[("External read-only geography DB")]
+  API --> Geo[("Generated synthetic demo geography<br/>or operator read-only override")]
   API --> Private["Local private evidence storage"]
   API -. optional cached weights .-> Model["Local Qwen, E5 or Faster-Whisper"]
   API -. optional configured export .-> Trace["Private Langfuse project"]
@@ -307,5 +307,7 @@ flowchart LR
 ```
 
 The standard demo can run without paid APIs, cloud inference, external
-hosting, or Langfuse. The geographic reference and model weights are not
-committed. No public deployment or production hosting environment is verified.
+hosting, or Langfuse. The synthetic geography reference is generated locally
+from repository source and is not committed; an authorized operator dataset
+remains an optional explicit override. Model weights are not committed. No
+public deployment or production hosting environment is verified.

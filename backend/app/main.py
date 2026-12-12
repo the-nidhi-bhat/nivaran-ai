@@ -47,7 +47,7 @@ from .authorization import (
     save_grievance_authorization,
     visible_case_rows,
 )
-from .geography import router as geography_router
+from .geography import ensure_demo_snapshot, geography_health, router as geography_router
 from .governance import (
     ensure_governance_schema,
     router as governance_router,
@@ -541,6 +541,7 @@ def create_app(db_path=None,data_dir=None):
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         import asyncio
+        ensure_demo_snapshot()
         app.state.db_path = path
         app.state.data_dir = source
         app.state.ingest = init_db(path,source)
@@ -883,6 +884,7 @@ def create_app(db_path=None,data_dir=None):
             # Deterministic historical baseline; no trained SLA model exists.
             'sla_model_trained': False,
             'db_schema_version': db_schema_version,
+            'geography': geography_health(),
             'capabilities': {
                 'langgraph': {
                     'implemented': True,
