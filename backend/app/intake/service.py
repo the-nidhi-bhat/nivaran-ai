@@ -311,10 +311,10 @@ class IntakeService:
                 and resolution.get("candidate_category_id") in waste_ids.values()):
             text = redacted.casefold()
             collection = any(term in text for term in (
-                "missed collection", "not collected", "not picked up", "aali nahi", "आली नाही",
+                "missed collection", "missed pickup", "gaadi nahi", "gadi aali nahi", "गाड़ी नहीं आई", "not collected", "not picked up", "aali nahi", "आली नाही",
                 "उचलला नाही", "collection झाले नाही", "उठाया नहीं",
             ))
-            dumping = any(term in text for term in ("open dumping", "dump kart", "कचरा टाक", "illegal dumping"))
+            dumping = any(term in text for term in ("open dumping", "dump kart", "kachra tak", "कचरा फेंक", "कूड़ा फेंक", "कचरा टाक", "illegal dumping"))
             if collection != dumping:
                 subcategory = "Missed waste collection" if collection else "Open dumping / litter"
                 resolution.update(candidate_category_id=waste_ids[subcategory], abstention_reason=None)

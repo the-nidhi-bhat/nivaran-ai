@@ -87,7 +87,12 @@ def clarify_intent(text, hints):
         return "INSUFFICIENT_INFORMATION", (
             "What happened and what service was affected?", "क्या हुआ और कौन सी सेवा प्रभावित है?",
             "काय झाले आणि कोणती सेवा प्रभावित झाली?")[index]
+    if text in {"madad karo", "madat kara", "help करा"}:
+        return "INSUFFICIENT_INFORMATION", ("What service is affected?", "कौन सी सेवा प्रभावित है?", "कोणती सेवा प्रभावित आहे?")[index]
+    if any(t in text for t in ("or in another", "या दूसरे", "की दुस", "ya dusre", "ki dusrya")):
+        return "AMBIGUOUS", ("Which locality is affected?", "कौन सा इलाका प्रभावित है?", "कोणता परिसर प्रभावित आहे?")[index]
     for positive, negative in [
+        (("supply aa rahi", "pani yet aahe", "पाणी येत आहे"), ("pani nahi", "paani nahi", "no water")),
         (("supply restored", "water is back", "पानी आ रहा है", "पाणी येत आहे"),
          ("no water", "no supply", "पानी नहीं", "पाणी नाही", "पाणी येत नाही")),
         (("pipe is fixed", "leak stopped", "गळती थांबली", "रिसाव बंद"),
@@ -99,8 +104,8 @@ def clarify_intent(text, hints):
     issue_sets = [
         ("pipe leak", "pipe is leaking", "no water", "पाणी नाही", "पानी नहीं", "गळती", "पाइप लीक"),
         ("garbage", "waste collection", "कचरा", "kachra", "कूड़ा"),
-        ("pothole", "खड्ड", "गड्ढ"),
-        ("streetlight", "street light", "दिवा बंद", "स्ट्रीट लाइट"),
+        ("pothole", "khadda", "gaddha", "खड्ड", "गड्ढ"),
+        ("streetlight", "diva band", "street light", "दिवा बंद", "स्ट्रीट लाइट"),
     ]
     if sum(any(t in text for t in group) for group in issue_sets) > 1:
         return "AMBIGUOUS", ("Which issue should be reported first? File the other separately.",

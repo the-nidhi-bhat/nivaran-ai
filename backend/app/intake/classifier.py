@@ -429,6 +429,25 @@ _MULTILINGUAL_CATEGORY_ALIASES: dict[str, tuple[str, ...]] = {
     "C029": ("repeated unresolved", "same complaint again", "बार बार", "पुन्हा पुन्हा"),
 }
 
+_EXPANDED_ALIASES = {
+    **_MULTILINGUAL_CATEGORY_ALIASES,
+    "C002": ('footpath', 'sidewalk', 'फुटपाथ', 'पदपथ', 'padpath',),
+    "C004": (*_MULTILINGUAL_CATEGORY_ALIASES["C004"], 'nalala pani', 'nal mein paani', 'नल में पानी', 'पाणी पुरवठा',),
+    "C005": ('dirty water', 'muddy water', 'water smells', 'contaminated water', 'गंदा पानी', 'गढूळ', 'gadhul', 'pani ganda',),
+    "C007": ('open dumping', 'waste dumped', 'कूड़ा फेंक', 'कचरा टाक', 'kachra tak', 'kachra dump',),
+    "C009": (*_MULTILINGUAL_CATEGORY_ALIASES["C009"], 'street lamp', 'बत्ती बंद', 'diva band',),
+    "C011": ('health centre', 'प्राथमिक आरोग्य केंद्र', 'स्वास्थ्य केंद्र', 'arogya kendra',),
+    "C012": ('public toilet', 'शौचालय', 'shauchalay',),
+    "C013": ('birth certificate', 'death certificate', 'दाखला', 'प्रमाण पत्र', 'dakhala', 'praman patra',),
+    "C014": ('land record', 'सातबारा', 'satbara', 'जमीन रिकॉर्ड',),
+    "C015": ('gram panchayat', 'ग्रामपंचायत', 'ग्राम पंचायत',),
+    "C016": ('public park', 'park swing', 'उद्यान', 'पार्क', 'bagetil', 'jhule',),
+    "C019": ('welfare scheme', 'कल्याण योजना', 'yojana arj',),
+    "C022": ('agricultural extension', 'कृषी अधिकारी', 'कृषि अधिकारी',),
+    "C024": ('veterinary', 'पशुवैद्य', 'pashuvaidya',),
+    "C028": (*_MULTILINGUAL_CATEGORY_ALIASES["C028"], 'चुकीच्या विभाग', 'galat department', 'chukichya vibhag',),
+}
+
 def _deterministic_multilingual_match(raw_description: str, master: list[dict]) -> str | None:
     """Match strong Devanagari, romanized, and English category phrases.
 
@@ -454,7 +473,7 @@ def _deterministic_multilingual_match(raw_description: str, master: list[dict]) 
     if len(direct_matches) == 1:
         return direct_matches[0]
     matches: dict[str, int] = {}
-    for cat_id, aliases in _MULTILINGUAL_CATEGORY_ALIASES.items():
+    for cat_id, aliases in _EXPANDED_ALIASES.items():
         if cat_id not in valid_ids:
             continue
         score = sum(1 for alias in aliases if len(alias) >= 3 and alias.lower() in text)

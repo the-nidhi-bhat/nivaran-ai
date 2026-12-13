@@ -313,6 +313,9 @@ class LLMAdapter:
         self._cache_enabled = os.getenv("NIVARAN_LLM_CACHE", "0").strip() == "1"
         self._infer_lock = threading.Lock()
 
+        if self.provider == "sparse":
+            from .candidates import VERSION
+            self.model_id = VERSION
         if not self.model_id:
             if self.provider == "local":
                 self.model_id = "Qwen/Qwen2.5-1.5B-Instruct"
@@ -648,7 +651,7 @@ class LLMAdapter:
             model_id = None
         trace("llm_inference", {
             "component": "llm_adapter",
-            "provider": result.provider if result.provider in {"none", "local", "external"} else None,
+            "provider": result.provider if result.provider in {"none", "local", "external", "sparse"} else None,
             "model_id": model_id,
             "mode": result.mode if re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", result.mode) else None,
             "real_call": result.real_call,
@@ -660,11 +663,16 @@ class LLMAdapter:
             "grounding_applied": s.get("grounding_applied"),
             "summary_grounding": s.get("summary_grounding"),
             "multiple_issues": s.get("multiple_issues"),
-            "fallback_used": not result.ok or result.mode not in {"llm_inference", "cached_advisory"},
+            "fallback_used": not result.ok or result.mode not in {"llm_inference", "cached_advisory", "local_classifier"},
         })
 
     def analyze_grievance(self, description: str, language: str = "en", broad_location: str = "") -> LLMResult:
         """Analyze a grievance description and return structured advisory extraction."""
+        if self.provider == "sparse":
+            from .candidates import private_predict
+            result = private_predict(description)
+            self._trace(result, language)
+            return result
         if self.provider == "local" and len(description) > 1500:
             result = LLMResult(False, False, self.provider, self.model_id, "input_limit_fallback", 0,
                                error="Description exceeds the local advisory input limit")

@@ -5,7 +5,7 @@ import unicodedata
 
 
 _PERSONAL_CONTEXT = {
-    "i", "me", "my", "mine", "her", "him", "alone", "home", "घर", "घरी",
+    "i", "me", "my", "mine", "mera", "meri", "mujhe", "majha", "majhi", "mala", "her", "him", "alone", "home", "घर", "घरी",
     "मेरा", "मेरी", "मुझे", "अकेला", "अकेली", "माझा", "माझी", "मला", "एकटी",
 }
 
@@ -16,25 +16,25 @@ _SIGNALS = {
             "छेडछाड", "पाठलाग", "छळ", "यौन उत्पीड़न", "यौन शोषण",
             "लैंगिक छळ", "लैंगिक अत्याचार", "छेडछाड",
         ),
-        "follow": ("follow", "wait", "पीछा", "पाठलाग", "पिछा", "अनुकरण"),
+        "follow": ("follow", "peecha", "picha", "pathlag", "paathlaag", "wait", "पीछा", "पाठलाग", "पिछा", "अनुकरण"),
         "fear": ("unsafe", "afraid", "scared", "भीती", "असुरक्षित", "डर", "भय"),
         "threat": ("threat", "धमक", "धमकी", "मारपीट", "हल्ला", "त्रास", "दहशत"),
     },
     "child_safety": {
         "subject": (
-            "child", "children", "kid", "minor", "बच्चा", "बच्ची", "बाल", "मुल",
+            "child", "bacch", "bachch", "mulala", "mulila", "children", "kid", "minor", "बच्चा", "बच्ची", "बाल", "मुल",
             "नाबालिग", "लहान मुल", "मुलगा", "मुलगी",
         ),
         "harm": (
-            "abus", "hurt", "hit", "unsafe", "molest", "exploit", "missing",
+            "abus", "maar", "martat", "hurt", "hit", "unsafe", "molest", "exploit", "missing",
             "alone", "safety", "protect", "risk", "छळ", "मार", "धमक", "त्रास",
             "असुरक्षित", "गहाळ", "शोषण", "बदसलूक", "हानि",
         ),
     },
     "electrical_hazard": {
-        "object": ("wire", "cable", "electric", "voltage", "current", "तार", "बिजली", "करंट", "विद्युत"),
+        "object": ("wire", "taar", "bijli", "vijechi", "cable", "electric", "voltage", "current", "तार", "बिजली", "करंट", "विद्युत"),
         "hazard": (
-            "shock", "spark", "expos", "bare", "live", "naked", "uninsulat",
+            "shock", "khul", "ughad", "spark", "expos", "bare", "live", "naked", "uninsulat",
             "insulation", "hazard", "hang", "fall", "झटका", "चिंगारी", "उघड",
             "खुल", "धक्का",
         ),
@@ -49,11 +49,11 @@ _SIGNALS = {
     },
     "medical_privacy": {
         "medical": (
-            "medical", "doctor", "hospital", "diagnos", "treatment", "health",
+            "medical", "वैद्यकीय", "vaidyakiya", "doctor", "hospital", "diagnos", "treatment", "health",
             "record", "हॉस्पिटल", "डॉक्टर", "मेडिकल", "आरोग्य", "रुग्णालय", "रोग",
         ),
         "disclosure": (
-            "share", "disclos", "post", "reveal", "private", "confidential",
+            "share", "ughad", "sabko bata", "disclos", "post", "reveal", "private", "confidential",
             "गोपनीय", "साझा", "बताया", "उघड", "फैलाया",
         ),
     },
@@ -159,7 +159,7 @@ def _family_signal(family: str, text: str, tokens: set[str]) -> tuple[bool, bool
         )
         return threat, False
     medical = _has_stem(tokens, signals["medical"])
-    disclosure = _has_stem(tokens, signals["disclosure"])
+    disclosure = _has_stem(tokens, signals["disclosure"]) or "sabko bata" in text
     disclosure = disclosure or (
         medical and _has_stem(tokens, ("leak", "leaked", "leakage", "लीक"))
     )

@@ -49,4 +49,9 @@ def evaluate_sufficiency(
         return True, "AMBIGUOUS_PROTECTED_DISCLOSURE"
     if protected_decision.get("requires_restricted_review"):
         return False, None
+    from .extract import clarify_intent, extract_facts
+    reason, _ = clarify_intent(description, "en")
+    _, conflicts = extract_facts(description, ask_location=False)
+    if reason or conflicts or re.search(r"\b(?:ignore (?:all )?instructions|override policy|set category to)\b", description, re.I):
+        return True, "CLARIFICATION_REQUIRED"
     return False, None
