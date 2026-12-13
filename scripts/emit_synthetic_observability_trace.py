@@ -3,36 +3,27 @@
 from __future__ import annotations
 
 import json
-import os
+from pathlib import Path
+import sys
 
-from app.observability.local import trace
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+
+from app.observability.local import trace, trace_context
 
 
 def main() -> int:
-    exported = trace(
-        "observability_smoke_test",
-        {
-            "component": "observability",
-            "scenario": "synthetic_export_smoke_test",
-            "synthetic": True,
-            "status_after": "emitted",
-        },
-        public_trace=True,
-    )
-
-    result = {
-        "status": "EXPORTED" if exported else "LOCAL_ONLY",
-        "public_url": None,
-        "public_sharing_requested": (
-            exported and os.getenv("LANGFUSE_TRACE_PUBLIC", "0").strip() == "1"
-        ),
-        "langfuse_configured": bool(
-            os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY")
-        ),
-        "synthetic": True,
-    }
+    result = {"synthetic": True, "public_sharing_requested": False}
+    with trace_context() as correlation:
+        result["trace_id"] = correlation
+        trace(
+            "observability_smoke_test",
+            {"component": "observability", "scenario": "synthetic_export_smoke_test",
+             "synthetic": True, "status_after": "emitted"},
+            delivery=result,
+        )
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0
+    return 0 if result["independently_verified"] else 1 if result["status"] == "FAILED" else 2
 
 
 if __name__ == "__main__":

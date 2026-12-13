@@ -24,7 +24,7 @@ _ALLOWED = {
     "retrieval_mode", "ranking_method", "result_count", "workflow_status",
     "http_status", "candidate_count", "scan_count", "alert_count",
     "authorization_outcome", "tool_result_status", "language_hint", "consent",
-    "synthetic", "trace_id",
+    "synthetic", "trace_id", "attempt", "protected_disclosure_review",
 }
 _LOGGER = logging.getLogger(__name__)
 _TRACE_ID: ContextVar[str | None] = ContextVar("nivaran_trace_id", default=None)
@@ -37,7 +37,7 @@ def trace_context(case_id: str | None = None):
                    else uuid.uuid4().hex)
     token = _TRACE_ID.set(correlation)
     try:
-        yield token
+        yield correlation
     finally:
         _TRACE_ID.reset(token)
 
@@ -78,6 +78,7 @@ def trace(
     payload: dict[str, Any] | None = None,
     *,
     public_trace: bool = False,
+    delivery: dict | None = None,
 ) -> bool:
     """Write sanitized local JSONL trace and optionally export to OTLP/HTTP."""
     trace_dir = os.getenv("NIVARAN_TRACE_DIR", "").strip()
@@ -90,17 +91,27 @@ def trace(
         rec["trace_id"] = trace_id
     rec["ts"] = timestamp
     rec["event"] = event_name
-    langfuse_exported = False
+    # Legacy boolean means submission to the local SDK only.
+    report = delivery if delivery is not None else {}
+    report.update(status="LOCAL_ONLY", configured=False, authenticated=None,
+                  queued=False, flush_attempted=False, independently_verified=False)
+    queued = False
     langfuse_public = os.getenv("LANGFUSE_PUBLIC_KEY", "").strip()
     langfuse_secret = os.getenv("LANGFUSE_SECRET_KEY", "").strip()
     if langfuse_public and langfuse_secret:
         try:
+            report.update(configured=True, status="CONFIGURED")
             from langfuse import Langfuse
             client = Langfuse(
                 public_key=langfuse_public,
                 secret_key=langfuse_secret,
                 base_url=os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com").strip(),
             )
+            if delivery is not None:
+                report["authenticated"] = bool(client.auth_check())
+                if not report["authenticated"]:
+                    raise PermissionError("Authentication rejected")
+                report["status"] = "AUTHENTICATED"
             with client.start_as_current_observation(
                 trace_context={"trace_id": trace_id} if trace_id else None,
                 name=event_name,
@@ -113,15 +124,26 @@ def trace(
                 },
             ) as span:
                 span.update(output=rec)
-                if (
-                    public_trace
-                    and rec.get("synthetic") is True
-                    and os.getenv("LANGFUSE_TRACE_PUBLIC", "0").strip() == "1"
-                ):
-                    client.set_current_trace_as_public()
-            client.flush()
-            langfuse_exported = True
-        except (ImportError, OSError, RuntimeError, TimeoutError, ValueError, TypeError) as exc:
+            queued = True
+            report.update(status="QUEUED", queued=True)
+            report.update(status="FLUSH_ATTEMPTED", flush_attempted=True)
+            if client.flush() is False:
+                raise RuntimeError("Flush rejected")
+            if delivery is not None and trace_id and rec.get("synthetic") is True:
+                # Only a separate private read of this fresh smoke span is proof.
+                lookup = getattr(getattr(getattr(client, "api", None), "observations", None), "get_many", None)
+                if lookup and event_name == "observability_smoke_test":
+                    for delay in (0, 1, 3):
+                        time.sleep(delay)
+                        page = lookup(trace_id=trace_id, name=event_name, fields="core", limit=1)
+                        if any(item.trace_id == trace_id and item.name == event_name for item in page.data):
+                            report.update(status="INGESTION_VERIFIED", independently_verified=True)
+                            break
+            # A successful return may still conceal asynchronous HTTP failures.
+            # Flush alone cannot prove ingestion. Public sharing stays disabled.
+        except Exception as exc:
+            queued = False
+            report["status"] = "FAILED"
             _LOGGER.warning("langfuse_export_failed error_type=%s", type(exc).__name__)
     try:
         if trace_dir:
@@ -136,10 +158,10 @@ def trace(
 
     endpoint = os.getenv("NIVARAN_OTLP_ENDPOINT", "").strip()
     if not endpoint:
-        return langfuse_exported
+        return queued
     if not _authorized_otlp_endpoint(endpoint):
         _LOGGER.warning("otlp_export_failed error_type=ENDPOINT_NOT_AUTHORIZED")
-        return langfuse_exported
+        return queued
     try:
         body = json.dumps({
             "resourceLogs": [{
@@ -165,4 +187,4 @@ def trace(
                 _LOGGER.warning("otlp_export_failed error_type=HTTP_%s", response.status)
     except (OSError, TimeoutError, urllib.error.URLError, ValueError) as exc:
         _LOGGER.warning("otlp_export_failed error_type=%s", type(exc).__name__)
-    return langfuse_exported
+    return queued
