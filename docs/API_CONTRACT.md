@@ -339,3 +339,13 @@ GET /api/notifications returns case-scoped citizen_portal records to citizens. O
 Acknowledgment state belongs to the notification. The first authorized caller records the action. The same caller can retry idempotently. A different eligible operational user receives 409 after the alert has been acknowledged.
 
 The authenticated owning citizen receives repair_evidence (work-order ID, evidence ID, type, caption and timestamp) and repair_files (work-order ID, evidence ID and immutable version) in the grievance detail response. The tracking page retrieves file bytes through the existing authenticated private-evidence version route. Legacy tracking does not enumerate private attachments. The officer queue returns is_assigned and is_assigned_to_me for operational staff. The dashboard count excludes citizen inbox updates.
+
+### Routine dispatch audit
+
+The existing citizen confirmation transaction records AI_SYSTEM / ROUTINE_DISPATCH
+with WORK_ORDER_VERIFIED for an eligible new initial work order after checking
+the stored jurisdiction and mapped department. The event describes local dispatch
+only. It contains no complaint text. Conflicting readback rejects confirmation
+with 409 and rolls back the draft transition. Exhausted transient dispatch retries
+return 503. A repeat after committed confirmation retains the existing 409 behavior.
+No new endpoint, body field or database migration is required.

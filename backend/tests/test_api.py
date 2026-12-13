@@ -255,3 +255,40 @@ def test_concurrent_confirmation_dispatches_once(client):
         assert con.execute("SELECT count(*) FROM work_orders WHERE grievance_id=?", (gid,)).fetchone()[0] == 1
         assert con.execute("""SELECT count(*) FROM audit_events WHERE grievance_id=?
             AND actor='AI_SYSTEM' AND action='ROUTINE_DISPATCH'""", (gid,)).fetchone()[0] == 1
+
+
+def test_dispatch_retry_and_readback_rollback(client, monkeypatch):
+    import sqlite3
+    from app.agents import routine_dispatch
+    from app.db import connect
+
+    case = new_grievance(client)
+    gid = case["grievance_id"]
+    url = f"/api/grievances/{gid}/confirm"
+    body = {"citizen_token": case["citizen_token"]}
+    with connect(client.app.state.db_path) as con:
+        con.execute("""CREATE TRIGGER corrupt_order AFTER INSERT ON work_orders
+            BEGIN UPDATE work_orders SET state='INVALID' WHERE work_order_id=NEW.work_order_id; END""")
+    assert client.post(url, json=body).status_code == 409
+    with connect(client.app.state.db_path) as con:
+        assert con.execute("SELECT status FROM grievances WHERE grievance_id=?", (gid,)).fetchone()[0] == "DRAFT"
+        assert not con.execute("SELECT 1 FROM work_orders WHERE grievance_id=?", (gid,)).fetchone()
+        assert not con.execute("SELECT 1 FROM audit_events WHERE actor='AI_SYSTEM'").fetchone()
+        con.execute("DROP TRIGGER corrupt_order")
+
+    original = routine_dispatch._create_verified
+    attempts = []
+
+    def busy_after_first_write(*args):
+        attempts.append(original(*args))
+        if len(attempts) == 1:
+            error = sqlite3.OperationalError("busy")
+            error.sqlite_errorcode = sqlite3.SQLITE_BUSY
+            raise error
+        return attempts[-1]
+
+    monkeypatch.setattr(routine_dispatch, "_create_verified", busy_after_first_write)
+    assert client.post(url, json=body).status_code == 200
+    assert attempts == [True, True]
+    with connect(client.app.state.db_path) as con:
+        assert con.execute("SELECT count(*) FROM work_orders WHERE grievance_id=?", (gid,)).fetchone()[0] == 1

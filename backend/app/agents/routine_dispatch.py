@@ -1,5 +1,7 @@
 """Local-only tool called inside the authenticated confirmation transaction."""
 from datetime import datetime, timezone
+import sqlite3
+import time
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -8,6 +10,26 @@ from fastapi import HTTPException
 def dispatch(con, gid, scope):
     if not con.in_transaction or not scope:
         raise HTTPException(409, "Confirmation transaction and jurisdiction required")
+    for attempt in range(3):
+        con.execute("SAVEPOINT routine_dispatch")
+        try:
+            created = _create_verified(con, gid, scope)
+        except sqlite3.OperationalError as exc:
+            if not con.in_transaction or getattr(exc, "sqlite_errorcode", None) not in (
+                sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED,
+            ):
+                raise
+            con.execute("ROLLBACK TO routine_dispatch")
+            con.execute("RELEASE routine_dispatch")
+            if attempt == 2:
+                raise HTTPException(503, "Dispatch unavailable. Retry confirmation.") from exc
+            time.sleep(0.01 * (attempt + 1))
+        else:
+            con.execute("RELEASE routine_dispatch")
+            return created
+
+
+def _create_verified(con, gid, scope):
     row = con.execute("""
         SELECT g.department_id, a.region_code, a.district_code, a.subdistrict_code, a.locality_code
         FROM grievances g JOIN grievance_authorization a USING(grievance_id)

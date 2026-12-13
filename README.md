@@ -154,6 +154,10 @@ After the API starts, provision synthetic demo accounts:
 .\.venv\Scripts\python.exe scripts\provision_demo_accounts.py
 ```
 
+Use [the four-role guide](docs/FOUR_ROLE_DEMO.md) for account names, the
+synthetic repair walkthrough, restore instructions and the isolated acceptance
+command. Run the provisioner in the same shell as startup.
+
 Open [http://localhost:3000](http://localhost:3000). The API health check is [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health); local API documentation is [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs). The bootstrap script prompts for credentials; keep them private and out of source control.
 
 ## Repository map
