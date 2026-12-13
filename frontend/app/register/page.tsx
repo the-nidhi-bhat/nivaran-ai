@@ -15,6 +15,7 @@ export default function RegisterPage() {
   const [residence, setResidence] = useState<GeographicSelection>({});
   return <AuthFrame title="Create citizen account" wide>
     <div className="v4-card account-stack">
+      <Link href="/login?portal=citizen">{t('Sign in')}</Link>
       <p>{t('Citizen accounts are self-service. Staff accounts are provisioned by authorized administrators.')}</p>
       <form method="post" className="account-form" onSubmit={event => {
         event.preventDefault();

@@ -1,6 +1,6 @@
 ﻿.public-page { background:var(--v4-surface);color:var(--v4-text) }
 .public-wrap { width:min(100% - 2rem,72rem);margin-inline:auto }
-.public-hero { background:linear-gradient(90deg,#082b4cf5 12%,#082b4cda 48%,#082b4c64),url('/officer-vidhana-soudha.jpg') center 54%/cover;color:white;padding:clamp(3.5rem,9vw,7.5rem) 0 }
+.public-hero { background:linear-gradient(90deg,#082b4cf5 12%,#082b4cda 48%,#082b4c64),url('/officer-vidhana-soudha.jpg') center 54%/cover;color:white;padding:clamp(2rem,5vw,4rem) 0 }
 .public-hero h1 { color:white;margin:.2rem 0;font-size:clamp(2.4rem,6.5vw,5.2rem);line-height:1.06 }
 .public-intro { max-width:46rem;font-size:clamp(1.05rem,2vw,1.3rem);margin-block:.8rem 1.6rem }
 .public-actions { display:flex;flex-wrap:wrap;gap:.65rem }
@@ -31,3 +31,8 @@ body:has(.public-page) .service-footer a { color:white }
 .public-page .info-row { border:1px solid var(--v4-border);background:white }
 .public-page .info-cta { background:var(--v4-amber);color:var(--v4-navy) }
 @media(prefers-reduced-motion:reduce) { html:has(.public-page) { scroll-behavior:auto } }
+
+.portal-picker a { display:grid;align-content:start;gap:.4rem;border-top:4px solid #d49300;color:#082b4c;text-decoration:none }
+.portal-picker a:hover,.portal-picker a:focus-visible { background:#edf5ff }
+.portal-picker strong { font-size:1.15rem }
+.portal-picker + section { padding-top:0 }

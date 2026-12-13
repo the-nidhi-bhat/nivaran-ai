@@ -73,3 +73,10 @@ export const capabilities = [
   [['Saathi assisted filing','साथी की सहायता','साथीची मदत'],['A consenting helper can draft with the citizen and must stop before final confirmation.','अनुमति प्राप्त सहायक नागरिक के साथ मसौदा बना सकता है और अंतिम पुष्टि से पहले रोकता है।','संमती असलेला मदतनीस नागरिकासोबत मसुदा बनवू शकतो आणि अंतिम पुष्टीनंतर थांबतो.'],['Citizen consent · Helper boundary','नागरिक की सहमति · सहायक सीमा','नागरिकाची संमती · मदतनीस सीमा']],
   [['Trust Trail','ट्रस्ट ट्रेल','ट्रस्ट ट्रेल'],['Authorized views show recorded events, actors and policy reasons.','अधिकृत दृश्य में घटनाएं, कार्रवाई करने वाले और नियम के कारण दिखाई देते हैं।','अधिकृत दृश्यात घटना, कृती करणारे व नियमांची कारणे दिसतात.'],['Audit timeline · Recorded action','ऑडिट क्रम · दर्ज कार्रवाई','लेखापरीक्षण क्रम · नोंदलेली कारवाई']],
 ] satisfies [Text, Text, Text][];
+
+export const portals = [
+  ['citizen', ['Citizen','नागरिक','नागरिक'], ['File, track or verify a grievance','शिकायत दर्ज करें और परिणाम जांचें','तक्रार नोंदवा आणि निकाल तपासा']],
+  ['officer', ['Officer','अधिकारी','अधिकारी'], ['Claim work and record evidence','काम लें और प्रमाण दर्ज करें','काम स्वीकारा आणि पुरावे नोंदवा']],
+  ['admin', ['Regional administrator','क्षेत्रीय प्रशासक','प्रादेशिक प्रशासक'], ['Review deadlines, incidents and staff','समय सीमा, घटनाएं और कर्मचारी देखें','मुदती, घटना आणि कर्मचारी तपासा']],
+  ['auditor', ['Auditor','लेखा परीक्षक','लेखापरीक्षक'], ['Inspect decisions and evidence in read-only mode','निर्णय और प्रमाण केवल पढ़ें','निर्णय आणि पुरावे फक्त वाचा']],
+] as const;

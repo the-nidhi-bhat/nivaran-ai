@@ -4,7 +4,7 @@ import Link from 'next/link';
 import {FilePenLine, FolderSearch, HandHelping, ShieldCheck} from 'lucide-react';
 import EasyModeHome from '@/components/citizen/EasyModeHome';
 import {useCitizenPortalCopy} from '@/components/citizen/portal-copy';
-import {capabilities, localized, steps, words} from './home-copy';
+import {capabilities, localized, portals, steps, words} from './home-copy';
 import '@/components/design-system/v4.css';
 import './public.css';
 
@@ -30,6 +30,13 @@ export default function Home() {
           <Link className="v4-button v4-button--secondary" href="/how-it-works">{t('Learn How It Works')}</Link>
         </div>
       </div>
+    </section>
+    <section className="public-wrap public-section portal-picker">
+      <h2>{local(['Sign in to your portal','अपने पोर्टल में साइन इन करें','आपल्या पोर्टलवर साइन इन करा'])}</h2>
+      <div className="public-grid">{portals.map(([key,title,task]) =>
+        <Link className="v4-card" key={key} href={'/login?portal='+key}>
+          <strong>{local(title)} →</strong><span>{local(task)}</span>
+        </Link>)}</div>
     </section>
     <section className="public-wrap public-section" aria-label={local(words.services)}>
       <h2>{local(words.services)}</h2>

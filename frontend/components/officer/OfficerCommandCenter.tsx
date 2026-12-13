@@ -177,6 +177,7 @@ export default function OfficerCommandCenter() {
     {label: 'Disputes and corrective actions', value: followUpCount, Icon: Gavel, action: () => openQueue('Disputes and corrective actions')},
     {label: 'Notifications', value: summary?.data?.pending_notification_count, Icon: Bell, action: () => navigate('notifications')},
   ];
+  const next = [priorities[0],priorities[2],priorities[4],priorities[3]].find(item => (item.value ?? 0) > 0);
   const number = new Intl.NumberFormat(locale);
   const displayCount = (value?: number) => value === undefined ? '—' : number.format(value);
   const identity = user?.profile.display_name || user?.username;
@@ -284,6 +285,9 @@ export default function OfficerCommandCenter() {
             {section === 'overview' && <>
               {(!summary || !orders || !insights) && <Skeleton label={t('Loading dashboard…')}/>}
               {(Boolean(summary?.error) || Boolean(orders?.error) || Boolean(insights?.error)) && <Alert error>{t('Some dashboard data could not be loaded.')}<Button onClick={refresh}>{t('Retry')}</Button></Alert>}
+              {next && <Button variant="primary" onClick={next.action}>
+                {{en:'Review next',hi:'अब जांचें',mr:'पुढे तपासा'}[locale]} · {t(next.label)} ({displayCount(next.value)}) →
+              </Button>}
               <div className="command-metrics">{metrics.map(({label, value, Icon, action, tone}) => <button type="button" key={label}
                 onClick={action} className="command-metric" data-tone={tone}>
                 <Icon size={19} aria-hidden="true"/><span>{t(label)}</span><strong>{displayCount(value)}</strong>

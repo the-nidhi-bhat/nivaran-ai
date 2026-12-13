@@ -46,14 +46,12 @@ function Dashboard({token,user,expire}:{token:string;user:Account;expire:()=>voi
   </li>)}</ul> : <EmptyState>{t('No records found.')}</EmptyState>;
   return <>
     <header className="citizen-heading"><h1>{t('Citizen dashboard')}</h1><p>{t('Welcome')} · {user.profile.display_name || user.username}</p></header>
-    <Card title={t('Registered residential location')} id="residence"><p>{home || t('No residential location saved.')}</p><p>{t('Account ID')} · {number.format(user.user_id)}</p>
-      <Link href="/citizen" className="v4-button v4-button--primary">{t('Report New Grievance')}</Link></Card>
-    <div className="citizen-grid">{metrics.map(([label,value],index) => <Card key={label} id={'citizen-count-'+index} title={t(label)}><strong>{number.format(value)}</strong></Card>)}</div>
     <Card title={t('Pending actions')} id="pending">
       <p>{t('Awaiting citizen verification')} · {number.format(counts.AWAITING_CITIZEN ?? 0)}</p>
       <p>{t('Saved server drafts')} · {number.format(counts.DRAFT ?? 0)}</p>
-      <Link href="/track">{t('Verify Resolution')}</Link>
+      <div className="citizen-actions">      <Link href="/citizen" className="v4-button v4-button--primary">{t('Report New Grievance')}</Link>      <Link href="/track">{t('Verify Resolution')}</Link></div>
     </Card>
+    <div className="citizen-grid">{metrics.map(([label,value],index) => <Card key={label} id={'citizen-count-'+index} title={t(label)}><strong>{number.format(value)}</strong></Card>)}</div>
     <Card title={t('Recent activity')} id="recent">{showCases(data.recent_grievances)}</Card>
     <Card title={t('My Drafts')} id="drafts">
       {!drafts ? <Skeleton label={t('Loading results…')}/> : !drafts.data ? <Alert error>{t('Unavailable')} <Button onClick={()=>setRetry(v=>v+1)}>{t('Retry')}</Button></Alert> :
@@ -70,6 +68,8 @@ function Dashboard({token,user,expire}:{token:string;user:Account;expire:()=>voi
             <span>{t('Updated case records')}</span><span>{date(item.created_at)}</span>
           </li>)}
         </ul>}
+    </Card>
+    <Card title={t('Registered residential location')} id="residence"><p>{home || t('No residential location saved.')}</p><p>{t('Account ID')} · {number.format(user.user_id)}</p>
     </Card>
   </>;
 }
