@@ -25,10 +25,7 @@ import uvicorn
 _create_geography_snapshot(geography)
 with sqlite3.connect(geography) as con:
     for table, name in [('regions', 'Maharashtra'), ('districts', 'Nanded'), ('subdistricts', 'Nanded Taluka'), ('localities', 'Nanded Town')]:
-        con.execute(f'ALTER TABLE {table} ADD COLUMN name_en TEXT')
-        con.execute(f'ALTER TABLE {table} ADD COLUMN name_local TEXT')
         con.execute(f'UPDATE {table} SET name_en=? WHERE geo_id=(SELECT min(geo_id) FROM {table})', (name,))
-    con.execute("ALTER TABLE regions ADD COLUMN region_type TEXT DEFAULT 'STATE'")
 password = secrets.token_urlsafe(32)
 staff = {'username': 'officer-v4-qa', 'email': 'officer-v4-qa@example.test', 'password': password,
          'display_name': 'Demo Water Supply Officer', 'authorized_district_code': 'D001',

@@ -1,6 +1,7 @@
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
+import {randomBytes} from 'node:crypto';
 
 const OUT = path.join(process.cwd(), '..', 'reports', 'e2e');
 const API = process.env.E2E_API_URL || 'http://127.0.0.1:8000';
@@ -40,6 +41,27 @@ test.describe.serial('Citizen-officer verified lifecycle', () => {
   let token = '';
 
   test('citizen reports, drafts, confirms, tracks', async ({ page, request }) => {
+    const username = `lifecycle-citizen-${randomBytes(5).toString('hex')}`;
+    const password = randomBytes(24).toString('hex');
+    const registration = await request.post(`${API}/api/auth/register`, {
+      data: {
+        username,
+        password,
+        email: `${username}@example.test`,
+        district_code: '527',
+        subdistrict_code: '5436',
+      },
+    });
+    expect(registration.status()).toBe(201);
+    const account = await registration.json();
+    await page.goto('/');
+    await page.evaluate(({token, expiry}) => {
+      sessionStorage.setItem('nivaran_access_token', token);
+      sessionStorage.setItem('nivaran_access_token_expiry', String(expiry));
+    }, {
+      token: account.access_token as string,
+      expiry: Date.now() + 60 * 60 * 1000,
+    });
     await page.goto('/citizen');
     await ensureEnglish(page);
     await expect(page.locator('body')).toContainText(/Report a civic problem|NIVARAN/i);
@@ -53,7 +75,7 @@ test.describe.serial('Citizen-officer verified lifecycle', () => {
 
     // Optional AI draft assist - capture state, do not require success
     const analyze = page.getByRole('button', { name: /Analyze draft/i }).first();
-    if (await analyze.isVisible().catch(() => false)) {
+    if (await analyze.isVisible().catch(() => false) && await analyze.isEnabled().catch(() => false)) {
       await analyze.click();
       await page.waitForTimeout(1500);
       await shot(page, '02-citizen-draft-analyzed.png');

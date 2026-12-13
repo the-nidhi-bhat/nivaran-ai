@@ -266,7 +266,7 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
         </div>
         <form method="post" className="citizen-form" noValidate onSubmit={event=>{event.preventDefault();review();}}>
           <fieldset disabled={busy||analysis}>
-            <Field label={c('describe')}><textarea name="description" rows={easyMode?5:7} maxLength={4000} value={description} onChange={event=>{
+            <Field label={c('describe')}><textarea id="complaint-description" name="description" rows={easyMode?5:7} maxLength={4000} value={description} onChange={event=>{
               setDescription(event.target.value);setError('');
             }}/></Field>
             {easyMode && <p>{c('hint')} {c('example')}</p>}
@@ -276,7 +276,7 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
             </details>
             {!categories?.data ? categories?.error ? <Alert error>{t('Unavailable')} <Button onClick={()=>setCategoryRetry(n=>n+1)}>{t('Retry')}</Button></Alert> :
               <Skeleton label={t('Loading results…')}/> :
-              <Field label={c('intakeCategory')}><select value={category} onChange={event=>setCategory(event.target.value)}>
+              <Field label={c('intakeCategory')}><select id="complaint-category" value={category} onChange={event=>setCategory(event.target.value)}>
                 <option value="">{c('choose')}</option>{categories.data.filter(row=>!helperConsent || !(row.sensitive||row.identity_hiding))
                   .map(row=><option key={row.category_id} value={row.category_id}>{categoryName(row,locale)}</option>)}
               </select></Field>}
@@ -284,7 +284,7 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
             <GeographicSelector value={location} onChange={value=>{setLocation(value);setSavedCodes({});}} legend={t('Incident location')} showReferences={false}/>
             <p>{t('Select the incident location independently of your residence.')}</p>
             {!canonical.district_code && <p>{t('Without a verified district, the report may require human review before assignment.')}</p>}
-            <Field label={t('Incident landmark or description')}><input maxLength={120} value={landmark} onChange={event=>setLandmark(event.target.value)}/></Field>
+            <Field label={t('Incident landmark or description')}><input id="complaint-location" maxLength={120} value={landmark} onChange={event=>setLandmark(event.target.value)}/></Field>
             {!helperConsent && !uploaded && <Field label={t('Optional private evidence (PNG, JPEG, PDF or WAV)')}>
               <input type="file" accept="image/png,image/jpeg,application/pdf,audio/wav" onChange={event=>setEvidence(event.target.files?.[0])}/>
             </Field>}
