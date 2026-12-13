@@ -23,11 +23,12 @@ export async function verifyRepair({page, request, browser}: Pick<PlaywrightTest
   await page.getByRole('link',{name:'Report New Grievance'}).click();
   await page.getByRole('button',{name:'Easy Mode',exact:true}).last().click();
   const complaint=page.getByRole('textbox',{name:'Describe the problem',exact:true});
-  await complaint.fill('The public water tap has been dry since last Tuesday.');
+  await complaint.fill('The public water tap has been dry for 3 days.');
   await page.getByLabel('Allow advisory analysis of this sample complaint').check();
   const advice=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/intake/draft', {timeout:30000});
   await page.getByRole('button',{name:/Analyze/}).click();
   expect((await advice).status()).toBe(200);
+  await expect(page.getByText(/Check these details.*for 3 days/)).toBeVisible();
   await page.getByLabel('Your clarification').fill('Please record that the tap is near the school entrance.');
   const clarified=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/intake/clarify');
   await page.getByRole('button',{name:'Update draft',exact:true}).click();
@@ -40,9 +41,9 @@ export async function verifyRepair({page, request, browser}: Pick<PlaywrightTest
   await page.getByRole('combobox',{name:'Suggested category',exact:true}).selectOption('C003');
   await page.getByLabel('Incident landmark or description').fill('Public tap by the school entrance');
   await page.getByRole('button',{name:'Normal Mode',exact:true}).click();
-  await expect(complaint).toHaveValue('The public water tap has been dry since last Tuesday.');
+  await expect(complaint).toHaveValue('The public water tap has been dry for 3 days.');
   await page.locator('.citizen-tools select').selectOption('hi');
-  await expect(page.locator('textarea[name=description]')).toHaveValue('The public water tap has been dry since last Tuesday.');
+  await expect(page.locator('textarea[name=description]')).toHaveValue('The public water tap has been dry for 3 days.');
   await page.locator('.citizen-tools select').selectOption('en');
   await page.getByRole('button',{name:'Continue',exact:true}).click();
   await expect(page.getByText('Original complaint',{exact:true})).toBeVisible();

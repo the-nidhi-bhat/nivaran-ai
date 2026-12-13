@@ -361,3 +361,14 @@ def test_repeated_index_loading_uses_cache(monkeypatch, tmp_path):
 def test_lexical_tokens_preserve_indic_vowels():
     from app.retrieval.query import _tokens
     assert _tokens("पाणी, पानी!") == ["पाणी", "पानी"]
+
+
+@pytest.mark.parametrize("query_text, passage", [
+    ("पानी की पाइपलाइन लीक है", "water leaking from pipeline"),
+    ("नाली जाम है", "blocked drain"),
+    ("कचरा उचलला नाही", "waste has not been collected"),
+])
+def test_local_lexical_expansion(query_text, passage):
+    scores = query._bm25_scores(query_text, [passage, "unrelated vehicle registration"])
+    assert scores[0] > 0
+    assert scores[1] == 0

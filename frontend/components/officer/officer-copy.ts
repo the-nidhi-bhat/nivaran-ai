@@ -2,6 +2,8 @@ import {commandCopy} from './command-copy';
 import {useLocale} from '@/lib/locale-context';
 
 const translations = {
+  "Automated dispatch": ["स्वचालित कार्य आवंटन", "स्वयंचलित काम वाटप"],
+  "ROUTINE DISPATCH": ["नियमित कार्य आवंटन", "नियमित काम वाटप"],
   "Overview": ["अवलोकन", "आढावा"],
   "Case queue": ["शिकायतों की सूची", "तक्रारींची यादी"],
   "Case detail": ["शिकायत का विवरण", "तक्रारीचा तपशील"],

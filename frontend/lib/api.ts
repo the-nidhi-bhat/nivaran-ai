@@ -109,10 +109,10 @@ export async function officerReviewDecision(grievance_id:string, decision:'appro
 export type IntakeStructuredExtraction={
   normalized_description?:string;
   extracted_facts?:string[]|Record<string,unknown>;
-  urgency?:string|number|null;
-  severity?:string|number|null;
-  affected_population?:string|number|null;
-  advisory_sentiment?:string|null;
+  urgency?:boolean;
+  severity?:boolean;
+  affected_population?:string[];
+  advisory_sentiment?:boolean;
   is_protected?:boolean;
 };
 export type IntakeCategorySuggestion={

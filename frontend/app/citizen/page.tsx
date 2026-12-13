@@ -38,6 +38,7 @@ async function restoreLocation(value: Codes, signal: AbortSignal) {
 function Report({token,expire,userId}:{token:string;expire:()=>void;userId:number}) {
   const {t,locale,date,easyMode,setEasyMode} = useCitizenPortalCopy();
   const c = citizenText(locale);
+  const languageIndex = langIndex[locale];
   const selectedDraft = useSearchParams().get('draft')?.toUpperCase() ?? '';
   const [stage,setStage] = useState<'input'|'review'|'confirm'|'receipt'>('input');
   const [description,setDescription] = useState('');
@@ -53,6 +54,7 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
   const [advice,setAdvice] = useState<IntakeDraftResponse>();
+  const facts = advice?.structured_extraction?.extracted_facts;
   const [answer,setAnswer] = useState('');
   const [analysis,setAnalysis] = useState(false);
   const [advisorConsent,setAdvisorConsent] = useState(false);
@@ -314,8 +316,13 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
             <p>{advice.structured_extraction?.normalized_description}</p>
             {advice.category_suggestion?.category_id && <p>{c('intakeCategory')} · {advice.category_suggestion.category_id} {advice.category_suggestion.abstention_reason}</p>}
             {!!advice.open_questions?.length && <ul>{advice.open_questions.map((question,index)=><li key={index}>{question}</li>)}</ul>}
-            {!!advice.missing_fields?.length && <p>{c('intakeMissing')} · {advice.missing_fields.join(', ')}</p>}
-            {advice.structured_extraction?.urgency != null && <p>{t('Suggested urgency')} · {String(advice.structured_extraction.urgency)}</p>}
+            {Array.isArray(facts) && facts.length > 0 && !advice.structured_extraction?.is_protected &&
+              <p><strong>{['Check these details','इन विवरणों को जांचें','हे तपशील तपासा'][languageIndex]}</strong> · {facts.join(' · ')}</p>}
+            {!!advice.missing_fields?.length && <p>{c('intakeMissing')} · {advice.missing_fields.map(field =>
+              field === 'broad_location' ? ['Incident location','घटना का स्थान','घटनेचे ठिकाण'][languageIndex] :
+              field === 'category_id' ? c('intakeCategory') : field).join(', ')}</p>}
+            {advice.structured_extraction?.urgency === true &&
+              <p>{t('Suggested urgency')} · {['Urgent','तत्काल','तातडीचे'][languageIndex]}</p>}
             {advice.editable_draft && <div><Button onClick={()=>{
               if (!original) setOriginal(description);
               if (advice.editable_draft?.description) setDescription(advice.editable_draft.description);

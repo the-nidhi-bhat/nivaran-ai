@@ -383,3 +383,24 @@ def test_mixed_waste_intent(service, monkeypatch, text, expected):
         assert draft["abstention_reason"] == "AMBIGUOUS" and "कचरा" in draft["open_questions"][0]
     if expected == "C010":
         assert draft["is_protected"]
+
+
+@pytest.mark.parametrize("language,text,duration,people", [
+    ("en", "Water pipe leaking for 3 days affecting 20 families", "for 3 days", "20 families"),
+    ("hi", "पानी ३ दिन से नहीं आया, २० परिवार प्रभावित", "३ दिन से", "२० परिवार"),
+    ("mr", "३ दिवसांपासून पाणी नाही, २० कुटुंबे प्रभावित", "३ दिवसांपासून", "२० कुटुंबे"),
+])
+def test_explicit_phrases(service, language, text, duration, people):
+    draft = service.build_structured_draft(IntakeInput(text, language))
+    assert duration in draft["extracted_facts"]
+    assert people in draft["affected_population"]
+
+
+def test_ambiguous_supply_and_conflicting_duration(service):
+    draft = service.build_structured_draft(IntakeInput("पाणी", "mr"))
+    assert draft["candidate_category_id"] is None
+    assert "गळतोय" in draft["open_questions"][0]
+    assert draft["abstention_reason"] == "AMBIGUOUS"
+    draft = service.build_structured_draft(IntakeInput("Pipe leaking for 3 days or for 5 days", "en"))
+    assert "How long has this issue lasted?" in draft["open_questions"]
+    assert "for 3 days" not in draft["extracted_facts"]

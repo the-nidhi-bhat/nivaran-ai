@@ -285,7 +285,7 @@ export default function OfficerCommandCenter() {
             {section === 'overview' && <>
               {(!summary || !orders || !insights) && <Skeleton label={t('Loading dashboard…')}/>}
               {(Boolean(summary?.error) || Boolean(orders?.error) || Boolean(insights?.error)) && <Alert error>{t('Some dashboard data could not be loaded.')}<Button onClick={refresh}>{t('Retry')}</Button></Alert>}
-              {next && <Button variant="primary" onClick={next.action}>
+              {next && <Button className="command-next" variant="primary" onClick={next.action}>
                 {{en:'Review next',hi:'अब जांचें',mr:'पुढे तपासा'}[locale]} · {t(next.label)} ({displayCount(next.value)}) →
               </Button>}
               <div className="command-metrics">{metrics.map(({label, value, Icon, action, tone}) => <button type="button" key={label}

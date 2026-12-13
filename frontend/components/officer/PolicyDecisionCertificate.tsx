@@ -34,7 +34,7 @@ export default function PolicyDecisionCertificate({event, workbench, department,
   const evidence = workbench?.completion_evidence.filter(item => item.work_order_id === event.work_order_id);
   return <Card title={t('Policy Decision Certificate')} id="policy-certificate-record">
     <div className="operation-flags">
-      <Badge tone={advisory ? 'amber' : 'blue'}>{t(advisory ? 'AI advisory only' : human ? 'Human decision' : event.actor_role === 'POLICY_ENGINE' ? 'Policy decision' : 'Recorded event')}</Badge>
+      <Badge tone={advisory ? 'amber' : 'blue'}>{t(event.actor_role === 'AI_SYSTEM' ? 'Automated dispatch' : advisory ? 'AI advisory only' : human ? 'Human decision' : event.actor_role === 'POLICY_ENGINE' ? 'Policy decision' : 'Recorded event')}</Badge>
       <Badge tone={chainValid ? 'green' : 'red'}>{t(chainValid ? 'Local chain verified' : 'Local chain verification failed')}</Badge>
     </div>
     <dl className="command-facts operation-facts">

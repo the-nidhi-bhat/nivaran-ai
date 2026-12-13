@@ -315,6 +315,34 @@ class IntakeService:
                 question = questions.get(language, "Was collection missed, or was waste dumped here?")
                 resolution.update(candidate_category_id=None, candidate_confidence=0.0,
                                   abstention_reason="AMBIGUOUS", open_questions=[question])
+        # Missing retrieval evidence also sets a conservative hold. Keep that
+        # hold intact while asking for details, never infer a location or role.
+        no_match = resolution.get("abstention_reason") == "INSUFFICIENT_INFORMATION"
+        if not has_prompt_injection and (not is_protected or no_match):
+            from app.intake.extract import extract_facts
+
+            phrases, questions = extract_facts(redacted, intake.language_hints, ask_location=False)
+            resolution["extracted_facts"] = list(dict.fromkeys([
+                *resolution.get("extracted_facts", []), *(fact.value for fact in phrases),
+            ]))
+            for fact in phrases:
+                if fact.field == "affected_population":
+                    resolution["affected_population"] = [fact.value]
+            if questions:
+                resolution["open_questions"] = list(dict.fromkeys([
+                    *resolution.get("open_questions", []), *questions,
+                ]))
+            if redacted.casefold().strip(" .!?।") in {
+                "water", "water issue", "water problem", "पानी", "पाणी", "पानी की समस्या", "पाण्याची समस्या",
+            }:
+                hints = intake.language_hints
+                language = hints if isinstance(hints, str) else next(iter(hints or ()), "en")
+                question = {
+                    "hi": "क्या पाइप लीक हो रहा है, पानी नहीं आ रहा है या पानी गंदा है?",
+                    "mr": "पाइप गळतोय, पाणी येत नाही की पाणी दूषित आहे?",
+                }.get(language, "Is a pipe leaking, is supply interrupted, or is the water dirty?")
+                resolution.update(candidate_category_id=None, candidate_confidence=0.0,
+                                  abstention_reason="AMBIGUOUS", open_questions=[question])
         candidate_category_id = resolution.get("candidate_category_id")
         raw_score = resolution.get("candidate_confidence", 0.0)
         candidate_confidence = raw_score

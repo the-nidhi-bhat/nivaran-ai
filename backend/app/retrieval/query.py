@@ -62,6 +62,20 @@ _QUERY_TERMS = {
     "kachra": "litter",
     "पशुवैद्य": "veterinary",
     "pashu": "veterinary",
+    "पाणी": "water", "पानी": "water", "पाण्याच्या": "water",
+    "पाइप": "pipe", "पाईप": "pipe", "पाइपलाइन": "pipeline",
+    "गळती": "leaking", "लीक": "leaking", "leakage": "leaking",
+    "गटार": "drain", "नाली": "drain", "नाला": "drain",
+    "तुंबले": "blocked", "जाम": "blocked",
+    "बदबू": "smell", "दुर्गंधी": "smell",
+    "खड्डे": "pothole", "गड्ढे": "pothole", "potholes": "pothole",
+    "सड़क": "road", "रस्त्यावर": "road", "रस्ता": "road",
+    "दिवा": "streetlight", "स्ट्रीट": "street", "लाइट": "light",
+    "streetlight": "streetlights", "garbage": "waste",
+    "उचलला": "collected", "उठाया": "collected",
+    "नळाला": "supply", "नल": "supply", "पुरवठा": "supply",
+    "आपूर्ति": "supply", "अनियमित": "irregular",
+
 }
 
 
@@ -69,6 +83,14 @@ def _bm25_scores(query: str, passages: list[str], *, k1: float = 1.5, b: float =
     """Return Okapi BM25 scores; tokens preserve Unicode scripts."""
     query_terms = set(_tokens(query))
     query_terms.update(_QUERY_TERMS[token] for token in tuple(query_terms) if token in _QUERY_TERMS)
+    # Local lexical expansion only. Keep the original script and score only
+    # actual corpus matches. Never inject a category ID or relax thresholds.
+    if {"street", "light"} <= query_terms or "streetlight" in query_terms:
+        query_terms.update(("streetlight", "streetlights"))
+        if "बंद" in query_terms:
+            query_terms.update(("switched", "off"))
+    if "कचरा" in query_terms and "collected" in query_terms:
+        query_terms.update(("waste", "collection"))
     documents = [_tokens(passage) for passage in passages]
     if not query_terms or not documents:
         return [0.0] * len(documents)
