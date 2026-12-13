@@ -545,7 +545,7 @@ def officer_workbench(
         "effective_category_id": row["effective_category_id"] or row["category_id"],
         "category_name": row["category"],
         "department_id": row["department_id"],
-        "broad_location": row["broad_location"],
+        "broad_location": "[PROTECTED]" if protected else row["broad_location"],
         "description_redacted": (
             "[IDENTITY-PROTECTED]" if row["identity_hiding"]
             else "[PROTECTED]" if row["protected_disclosure_review"]

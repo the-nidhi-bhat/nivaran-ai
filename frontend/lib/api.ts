@@ -16,7 +16,7 @@ export async function request<T>(path:string, opts:RequestInit={}):Promise<T>{
 export function jsonRequest(method:string, body:unknown, token?:string):RequestInit{
   return {method,headers:{'Content-Type':'application/json',...(token?{'X-Citizen-Token':token}:{})},body:JSON.stringify(body)};
 }
-export type OfficerCase={grievance_id:string;description_redacted:string;category_id:string;broad_location:string;status:string;department_id:string|null;created_at:string;due_at?:string|null;sensitive:number;identity_hiding:number};
+export type OfficerCase={grievance_id:string;description_redacted:string;category_id:string;broad_location:string;status:string;department_id:string|null;created_at:string;due_at?:string|null;sensitive:number;identity_hiding:number;protected_disclosure_review?:number|boolean};
 export type WorkOrder={work_order_id:string;grievance_id:string;department_id:string;state:string;idempotency_key:string;completion_note?:string|null;officer_verified:number;completed_at?:string|null;created_at:string};
 export type OfficerQueue={cases:OfficerCase[];work_orders:WorkOrder[]};
 export type IncidentCandidate={candidate_key:string;category_id:string;broad_location:string;grievance_ids:string[];count:number;status:string;reason:string};

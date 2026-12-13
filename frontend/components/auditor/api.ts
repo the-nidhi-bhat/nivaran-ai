@@ -11,7 +11,7 @@ export type CaseLedger = DecisionTrail;
 export type Notifications = {notifications: Notification[]};
 
 export const encoded = encodeURIComponent;
-export const locked = (row: OfficerCase) => Boolean(row.sensitive || row.identity_hiding);
+export const locked = (row: OfficerCase) => Boolean(row.sensitive || row.identity_hiding || row.protected_disclosure_review);
 export const pathForCase = (id: string) => '/api/trust/cases/' + encoded(id);
 export const read = <T>(token: string, path: string, signal: AbortSignal) =>
   request<T>(path, {signal, headers: {Authorization: `Bearer ${token}`}});

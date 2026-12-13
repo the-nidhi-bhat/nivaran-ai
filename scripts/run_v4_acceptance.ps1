@@ -104,10 +104,10 @@ try {
     $env:E2E_BASE_URL = "http://127.0.0.1:3100"
     $env:E2E_API_URL = "http://127.0.0.1:8124"
     $suiteGroups = @(
+        [pscustomobject]@{ Name = "lifecycle"; Spec = "e2e/lifecycle.spec.ts" },
         [pscustomobject]@{ Name = "phase1"; Spec = "e2e/phase1-account-geography.spec.ts" },
         [pscustomobject]@{ Name = "citizen-phase2"; Spec = "e2e/citizen-phase2.spec.ts" },
         [pscustomobject]@{ Name = "citizen-preview"; Spec = "e2e/citizen-preview.spec.ts" },
-        [pscustomobject]@{ Name = "lifecycle"; Spec = "e2e/lifecycle.spec.ts" },
         [pscustomobject]@{ Name = "regional"; Spec = "e2e/regional-admin.spec.ts" },
         [pscustomobject]@{ Name = "auditor"; Spec = "e2e/auditor.spec.ts" },
         [pscustomobject]@{ Name = "accessibility"; Spec = "e2e/accessibility.spec.ts" }

@@ -15,7 +15,7 @@ import {categoryName} from '@/lib/category-name';
 import {caseId, casePath, citizenRead, citizenWrite, type CitizenCase} from '@/lib/citizen-portal';
 import {geoKinds, incidentFields, resolveGeography, searchGeography, type GeographicSelection} from '@/lib/geography';
 import SaathiPanel from '@/components/citizen/SaathiPanel';
-import {deleteDraft, listDrafts, saveDraft, type OfflineDraft} from '@/lib/offline';
+import {deleteDraft, listDrafts, privateDraftText, saveDraft, type OfflineDraft} from '@/lib/offline';
 
 type Codes = Pick<CitizenCase,'district_code'|'subdistrict_code'|'locality_code'>;
 const idempotency = () => ({request_id:crypto.randomUUID(),request_secret:crypto.randomUUID()});
@@ -78,8 +78,8 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
   const heading = useRef<HTMLHeadingElement>(null);
   const categories = useResource(useCallback((signal:AbortSignal)=>readCategories(signal),[categoryRetry]));
   const chosen = categories?.data?.find(item=>item.category_id===category);
-  const protectedCase = Boolean(chosen?.sensitive || chosen?.identity_hiding);
   const broad = landmark.trim() || locationText(location).slice(0,120);
+  const protectedCase = Boolean(chosen?.sensitive || chosen?.identity_hiding || privateDraftText(description,broad));
   const canonical = {...savedCodes,...incidentFields(location)};
   const valid = description.trim().length>=12 && Boolean(chosen) && broad.length>=2;
   const statusLabel = (status:string) => stages[status]?.[langIndex[locale]] ?? status;

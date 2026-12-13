@@ -2728,7 +2728,7 @@ def create_app(db_path=None,data_dir=None):
                             else row['description_redacted']
                         )
                         if row['grievance_id'] in review_ids else
-                        '[PROTECTED]' if row['sensitive'] or row['identity_hiding'] else
+                        '[PROTECTED]' if row['sensitive'] or row['identity_hiding'] or row['protected_disclosure_review'] else
                         row['description_redacted']
                     ),
                     'category_id': row['category_id'],
@@ -2741,7 +2741,6 @@ def create_app(db_path=None,data_dir=None):
                             row['sensitive'] or row['identity_hiding']
                             or row['protected_disclosure_review']
                         )
-                        or row['grievance_id'] in review_ids
                         else '[IDENTITY-PROTECTED]'
                         if row['identity_hiding']
                         else '[PROTECTED]'

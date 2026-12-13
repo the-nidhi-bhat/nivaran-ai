@@ -73,7 +73,7 @@ export async function readCaseSet(token: string, query: string, signal: AbortSig
   return [...unique.values()];
 }
 export function forOfficer(row: Grievance): OfficerCase {
-  return {...row, description_redacted: row.sensitive || row.identity_hiding ? '' : row.description_redacted,
+  return {...row, description_redacted: row.sensitive || row.identity_hiding || row.protected_disclosure_review ? '' : row.description_redacted,
     sensitive: Number(row.sensitive), identity_hiding: Number(row.identity_hiding)};
 }
 

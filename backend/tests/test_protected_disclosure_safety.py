@@ -198,6 +198,12 @@ def test_ambiguous_disclosure_persists_human_review_without_routine_dispatch(cli
             (gid,),
         ).fetchone()[0] == 0
 
+    queue = client.get("/api/officer/queue", headers=client.auditor_headers)
+    assert queue.status_code == 200
+    item = next(row for row in queue.json()["cases"] if row["grievance_id"] == gid)
+    assert item["description_redacted"] == "[PROTECTED]"
+    assert item["broad_location"] == "[PROTECTED]"
+
 
 def test_agent_confirmation_uses_the_canonical_protected_policy(client):
     created = client.post(

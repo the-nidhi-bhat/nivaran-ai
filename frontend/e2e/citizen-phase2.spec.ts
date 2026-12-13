@@ -70,6 +70,12 @@ test('citizen phase 2 modules use recorded backend data end to end', async ({pag
   await page.getByLabel('Category').selectOption('C003');
   await page.getByLabel('Broad location').fill('School Lane');
   await context.setOffline(true);
+  const saveLocal = page.getByRole('button', {name: 'Save on this device'});
+  for (const text of ['तो रोज माझा पाठलाग करतो.', 'वह हर शाम मेरा पीछा करता है।', 'Private contact person@example.test']) {
+    await page.getByLabel('Description').fill(text);
+    await expect(saveLocal).toBeDisabled();
+  }
+  await page.getByLabel('Description').fill('Synthetic offline draft about a blocked drain near the school gate.');
   await expect(page.getByText(/Device offline/)).toBeVisible();
   await page.getByRole('button', {name: 'Save on this device'}).click();
   await expect(page.getByText('Draft saved on this device. Submission is still pending.')).toBeVisible();

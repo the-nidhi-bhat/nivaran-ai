@@ -407,11 +407,11 @@ def regional_admin_grievances(
             if needle in str(row["grievance_id"]).casefold()
             or needle in str(row["category_id"]).casefold()
             or needle in str(row["status"]).casefold()
-            or needle in str(row["broad_location"]).casefold()
             or (
                 not row["sensitive"] and not row["identity_hiding"]
                 and not row["protected_disclosure_review"]
-                and needle in str(row["description_redacted"]).casefold()
+                and (needle in str(row["description_redacted"]).casefold()
+                     or needle in str(row["broad_location"]).casefold())
             )
         ]
     cases.sort(key=lambda row: row["created_at"] or "", reverse=True)
@@ -429,7 +429,7 @@ def regional_admin_grievances(
                 "category_id": row["category_id"],
                 "department_id": row["department_id"],
                 "status": row["status"],
-                "broad_location": row["broad_location"],
+                "broad_location": "[PROTECTED]" if protected else row["broad_location"],
                 "description_redacted": (
                     "[IDENTITY-PROTECTED]" if row["identity_hiding"]
                     else "[PROTECTED]" if protected
