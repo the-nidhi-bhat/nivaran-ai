@@ -291,10 +291,13 @@ class IntakeService:
         elif not has_prompt_injection and (
             resolution.get("abstention_reason") == "INSUFFICIENT_INFORMATION"
             or (source_mode == "lexical_fallback" and not is_protected
-                and resolution.get("abstention_reason") == "LOW_CONFIDENCE")
+                and resolution.get("abstention_reason") == "LOW_CONFIDENCE"
+                and any("\u0900" <= char <= "\u097f" for char in redacted)
+                and not resolution.get("candidate_confidence"))
         ):
             # BM25 is a ranking signal, never a probability. Preserve the
-            # existing rule-based suggestion when lexical results agree.
+            # Devanagari fallback only for unscored translated lexical matches.
+            # A measured low score or a conflicting match must still abstain.
             routine = _deterministic_multilingual_match(redacted, master)
             if (routine and routine not in protected_cat_ids
                     and resolution.get("candidate_category_id") in (None, routine)):
