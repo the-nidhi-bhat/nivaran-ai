@@ -233,3 +233,25 @@ def test_private_validation_error_omits_rejected_value(client):
     assert "synthetic-short" not in response.text
     assert response.json()["detail"][0]["loc"] == ["body", "request_secret"]
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_concurrent_confirmation_dispatches_once(client):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from app.db import connect
+
+    case = new_grievance(client)
+    gid = case["grievance_id"]
+    barrier = Barrier(2)
+
+    def confirm_once(_):
+        barrier.wait(timeout=10)
+        return client.post(f"/api/grievances/{gid}/confirm",
+                           json={"citizen_token": case["citizen_token"]}).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(confirm_once, range(2))) == [200, 409]
+    with connect(client.app.state.db_path) as con:
+        assert con.execute("SELECT count(*) FROM work_orders WHERE grievance_id=?", (gid,)).fetchone()[0] == 1
+        assert con.execute("""SELECT count(*) FROM audit_events WHERE grievance_id=?
+            AND actor='AI_SYSTEM' AND action='ROUTINE_DISPATCH'""", (gid,)).fetchone()[0] == 1

@@ -1861,9 +1861,15 @@ def create_app(db_path=None,data_dir=None):
                                 "Incident geography changed before routing; retry confirmation for human review",
                             ) from exc
                         raise
-                    con.execute('''INSERT OR IGNORE INTO work_orders(work_order_id,grievance_id,department_id,state,idempotency_key,created_at)
-                            VALUES (?,?,?,?,?,?)''',
-                            (str(uuid.uuid4()),gid,effective_policy['responsible_department_id'],'CREATED',f'initial-route:{gid}',timestamp()))
+                    if effective_policy['auto_resolution_allowed']:
+                        from .agents.routine_dispatch import dispatch
+                        if dispatch(con, gid, validated_scope):
+                            log(con, gid, 'AI_SYSTEM', 'ROUTINE_DISPATCH', 'WORK_ORDER_VERIFIED',
+                                'Local work order created and checked against confirmed scope and department.')
+                    else:
+                        con.execute('''INSERT OR IGNORE INTO work_orders(work_order_id,grievance_id,department_id,state,idempotency_key,created_at)
+                                VALUES (?,?,?,?,?,?)''',
+                                (str(uuid.uuid4()),gid,effective_policy['responsible_department_id'],'CREATED',f'initial-route:{gid}',timestamp()))
                 log(con,gid,'POLICY_ENGINE','POLICY_GATE',policy_rule,
                     'Incident geography is not eligible for routine routing; restricted review required.'
                     if geography_issue else
