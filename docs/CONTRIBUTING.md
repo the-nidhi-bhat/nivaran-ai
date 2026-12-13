@@ -36,17 +36,63 @@ evidence-based, and compatible with the existing `/api/...` contract.
 
 ## Local checks
 
-Use the repository's existing environments where possible. From PowerShell
-at the repository root:
+Mirror CI (`.github/workflows/tests.yml`) from a clean checkout. Use the
+Windows `py` launcher with Python 3.11 (`py -3.11 --version`); CI runs
+3.12 on Ubuntu, and 3.11 is the verified local convention for this
+repository (there is no committed `.venv`; do not assume one exists).
+From PowerShell at the repository root:
 
 ```powershell
-$env:PYTHONPATH = (Join-Path (Get-Location) "backend")
+# 1. Install backend test dependencies (as CI does).
+py -3.11 -m pip install -r backend\requirements.txt
+
+# Validate original synthetic data and join keys (as in CI).
+py -3.11 scripts/check_data.py
+
+# 2. Build the CI synthetic geography fixture in TEMP by extracting the
+#    exact fixture script from .github/workflows/tests.yml.
+$fixtureDir = Join-Path $env:TEMP "nivaran-ci-fixture"
+New-Item -ItemType Directory -Force $fixtureDir | Out-Null
+$fixturePath = Join-Path $fixtureDir "ci-geography.sqlite3"
+$yml = Get-Content .github\workflows\tests.yml -Raw
+$start = $yml.IndexOf("<<'PY'") + 6
+$end = $yml.IndexOf("`n          PY", $start)
+$script = $yml.Substring($start, $end - $start)
+$lines = $script -split "`n" | ForEach-Object {
+  if ($_.StartsWith("          ")) { $_.Substring(10) } else { $_ }
+}
+$env:CI_FIXTURE_PATH = $fixturePath
+$code = ($lines -join "`n").Replace(
+  '".ci-geography.sqlite3"',
+  "__import__('os').environ['CI_FIXTURE_PATH']"
+)
+$builderPath = Join-Path $fixtureDir "build_ci_fixture.py"
+Set-Content -Path $builderPath -Value $code -Encoding utf8
+py -3.11 $builderPath
+
+# 3. Geography tests run WITHOUT the NATIONAL_DB_PATH override
+#    (synthetic demo snapshot mode), exactly as in CI.
+$env:PYTHONPATH = "backend"
+Remove-Item Env:NATIONAL_DB_PATH -ErrorAction SilentlyContinue
+py -3.11 -m pytest backend\tests\test_geography.py -q
+
+# 4. Main suite runs WITH the CI fixture and offline provider settings.
+$env:NATIONAL_DB_PATH = $fixturePath
 $env:NIVARAN_LLM_PROVIDER = "none"
 $env:NIVARAN_USE_E5 = "0"
 $env:HF_HUB_OFFLINE = "1"
 $env:TRANSFORMERS_OFFLINE = "1"
-.\.venv\Scripts\python.exe -m pytest backend\tests -q --tb=short
+$env:OMP_NUM_THREADS = "2"
+$env:MKL_NUM_THREADS = "2"
+py -3.11 -m pytest backend\tests --ignore=backend\tests\test_geography.py -q
 
+# Honest data audit (as in CI, after the main suite).
+py -3.11 evals/data_audit.py
+```
+
+Frontend checks remain separate:
+
+```powershell
 Push-Location frontend
 npm run lint
 npm run typecheck

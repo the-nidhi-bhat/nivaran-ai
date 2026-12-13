@@ -125,6 +125,8 @@ Confirm:
 An authenticated owner may confirm with an empty body; anonymous legacy cases must continue to provide `citizen_token`. Citizen tracking uses `X-Citizen-Token` header; **do not put tokens in URL query parameters, logs or public screenshots**.
 When the case was created by an authenticated citizen account, that same account session proves ownership for confirm, tracking, and feedback. A tracking token cannot override a different account owner. For legacy unowned records, continue to use the tracking token.
 
+Filing sufficiency (FR-2): draft creation and PATCH responses additively include `filing_sufficiency` (`SUFFICIENT` | `INSUFFICIENT`), `filing_ambiguity` (`NONE` | `SAFETY` | `ROUTINE_CATEGORY`), `clarification_required`, and `clarification_reasons`. `SAFETY` means the protected-disclosure detector is uncertain without a match; it is informational at draft level and enforcement is the protected precedence at confirm. Confirm recomputes protection and sufficiency from the stored description and selected category, never from client-supplied flags or confidence. Precedence is: protected/safety-ambiguous → `HUMAN_REVIEW` with no work order (`PROTECTED_DISCLOSURE_UNCERTAIN` where applicable); otherwise insufficient or routine-category-ambiguous → HTTP 422 `{"detail": {"reason": "INSUFFICIENT_INFORMATION_FOR_ROUTING"}}` or `{"detail": {"reason": "CATEGORY_AMBIGUOUS_FOR_ROUTING"}}`, and the case remains `DRAFT`, editable via PATCH and re-confirmable; otherwise unresolved/quarantined geography → `HUMAN_REVIEW`; otherwise sensitive/identity policy → `HUMAN_REVIEW`; otherwise routine `ASSIGNED` with a work order. These fields are additive; no existing draft/PATCH/confirm fields are removed or renamed.
+
 Feedback:
 ```json
 {"citizen_token":"SECRET_PRIVATE_TOKEN","fixed":false,"note":"Water is still unavailable."}
@@ -223,7 +225,7 @@ Most list routes return `{<key>: [...], pagination}` and detail routes return th
 
 `hierarchy` returns `resolution: "resolved"` with a `region > district > subdistrict > locality` chain, or HTTP 200 with `resolution: "ambiguous"` / `"empty_page"` and `results` when it cannot identify exactly one match. It never guesses a parent. Missing locations return 404.
 
-`validate-incident-location` is advisory and always returns HTTP 200. It reports `valid`, `operationally_authorized` (always `false`), `supporting_records`, and a `reason` such as `ADMINISTRATIVE_MATCH`, `UNKNOWN_LOCATION`, `QUARANTINED`, or `DISTRICT_UNRESOLVED_OR_MISMATCH`. It must not be used as authorization to act.
+`validate-incident-location` is advisory. When a geography snapshot is available it returns HTTP 200 reporting `valid`, `operationally_authorized` (always `false`), `supporting_records`, and a `reason` such as `ADMINISTRATIVE_MATCH`, `UNKNOWN_LOCATION`, `QUARANTINED`, or `DISTRICT_UNRESOLVED_OR_MISMATCH`. When the configured snapshot is unavailable or invalid it returns 503 and never falls back to demo data (see the override rules above). It must not be used as authorization to act.
 
 Errors: 404 for unknown entity codes or locations, 422 for invalid pagination or search/PIN input on the routes that accept them, and 503 when the snapshot is unavailable.
 
