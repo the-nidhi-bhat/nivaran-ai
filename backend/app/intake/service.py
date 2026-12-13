@@ -288,9 +288,16 @@ class IntakeService:
         elif classifier_result and classifier_result.get("is_protected"):
             is_protected = True
             resolution["abstention_reason"] = "SENSITIVE_HUMAN_ONLY"
-        elif resolution.get("abstention_reason") == "INSUFFICIENT_INFORMATION" and not has_prompt_injection:
+        elif not has_prompt_injection and (
+            resolution.get("abstention_reason") == "INSUFFICIENT_INFORMATION"
+            or (source_mode == "lexical_fallback" and not is_protected
+                and resolution.get("abstention_reason") == "LOW_CONFIDENCE")
+        ):
+            # BM25 is a ranking signal, never a probability. Preserve the
+            # existing rule-based suggestion when lexical results agree.
             routine = _deterministic_multilingual_match(redacted, master)
-            if routine and routine not in protected_cat_ids:
+            if (routine and routine not in protected_cat_ids
+                    and resolution.get("candidate_category_id") in (None, routine)):
                 is_protected = False
                 resolution.update(candidate_category_id=routine, candidate_confidence=0.88, abstention_reason=None)
         # A waste noun alone cannot distinguish missed collection from open dumping.
