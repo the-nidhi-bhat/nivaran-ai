@@ -12,9 +12,9 @@
 | A8 | Synthetic and full geography compatibility | BLOCKED | 0dcc61e | Synthetic fixture and 25 lifecycle tests pass | A3 | Authorized full asset unavailable locally |
 | A9 | Routine filing precision | PASS | 0dcc61e | Routine safety-word case remains ASSIGNED | A6 | — |
 | A10 | Backend authentication and lifecycle integration | IN_PROGRESS | 0dcc61e | Account, auth, security and protected delegation suite passed | A3-A9 | Broader citizen-officer-citizen rerun pending |
-| B1 | Hardware and resource check | NOT STARTED | — | — | Laptop | — |
-| B2 | Cached model benchmarking | NOT STARTED | — | — | B1 | CPU-only |
-| B3 | GPU acceleration investigation | NOT STARTED | — | — | B1 | Separate environment |
+| B1 | Hardware and resource check | PASS | 18f9c46 | RTX 3050 6144 MiB detected; i5-13420H/12 logical CPUs; PyTorch 2.15.0+cpu | Laptop | Active environment remains CPU-only |
+| B2 | Cached model benchmarking | BLOCKED | 18f9c46 | Existing 0.5B/1.5B/Qwen/E5/Whisper evidence documented | B1 | Heavy inference resource gate not cleared |
+| B3 | GPU acceleration investigation | BLOCKED | 18f9c46 | RTX hardware detected; torch.cuda.is_available=false | B1 | Requires separate environment/no package break |
 | B4 | Classification accuracy and F1 | NOT STARTED | — | — | B2 | Independent fixtures |
 | B5 | Structured extraction | NOT STARTED | — | — | B4 | — |
 | B6 | Contextual clarification | NOT STARTED | — | — | B5 | — |
