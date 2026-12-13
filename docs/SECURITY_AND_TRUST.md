@@ -172,3 +172,7 @@ absent. The AI_SYSTEM certificate identifies automated dispatch. It supplies
 no physical evidence or officer assertion. Protected cases do not enter this
 tool. Local trace metadata distinguishes the dispatch engine and records no
 complaint text. The standard resumable graph remains advisory.
+
+## Disclosure holds
+
+Delegation authorizes a review decision. Protected location masking still applies. The Setu local draft filter checks for recognizable private text before writing to IndexedDB. It can miss private details and can reject harmless text. Local drafts are unencrypted. Use synthetic demonstration data only.

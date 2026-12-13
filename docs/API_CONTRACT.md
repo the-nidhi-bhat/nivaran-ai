@@ -356,3 +356,7 @@ a clarification question. These hints never populate geographic scope or
 authorize action. Trust Trail actor_role now preserves AI_SYSTEM for routine
 dispatch. The audit includes the verified work order ID under the existing
 case access rules.
+
+## Disclosure holds
+
+A protected_disclosure_review hold applies even if the selected category is routine. Staff queue and workbench results mask protected landmarks, including for delegated reviewers. Regional records suppress protected locality and exclude it from search. Auditor summaries withhold the original held description.

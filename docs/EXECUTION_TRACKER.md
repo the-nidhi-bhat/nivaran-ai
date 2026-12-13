@@ -5,7 +5,7 @@ and the verified candidate. PASS is limited to the stated evidence and scope.
 Earlier revision references are historical evidence. The independent evaluator
 materials were not consulted. See the [local guide](FOUR_ROLE_DEMO.md).
 
-7 BLOCKED · 13 IN_PROGRESS · 2 NOT STARTED · 30 PASS
+7 BLOCKED · 12 IN_PROGRESS · 2 NOT STARTED · 31 PASS
 
 
 | ID | Checkpoint | Status | Implementation commit | Acceptance evidence | Dependencies | Limitation |
@@ -50,7 +50,7 @@ materials were not consulted. See the [local guide](FOUR_ROLE_DEMO.md).
 | D8 | Keyboard, accessibility and validation states | IN_PROGRESS | 0eed2b5 | Four axe scans clean, 390px width, multilingual forms and Escape dialog checks | D7 | Full keyboard and assistive technology review incomplete |
 | D9 | Offline reconnect and draft ownership | PASS | 0eed2b5 | citizen-phase2.spec.ts disconnect, reconnect, acknowledgement, owner scope and replay | D6-D8 | Synthetic local drafts |
 | D10 | Routine citizen-officer-citizen demo | PASS | 0eed2b5 | verified-repair.ts UI submission, evidence download, denial for other user and CLOSED readback | A-B | Synthetic water complaint |
-| D11 | Protected multilingual human-review demo | IN_PROGRESS | 0eed2b5 | Delegated protected review in officer check, multilingual disclosure separately tested | A-B | Combined multilingual protected browser journey pending |
+| D11 | Protected multilingual human-review demo | PASS | 3e949c0 | Hindi and Marathi routine-category filings held for authorized departmental review in Chromium | A-B | Synthetic keyboard input only |
 | D12 | Duplicate incident and SLA demo | PASS | 0eed2b5 | Officer intelligence and regional coordination exercise incident identity, SLA scan and repeat | C | Semantic discovery quality remains C6-C7 |
 | D13 | ProofLock dispute and reopening demo | PASS | 0eed2b5 | Two verified-repair scenarios require REOPENED, distinct corrective order and CLOSED | A10 | Officer and regional clearance paths |
 | D14 | Setu and Saathi consent demo | PASS | 0eed2b5 | Setu reconnect and Saathi helper draft with 403 on helper confirmation | D9-D10 | Voice fallback only |
@@ -68,7 +68,7 @@ materials were not consulted. See the [local guide](FOUR_ROLE_DEMO.md).
 | Official capability | Local evidence | Limit |
 |---|---|---|
 | Conversational intake | B4–B7, citizen-preview.spec.ts, test_intake_service.py | Editable text, assisted filing and voice fallback. No speech accuracy claim |
-| Safety and policy | A4–A10, D3–D7, D11, test_api.py | Protected workflow requires delegation. Combined multilingual review still open |
+| Safety and policy | A4–A10, D3–D7, D11, test_api.py | Protected workflow requires delegation. Hindi and Marathi browser scenarios passed |
 | Vector case memory | C1–C5, test_retrieval.py, scripts/measure_intake.py | Local BM25 works. No live vector quality claim |
 | Duplicate grouping | C6–C7, regional-admin.spec.ts and officer-v4/check.cjs | Manual coordination preserves member IDs. Semantic accuracy pending |
 | Predictive intelligence | C8–C9, D12, scripts/evaluate_sla_history.py | Deadline rules remain active. Empirical alternative did not improve on baseline |

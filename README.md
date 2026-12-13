@@ -111,7 +111,7 @@ Model output is advisory; it cannot set authoritative categories, route work, cl
 
 ## Verified engineering
 
-- **16** Playwright checks passed across fresh, isolated portal fixtures.
+- The Playwright suite now includes a Hindi and Marathi delegated review scenario alongside the 16 earlier checks. See the [tracker](docs/EXECUTION_TRACKER.md) for evidence.
 - Automated accessibility scans ran on **all four portals**.
 - The standard frontend production build passed and generated **23 pages**.
 - Role, ownership, jurisdiction, protected-case, and citizen-confirmation boundaries are enforced server-side.
