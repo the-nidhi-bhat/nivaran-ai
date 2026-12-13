@@ -24,6 +24,8 @@ import uvicorn
 
 _create_geography_snapshot(geography)
 with sqlite3.connect(geography) as con:
+    # Keep the Nanded region on page two of the alphabetical pagination exercise.
+    con.execute("UPDATE regions SET name_en='Alternate demo region' WHERE official_code='R002'")
     for table, name in [('regions', 'Maharashtra'), ('districts', 'Nanded'), ('subdistricts', 'Nanded Taluka'), ('localities', 'Nanded Town')]:
         con.execute(f'UPDATE {table} SET name_en=? WHERE geo_id=(SELECT min(geo_id) FROM {table})', (name,))
 password = secrets.token_urlsafe(32)

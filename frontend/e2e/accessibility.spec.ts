@@ -13,13 +13,22 @@ test.skip(!fixture, 'Run with the isolated synthetic FastAPI fixture.');
 test.use({trace: 'off', screenshot: 'off', video: 'off', actionTimeout: 15000});
 
 async function login(page: Page, username: string, password: string, destination: string, dashboardPath: string) {
+  await page.goto('/');
+  const portal = destination.split('/')[1];
+  await page.locator(`.portal-picker a[href="/login?portal=${portal}"]`).click();
+  await expect(page.getByRole('link', {name: 'Change portal'})).toBeVisible();
+  await expect(page).toHaveURL('/login?portal=' + portal);
+  await page.screenshot({path: test.info().outputPath(portal + '-login.png')});
+  if (portal !== 'citizen') {
+    await expect(page.getByText(/Staff accounts are provisioned/)).toBeVisible();
+    await expect(page.locator('.account-main a[href="/register"]')).toHaveCount(0);
+  }
+  await page.getByLabel('Username or email').fill(username);
+  await page.getByLabel('Password', {exact: true}).fill(password);
   const dashboardLoaded = page.waitForResponse(response => {
     const url = new URL(response.url());
     return url.origin === api && url.pathname === dashboardPath;
   });
-  await page.goto('/login');
-  await page.getByLabel('Username or email').fill(username);
-  await page.getByLabel('Password', {exact: true}).fill(password);
   await page.getByRole('button', {name: 'Sign in', exact: true}).click();
   await expect(page).toHaveURL(destination);
   expect((await dashboardLoaded).status()).toBe(200);
@@ -54,9 +63,19 @@ test('all four role portals have no critical or serious axe violations', async (
   ];
   const findings: Array<{portal: string; violations: Array<{id: string; impact: string | null; description: string; targets: string[]}>}> = [];
 
+  for (const [name, path] of Object.entries({landing: '/', login: '/login', register: '/register'})) {
+    await page.goto(path, {waitUntil: 'networkidle'});
+    await page.screenshot({path: test.info().outputPath(name + '.png')});
+  }
   for (const portal of portals) {
     const portalPage = portal.name === 'citizen' ? page : await context.newPage();
     await login(portalPage, portal.username, portal.name === 'auditor' ? password : fixture!.password, portal.path, portal.apiPath);
+    await portalPage.waitForLoadState('networkidle');
+    await portalPage.screenshot({path: test.info().outputPath(portal.name + '.png')});
+    await portalPage.setViewportSize({width: 390, height: 844});
+    await portalPage.screenshot({path: test.info().outputPath(portal.name + '-mobile.png')});
+    expect(await portalPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await portalPage.setViewportSize({width: 1280, height: 720});
     const results = await new AxeBuilder({page: portalPage})
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .analyze();

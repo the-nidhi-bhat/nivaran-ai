@@ -48,7 +48,7 @@ function Chart({title, id, values}: {title: string; id: string; values: Array<[s
   const max = Math.max(1, ...values.map(([, value]) => value));
   return <Card title={t(title)} id={id}>
     {values.length ? <ul className="admin-chart">{values.map(([label, value]) => <li key={label}>
-      <span>{t(label)}</span><meter aria-label={t(label)} min={0} max={max} value={value}/><strong className={value === undefined ? 'admin-unknown' : undefined}>{count(value)}</strong>
+      <span>{title === 'Grievance status' ? <CaseStatus status={label}/> : t(label)}</span><meter aria-label={t(label)} min={0} max={max} value={value}/><strong className={value === undefined ? 'admin-unknown' : undefined}>{count(value)}</strong>
     </li>)}</ul> : <EmptyState>{t('No records found.')}</EmptyState>}
   </Card>;
 }
