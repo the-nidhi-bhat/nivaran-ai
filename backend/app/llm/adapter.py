@@ -14,7 +14,7 @@ import threading
 import time
 import unicodedata
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, Protocol
 
 _ALLOWED_PRIORITIES = {"CRITICAL", "HIGH", "MEDIUM", "LOW"}
 _ALLOWED_SENTIMENTS = {"negative", "neutral", "positive", "distressed", "angry", "urgent"}
@@ -42,44 +42,6 @@ def _category_labels(data_dir: str | None = None) -> dict[str, str]:
 
 def _load_allowed_categories(data_dir: str | None = None) -> set[str]:
     return set(_category_labels(data_dir))
-
-
-def _category_output_status(data: dict[str, Any] | None, allowed_categories: set[str]) -> str:
-    if not isinstance(data, dict):
-        return "invalid_json"
-    category = data.get("category_id") or data.get("category")
-    if category is None:
-        return "abstained" if "category_id" in data or "category" in data else "missing"
-    if not isinstance(category, str):
-        return "invalid_type"
-    if not category.strip():
-        return "abstained"
-    if category.strip().upper() in allowed_categories:
-        return "valid"
-    return "invalid_identifier"
-
-
-def _native_response_schema(allowed_categories: set[str]) -> dict[str, Any]:
-    return {
-        "type": "object",
-        "properties": {
-            "category_id": {"enum": [*sorted(allowed_categories), None]},
-            "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
-            "priority": {"enum": [*sorted(_ALLOWED_PRIORITIES), None]},
-            "sentiment": {"enum": [*sorted(_ALLOWED_SENTIMENTS), None]},
-            "summary": {"type": ["string", "null"]},
-            "missing_information": {"type": "array", "items": {"type": "string"}},
-            "clarifying_questions": {"type": "array", "items": {"type": "string"}},
-            "location_hint": {"type": ["string", "null"]},
-            "issue_type": {"type": ["string", "null"]},
-            "multiple_issues": {"type": ["boolean", "null"]},
-            "issues": {"type": "array", "items": {"type": "string"}},
-            "detected_language": {"enum": ["en", "hi", "mr", "mixed", "unknown", None]},
-            "risk_flags": {"type": "array", "items": {"type": "string"}},
-        },
-        "required": ["category_id"],
-        "additionalProperties": False,
-    }
 
 
 @dataclass
@@ -327,6 +289,13 @@ def _ground_structured(structured: dict[str, Any], description: str, broad_locat
 
     out["grounding_applied"] = True
     return out
+class AdvisoryProvider(Protocol):
+    """Replacement boundary. Only validated advisory output reaches the caller."""
+
+    def analyze_grievance(self, description: str, language: str = "en",
+                          broad_location: str = "") -> LLMResult: ...
+
+
 class LLMAdapter:
     """Configurable, provider-independent LLM adapter."""
 

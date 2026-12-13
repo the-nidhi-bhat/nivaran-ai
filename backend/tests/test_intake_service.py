@@ -404,3 +404,25 @@ def test_ambiguous_supply_and_conflicting_duration(service):
     draft = service.build_structured_draft(IntakeInput("Pipe leaking for 3 days or for 5 days", "en"))
     assert "How long has this issue lasted?" in draft["open_questions"]
     assert "for 3 days" not in draft["extracted_facts"]
+
+
+@pytest.mark.parametrize("lang,text,part", [
+    ("hi", "पानी आ रहा है लेकिन पानी नहीं है", "अभी"),
+    ("mr", "पाणी नाही पण पाणी येत आहे", "अजूनही"),
+    ("en", "No water but supply restored", "still"),
+    ("mr", "कचरा आणि streetlight बंद", "प्रथम"),
+    ("hi", "कचरा और गड्ढे", "पहले"),
+    ("en", "Pothole and pipe leaking", "first"),
+    ("mr", "मदत करा", "सेवा"),
+])
+def test_clarification_intent(service, lang, text, part):
+    draft = service.build_structured_draft(IntakeInput(text, lang))
+    assert draft["candidate_category_id"] is None
+    assert part in draft["open_questions"][0]
+
+
+def test_mixed_quantity_conflict():
+    from app.intake.extract import extract_facts
+    facts, prompts = extract_facts("३ days or 72 hours, २ परिवार or 5 homes", "hi")
+    assert [f.value for f in facts] == ["३ days"]
+    assert len(prompts) == 1 and "परिवार" in prompts[0]
