@@ -119,6 +119,7 @@ class SyntheticTrial:
         self.failures = 0
         self.resume = 0
         self.attempts = 0
+        self.retry_at = 0
 
     def evaluate(self, index):
         if type(index) is not int or not 0 <= index < 90:
@@ -163,7 +164,17 @@ class SyntheticTrial:
                     if code != 200:
                         status = "http_"+str(code)
                         if code in (401,403,429):
-                            self.resume = time.monotonic()+60
+                            delay = 60
+                            if code == 429:
+                                from email.utils import parsedate_to_datetime
+                                value = getattr(response, "headers", {}).get("Retry-After", "")
+                                try:
+                                    delay = max(delay, int(value) if value.isdigit() else
+                                                parsedate_to_datetime(value).timestamp()-time.time())
+                                except (ValueError, TypeError, OverflowError):
+                                    pass
+                                self.retry_at = time.time()+delay
+                            self.resume = time.monotonic()+delay
                         if code < 500:
                             break
                     else:
@@ -197,7 +208,7 @@ class SyntheticTrial:
                     time.sleep(.4)
             self.failures = 0 if status == "validated" else self.failures+1
             if self.failures >= 3:
-                self.resume = time.monotonic()+60
+                self.resume = max(self.resume,time.monotonic()+60)
         latency = round((time.monotonic()-start)*1000)
         ok = status == "validated"
         trace("structured_validation", {"component":"trial","provider":self.provider,

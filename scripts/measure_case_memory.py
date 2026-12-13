@@ -8,6 +8,10 @@ from statistics import median
 from statistics import mean
 from unittest.mock import patch
 
+if __package__:
+    from .accept_models import peak_mb
+else:
+    from accept_models import peak_mb
 from app import insights
 from app.retrieval import index, query
 
@@ -48,6 +52,7 @@ def retrieval(strategy="bm25", probes=None):
     from app.retrieval import embed
     started = time.perf_counter()
     corpus = index.build_corpus() if strategy == "bm25" else index.load_or_build()
+    assert corpus["stats"]["excluded_protected"] > 0
     build_ms = (time.perf_counter()-started)*1000
     ranks, times = [], []
     recalls = {k:[] for k in (1,3,5)}
@@ -64,7 +69,8 @@ def retrieval(strategy="bm25", probes=None):
         ranks.append(next((i for i,gid in enumerate(ids,1) if gid in targets),0))
         for k in recalls:
             recalls[k].append(len(targets.intersection(ids[:k]))/len(targets))
-    return {"queries":len(ranks), "target_ranks_zero_if_missing":ranks,
+    return {"queries":len(ranks), "execution_failure_rate":0, "peak_process_mb":peak_mb(),
+            "fallback":"direct ranking, failures abort this gate", "target_ranks_zero_if_missing":ranks,
             "index_prepare_ms":round(build_ms,2), "matrix_mb":corpus["stats"].get("matrix_mb",0),
             "cache_hit":corpus["stats"].get("cache_hit"), "digest":corpus["stats"]["dataset_digest"],
             "median_ms":round(median(times),2), "p95_ms":round(sorted(times)[math.ceil(.95*len(times))-1],2),
@@ -105,6 +111,7 @@ def grouping(live=False):
     expected = {("A","B"), ("D","E")}
     return {"controlled_pairs" if not live else "live_pairs":len(actual), "precision":len(actual & expected)/max(1,len(actual)),
             "recall":len(actual & expected)/len(expected), "f1":2*len(actual & expected)/(len(actual)+len(expected)),
+            "false_positives": sorted(actual-expected), "misses":sorted(expected-actual),
             "member_ids":sorted({gid for pair in actual for gid in pair})}
 
 
@@ -113,18 +120,28 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--live-e5", action="store_true", help="Use only the locally cached model")
     args = parser.parse_args()
-    results = {"bm25":retrieval(), "expanded":retrieval(probes=EXPANDED), "grouping_logic":grouping()}
     if args.live_e5:
-        if os.name == "nt":
-            import ctypes as c
-            memory = (c.c_ulonglong*8)()
-            memory[0] = 64
-            if not c.windll.kernel32.GlobalMemoryStatusEx(c.byref(memory)) or memory[2] < 4*2**30:
-                raise SystemExit("E5 deferred. At least 4 GiB of free RAM required.")
+        from complete_backend import available_mb
+        free = available_mb()
+        if free is None or free < 4096:
+            print(json.dumps(dict(blocked="memory", available_mb=free, required_mb=4096)))
+            raise SystemExit(2)
         os.environ.update(NIVARAN_USE_E5="1", NIVARAN_E5_BATCH_SIZE="2",
                           HF_HUB_OFFLINE="1", OMP_NUM_THREADS="2", MKL_NUM_THREADS="2")
+    results = {"bm25":retrieval(), "expanded":retrieval(probes=EXPANDED), "grouping_logic":grouping()}
+    if args.live_e5:
+        results["available_before_mb"] = free
         for strategy in ("dense","hybrid"):
             results[strategy] = retrieval(strategy)
             results[strategy+"_expanded"] = retrieval(strategy,EXPANDED)
         results["live_grouping"] = grouping(True)
+        results["peak_process_mb"] = peak_mb()
+        results["default"] = "bm25"
+        results["hybrid_improved"] = all(
+            results["hybrid"+suffix][metric] >= results[base][metric]
+            for suffix,base in [("","bm25"),("_expanded","expanded")]
+            for metric in ("recall_at_1","recall_at_3","recall_at_5","mrr_at_5")
+        ) and results["hybrid_expanded"]["mrr_at_5"] > results["expanded"]["mrr_at_5"]
+        from app.retrieval import embed
+        embed.reset()
     print(json.dumps(results, indent=2))

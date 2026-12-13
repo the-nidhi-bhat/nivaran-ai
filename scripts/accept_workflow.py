@@ -17,7 +17,7 @@ sys.path[:0] = [str(ROOT/"backend"), str(ROOT), str(ROOT/"scripts")]
 from fastapi.testclient import TestClient
 from backend.tests.auth_support import attach_test_case_scope, create_test_staff
 from accept_models import latency, peak_mb
-from app.observability.local import remote_metadata, trace, trace_context
+from app.observability.local import remote_metadata, trace, trace_context, readback
 
 
 def run(n, provider, verify):
@@ -115,13 +115,20 @@ def run(n, provider, verify):
         os.environ.pop("NIVARAN_OTLP_ENDPOINT",None)
         with trace_context() as tid:
             output.update(trace_id=tid,verified=[])
+            expected = {}
+            output["export"] = "synthetic_projection_replay"
             for event,payload in safe.items():
                 receipt = {}
-                trace(event,{**payload,"synthetic":True},delivery=receipt)
+                trace(event,{**payload,"synthetic":True},delivery=receipt,verify=False)
                 output["cloud"] = receipt["status"]
-                if not receipt["independently_verified"]:
-                    break
-                output["verified"].append(event)
+                if not receipt.get("flush_returned"):
+                    output["failure"] = receipt
+                    return output
+                expected[event] = receipt.get("observation_id")
+            from langfuse import Langfuse
+            output["observations"] = expected
+            result = readback(Langfuse(),tid,expected,int(os.getenv("NIVARAN_READ_POLLS","6")))
+            output.update(result,cloud=result.get("status","UNAVAILABLE"))
     return output
 
 

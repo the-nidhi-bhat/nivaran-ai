@@ -104,12 +104,57 @@ def _authorized_otlp_endpoint(endpoint: str) -> bool:
     except (OSError, TypeError, ValueError):
         return False
 
+def readback(client, trace_id, expected, polls=6):
+    """Match only named observations on one private trace. Never retain provider payloads."""
+    if not re.fullmatch("[0-9a-f]{32}", trace_id) or not 1 <= polls <= 12 or not expected.keys() <= _EVENTS:
+        raise ValueError("Invalid verification parameters")
+    if any(value is not None and not re.fullmatch("[0-9a-f]{16}",value) for value in expected.values()):
+        raise ValueError("Invalid observation id")
+    lookup = getattr(getattr(getattr(client, "api", None), "observations", None), "get_many", None)
+    result = dict(readback="UNAVAILABLE", independently_verified=False, verified=[], polls=0)
+    if not lookup:
+        return result
+    seen = set()
+    for attempt in range(polls):
+        if attempt:
+            time.sleep(min(2**(attempt-1), 5))
+        result.update(polls=attempt+1, readback="NO_MATCH", status="PENDING_INGESTION")
+        params = dict(trace_id=trace_id, fields="core,basic", limit=100)
+        if len(expected) == 1:
+            params["name"] = next(iter(expected))
+        try:
+            for _ in range(4):
+                page = lookup(**params)
+                for item in page.data:
+                    if item.trace_id != trace_id or item.name not in (expected or _EVENTS):
+                        continue
+                    if getattr(item, "public", False):
+                        return dict(result, status="FAILED", readback="PUBLIC")
+                    span_id = expected.get(item.name)
+                    if not span_id or item.id == span_id:
+                        seen.add(item.name)
+                result["verified"] = sorted(seen)
+                if seen and expected.keys() <= seen:
+                    return dict(result, status="INGESTION_VERIFIED", readback="MATCHED",
+                                independently_verified=True)
+                cursor = getattr(getattr(page, "meta", None), "cursor", None)
+                if not cursor:
+                    break
+                params["cursor"] = cursor
+        except Exception as exc:
+            code = getattr(exc, "status_code", None)
+            return dict(result, status="REJECTED" if code in (401,403) else "READBACK_ERROR",
+                        readback="ERROR", http_status=code if isinstance(code, int) else None)
+    return result
+
+
 def trace(
     event: str,
     payload: dict[str, Any] | None = None,
     *,
     public_trace: bool = False,
     delivery: dict | None = None,
+    verify: bool = True,
 ) -> bool:
     """Write sanitized local JSONL trace and optionally export to OTLP/HTTP."""
     trace_dir = os.getenv("NIVARAN_TRACE_DIR", "").strip()
@@ -164,18 +209,17 @@ def trace(
             report.update(status="FLUSH_ATTEMPTED", flush_attempted=True)
             if client.flush() is False:
                 raise RuntimeError("Flush rejected")
+            report["flush_returned"] = True
+            if trace_id and getattr(span, "trace_id", trace_id) != trace_id:
+                report["readback"] = "CORRELATION_MISMATCH"
+                raise RuntimeError("Correlation mismatch")
             if delivery is not None and trace_id and rec.get("synthetic") is True:
-                # Only a separate private read of this fresh smoke span is proof.
-                lookup = getattr(getattr(getattr(client, "api", None), "observations", None), "get_many", None)
-                report["readback"] = "UNAVAILABLE"
-                if lookup and event_name in _EVENTS:
-                    report["readback"] = "NO_MATCH"
-                    for delay in (0, 1, 3):
-                        time.sleep(delay)
-                        page = lookup(trace_id=trace_id, name=event_name, fields="core", limit=1)
-                        if any(item.trace_id == trace_id and item.name == event_name for item in page.data):
-                            report.update(status="INGESTION_VERIFIED", readback="MATCHED", independently_verified=True)
-                            break
+                span_id = getattr(span, "id", None)
+                if isinstance(span_id, str) and re.fullmatch("[0-9a-f]{16}", span_id):
+                    report["observation_id"] = span_id
+                if verify and event_name in _EVENTS:
+                    report.update(readback(client, trace_id, {event_name:report.get("observation_id")},
+                                           int(os.getenv("NIVARAN_READ_POLLS","6"))))
             # A successful return may still conceal asynchronous HTTP failures.
             # Flush alone cannot prove ingestion. Public sharing stays disabled.
         except Exception as exc:
