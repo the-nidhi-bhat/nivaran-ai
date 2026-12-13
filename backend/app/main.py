@@ -68,6 +68,7 @@ from .policy import (
     requires_human_review,
 )
 from .intake.protection import analyze_protected_disclosure
+from .intake.sufficiency import evaluate_sufficiency
 from .insights import incident_analysis, sla_watch
 from .retrieval.query import search as retrieval_search
 
@@ -1798,13 +1799,28 @@ def create_app(db_path=None,data_dir=None):
                     if previous_geography_review:
                         geography_issue = previous_geography_review["rule_code"]
                 unresolved_jurisdiction = validated_scope is None
+                master_rows = [dict(entry) for entry in con.execute(
+                    """SELECT category_id, category, subcategory, sensitive, identity_hiding,
+                              auto_resolution_allowed FROM categories"""
+                )]
+                protected_decision = analyze_protected_disclosure(
+                    row["description_private"], master_rows
+                )
+                insufficient, sufficiency_reason = evaluate_sufficiency(
+                    description=row["description_private"],
+                    broad_location=row["broad_location"],
+                    protected_decision=protected_decision,
+                )
                 human_review_required = bool(
                     decision.human_review or protected_review or unresolved_jurisdiction
+                    or insufficient
                 )
                 status='HUMAN_REVIEW' if human_review_required else 'ASSIGNED'
                 policy_rule = (
                     'SENSITIVE_HUMAN_ONLY'
                     if decision.human_review or protected_review else
+                    sufficiency_reason
+                    if insufficient else
                     'QUARANTINED_GEOGRAPHY_REVIEW'
                     if geography_issue == 'QUARANTINED_GEOGRAPHY' else
                     'UNRESOLVED_JURISDICTION_REVIEW'
@@ -1899,6 +1915,7 @@ def create_app(db_path=None,data_dir=None):
                 'sla_days':policy['sla_days'],
                 'jurisdiction_status':'UNRESOLVED' if unresolved_jurisdiction else 'RESOLVED',
                 'review_reason': geography_issue or (
+                    sufficiency_reason if insufficient else
                     'UNRESOLVED_JURISDICTION' if unresolved_jurisdiction else
                     decision.rule if decision.human_review else
                     'PROTECTED_DISCLOSURE_REVIEW' if protected_review else None

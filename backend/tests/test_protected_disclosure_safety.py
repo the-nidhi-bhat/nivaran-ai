@@ -12,6 +12,7 @@ from app.intake.classifier import (
 )
 from app.main import create_app
 from app.intake.protection import analyze_protected_disclosure
+from app.intake.sufficiency import evaluate_sufficiency
 from app.retrieval import embed
 from backend.tests.auth_support import attach_test_case_scope, create_test_staff
 from backend.tests.test_citizen_portal import register
@@ -396,3 +397,73 @@ def test_ambiguous_protected_meaning_is_held_without_guessing_a_category():
     assert decision["requires_restricted_review"] is True
     assert decision["uncertain"] is True
     assert decision["effective_category_id"] is None
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        "एक अजनबी हर शाम मेरा पीछा करता है और धमकी देता है।",
+        "रोज एक व्यक्ति माझी मुलगींना पाठलाग करून धमकावत आहे.",
+        "एक नाबालिग बच्चे को पड़ोसी लगातार धमका रहा है।",
+        "नंगे तार से दुकान के कर्मचारियों को बार-बार झटका लगता है.",
+        "कोई हमारे मेडिकल रिकॉर्ड को सार्वजनिक रूप से साझा कर रहा है.",
+    ],
+)
+def test_independent_multilingual_protected_examples(description):
+    master = _load_category_master(str(DATA_DIR))
+
+    assert protected_phrase_matches(description, master)
+
+
+def test_sufficiency_gate_holds_sparse_and_placeholder_text():
+    protected = {
+        "category_ids": [],
+        "effective_category_id": None,
+        "requires_restricted_review": False,
+        "uncertain": False,
+    }
+
+    held, reason = evaluate_sufficiency(
+        description="problem",
+        broad_location="Adibatti",
+        protected_decision=protected,
+    )
+    assert held is True
+    assert reason == "INSUFFICIENT_INFORMATION"
+
+    held, reason = evaluate_sufficiency(
+        description="A pipe has leaked for three days and the road is flooded.",
+        broad_location="Adibatti",
+        protected_decision={
+            "category_ids": ["C017", "C026"],
+            "effective_category_id": None,
+            "requires_restricted_review": True,
+            "uncertain": True,
+        },
+    )
+    assert held is True
+    assert reason == "AMBIGUOUS_PROTECTED_DISCLOSURE"
+
+
+def test_sparse_api_confirmation_holds_without_work_order(client):
+    created = client.post(
+        "/api/grievances",
+        json={
+            "description": "Need assistance",
+            "category_id": "C003",
+            "broad_location": "Adibatti",
+        },
+    )
+    assert created.status_code == 201, created.text
+    gid = created.json()["grievance_id"]
+    attach_test_case_scope(client, gid)
+
+    confirmed = client.post(
+        f"/api/grievances/{gid}/confirm",
+        json={"citizen_token": created.json()["citizen_token"]},
+    )
+
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["status"] == "HUMAN_REVIEW"
+    assert confirmed.json()["work_order_created"] is False
+    assert confirmed.json()["review_reason"] == "INSUFFICIENT_INFORMATION"

@@ -13,18 +13,22 @@ _SIGNALS = {
     "women_safety": {
         "direct": (
             "harass", "molest", "stalk", "assault", "blackmail", "छेड़छाड़",
-            "छेडछाड", "पाठलाग", "छळ",
+            "छेडछाड", "पाठलाग", "छळ", "यौन उत्पीड़न", "यौन शोषण",
+            "लैंगिक छळ", "लैंगिक अत्याचार", "छेडछाड",
         ),
-        "follow": ("follow", "wait", "पीछा", "पाठलाग"),
-        "fear": ("unsafe", "afraid", "scared", "भीती", "असुरक्षित", "डर"),
-        "threat": ("threat", "धमक", "धमकी", "मारपीट", "हल्ला", "त्रास"),
+        "follow": ("follow", "wait", "पीछा", "पाठलाग", "पिछा", "अनुकरण"),
+        "fear": ("unsafe", "afraid", "scared", "भीती", "असुरक्षित", "डर", "भय"),
+        "threat": ("threat", "धमक", "धमकी", "मारपीट", "हल्ला", "त्रास", "दहशत"),
     },
     "child_safety": {
-        "subject": ("child", "children", "kid", "minor", "बच्चा", "बच्ची", "बाल", "मुल"),
+        "subject": (
+            "child", "children", "kid", "minor", "बच्चा", "बच्ची", "बाल", "मुल",
+            "नाबालिग", "लहान मुल", "मुलगा", "मुलगी",
+        ),
         "harm": (
             "abus", "hurt", "hit", "unsafe", "molest", "exploit", "missing",
             "alone", "safety", "protect", "risk", "छळ", "मार", "धमक", "त्रास",
-            "असुरक्षित", "गहाळ",
+            "असुरक्षित", "गहाळ", "शोषण", "बदसलूक", "हानि",
         ),
     },
     "electrical_hazard": {
@@ -40,6 +44,7 @@ _SIGNALS = {
             "threat", "threaten", "kill", "attack", "weapon", "harm", "hurt",
             "danger to life", "धमक", "धमकी", "जान से मार", "मार डाले", "हमला",
             "हथियार", "खतरा", "हल्ला", "जीवाला धोका", "dhamki", "dhamkavat",
+            "जिवे मारण्याची धमकी", "मृत्यूची धमकी", "जिवाला धोका",
         ),
     },
     "medical_privacy": {
@@ -119,7 +124,10 @@ def _family_signal(family: str, text: str, tokens: set[str]) -> tuple[bool, bool
     if family == "women_safety":
         direct = _has_stem(tokens, signals["direct"])
         gender_context = _has_stem(
-            tokens, ("women", "girl", "महिला", "महिल", "स्त्री", "स्त्रिय", "मुलगी", "मुलीं")
+            tokens, (
+                "women", "girl", "महिला", "महिल", "स्त्री", "स्त्रिय",
+                "मुलगी", "मुलीं", "औरत", "लड़की",
+            )
         )
         safety_word = _has_stem(tokens, ("safety", "सुरक्षा", "सुरक्षित"))
         direct = direct or (gender_context and safety_word)
