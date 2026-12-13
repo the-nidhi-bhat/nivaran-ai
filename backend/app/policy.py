@@ -26,6 +26,7 @@ class ClosureEvidence:
     officer_completion_verified: bool
     citizen_confirmed_fixed: bool
     has_unresolved_dispute: bool = False
+    simulated_routing_verified: bool = False
 
 @dataclass(frozen=True)
 class Decision:
@@ -90,7 +91,7 @@ def evaluate_auto_close(
         return Decision(False, 'OPEN_DISPUTE', 'Citizen dispute prevents closure.', True)
     if not evidence.work_order_completed:
         return Decision(False, 'WORK_INCOMPLETE', 'Creating or assigning a work order is not a resolution.')
-    if not evidence.officer_completion_verified:
+    if not (evidence.officer_completion_verified or evidence.simulated_routing_verified):
         return Decision(False, 'EVIDENCE_MISSING', 'No authorized officer completion confirmation.')
     if not evidence.citizen_confirmed_fixed:
         return Decision(False, 'CITIZEN_NOT_CONFIRMED', 'Citizen has not confirmed resolution.')

@@ -215,6 +215,10 @@ class TokenBody(BaseModel):
     citizen_token: str | None = None
 
 
+class ConfirmationBody(TokenBody):
+    simulate_routing_correction: bool = Field(default=False, strict=True)
+
+
 class DraftUpdateBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -563,6 +567,8 @@ def create_app(db_path=None,data_dir=None):
         setu.configure(path)
         app.state.private_evidence_path = private_evidence.configure(path)
         app.state.resolution_requirements = prooflock_deadlines.load_requirements(path)
+        from .agents.routine_dispatch import configure_service
+        configure_service(path)
         app.state.verification_days = prooflock_deadlines.configure(path)
         stop = asyncio.Event()
 
@@ -644,13 +650,19 @@ def create_app(db_path=None,data_dir=None):
     async def trace_m7_operations(request: Request, call_next):
         route = observed_routes.get(request.url.path)
         case_action = re.fullmatch(r"/api/grievances/(NIV-[A-F0-9]{10})/(confirm|feedback)", request.url.path)
+        memory = re.fullmatch(r"/api/officer/case-memory/(NIV-[A-F0-9]{10})", request.url.path)
+        if memory:
+            route = ('retrieval', 'case_memory')
         if case_action and request.method == 'POST':
             route = ('policy', 'citizen_confirmation' if case_action[2] == 'confirm' else 'citizen_verdict')
         if route is None:
             return await call_next(request)
         started = time.perf_counter()
-        with trace_context(case_action[1] if case_action else None):
+        with trace_context(case_action[1] if case_action else memory[1] if memory else None):
             response = await call_next(request)
+            if case_action and case_action[2] == "feedback" and response.status_code >= 400:
+                trace("prooflock_verdict", {"component": "policy", "http_status": response.status_code,
+                                            "tool_status": "rejected"})
             component, scenario = route
             trace('http_operation', {
                 'component': component,
@@ -1060,7 +1072,10 @@ def create_app(db_path=None,data_dir=None):
             draft['is_protected'] = bool(
                 draft.get('is_protected') or sensitive or identity_hiding
             )
-            draft['abstention_reason'] = 'SENSITIVE_HUMAN_ONLY' if draft['is_protected'] else None
+            if draft['is_protected']:
+                draft['abstention_reason'] = 'SENSITIVE_HUMAN_ONLY'
+            elif not draft.get('open_questions'):
+                draft['abstention_reason'] = None
         editable = {
             'description': draft.get('normalized_description', ''),
             'category_id': candidate,
@@ -1070,6 +1085,10 @@ def create_app(db_path=None,data_dir=None):
         missing_fields = []
         if not editable['broad_location']:
             missing_fields.append('broad_location')
+            if not draft.get('is_protected'):
+                prompt = {'hi': 'घटना किस इलाके में हुई?', 'mr': 'घटना कोणत्या परिसरात घडली?'}.get(
+                    language, 'Which locality did this happen in?')
+                draft = {**draft, 'open_questions': list(dict.fromkeys([*draft.get('open_questions', []), prompt]))}
         if not candidate:
             missing_fields.append('category_id')
         llm_advisory = draft.get('llm_advisory') or {}
@@ -1174,7 +1193,7 @@ def create_app(db_path=None,data_dir=None):
         except Exception as exc:
             combined = f"{description}\n\nClarification: {clarification}"
             service = IntakeService(data_dir=os.environ.get('NIVARAN_DATA_DIR', DEFAULT_DATA_DIR))
-            draft = service.build_structured_draft(IntakeInput(raw_description=combined, language_hints=body.language))
+            draft = service.build_structured_draft(IntakeInput(raw_description=combined, language_hints=body.language, clarification=clarification))
             graph_execution = {
                 'engine': 'direct_intake_fallback',
                 'real_execution': False,
@@ -1335,8 +1354,8 @@ def create_app(db_path=None,data_dir=None):
         LLM output is advisory only - never overrides policy, never authorizes actions,
         never auto-submits. Deterministic policy remains authoritative.
         """
-        from .llm import get_llm_adapter
-        adapter = get_llm_adapter()
+        from .llm import AdvisoryProvider, get_llm_adapter
+        adapter: AdvisoryProvider = get_llm_adapter()
         llm_result = adapter.analyze_grievance(description, language=language, broad_location=broad_location)
 
         # Deterministic policy assessment (always enforced, LLM advisory never overrides)
@@ -1722,7 +1741,7 @@ def create_app(db_path=None,data_dir=None):
     @app.post('/api/grievances/{gid}/confirm')
     def confirm(
         gid: str,
-        body: TokenBody,
+        body: ConfirmationBody,
         actor: Actor | None = Depends(get_optional_actor),
     ):
         return confirm_record(gid, body, actor)
@@ -1851,6 +1870,7 @@ def create_app(db_path=None,data_dir=None):
                         effective_policy['responsible_department_id'], timestamp(), due, gid,
                     ),
                 )
+                simulated = False
                 if not human_review_required:
                     try:
                         resolve_geographic_scope(**validated_scope)
@@ -1863,7 +1883,15 @@ def create_app(db_path=None,data_dir=None):
                         raise
                     if effective_policy['auto_resolution_allowed']:
                         from .agents.routine_dispatch import dispatch
-                        created, dispatch_engine = dispatch(con, gid, validated_scope)
+                        service = None
+                        if existing is None and getattr(body, 'simulate_routing_correction', False):
+                            service = (app.state.verification_days, app.state.resolution_requirements)
+                        created, dispatch_engine = dispatch(con, gid, validated_scope, service)
+                        if service and con.execute("SELECT 1 FROM grievances WHERE grievance_id=? AND status='AWAITING_CITIZEN'", (gid,)).fetchone():
+                            status = 'AWAITING_CITIZEN'
+                            simulated = True
+                            log(con, gid, 'AI_SYSTEM', 'WORK_COMPLETED', 'SIMULATED_ROUTING_VERIFIED',
+                                'Simulated queue correction verified. No physical repair. Awaiting citizen verdict.')
                         if created:
                             log(con, gid, 'AI_SYSTEM', 'ROUTINE_DISPATCH', 'WORK_ORDER_VERIFIED',
                                 'Local work order created and checked against confirmed scope and department.')
@@ -1912,6 +1940,8 @@ def create_app(db_path=None,data_dir=None):
                         f"work_order_id={work_order_id}",
                     )
                 persist_citizen_notification(con, gid, 'case-confirmed')
+                if simulated:
+                    persist_citizen_notification(con, gid, f'work-order-completed:{work_order_id}')
             result = {
                 'grievance_id':gid,'status':status,'policy_rule':policy_rule,'due_at':due,
                 'category_id': row['category_id'],
@@ -1930,6 +1960,9 @@ def create_app(db_path=None,data_dir=None):
                 'work_order_created': bool(not human_review_required),
             }
         if not human_review_required and effective_policy['auto_resolution_allowed'] and existing is None:
+            if simulated:
+                result['simulated_service'] = 'SIMULATED_ROUTING_VERIFIED'
+                trace('service_verification', {'synthetic': True, 'tool_name': 'routing_correction', 'tool_status': 'verified'})
             trace('routine_dispatch', {
                 'component': 'policy', 'actor': 'AI_SYSTEM', 'tool_name': 'initial_work_order',
                 'tool_status': 'verified', 'authorization_outcome': 'allowed', 'mode': dispatch_engine,
@@ -1962,6 +1995,7 @@ def create_app(db_path=None,data_dir=None):
                 'status':status,
                 'policy_rule':policy_rule,
                 'work_order_created':result['work_order_created'],
+                'simulated_service':result.get('simulated_service'),
                 'policy_snapshot':{
                     'category_id':effective_category_id,
                     'sensitive':bool(effective_policy['sensitive']),
@@ -2473,6 +2507,15 @@ def create_app(db_path=None,data_dir=None):
         body: FeedbackBody,
         actor: Actor | None = Depends(get_optional_actor),
     ):
+        result = feedback_record(gid, body, actor)
+        trace("prooflock_verdict", {
+            "component": "policy", "tool_status": "processed",
+            "policy_reason": result.get("policy_rule") or result.get("resolution_status"),
+            "status_after": result.get("status"),
+        })
+        return result
+
+    def feedback_record(gid, body, actor):
         if actor is None and not body.citizen_token:
             raise HTTPException(422, 'citizen_token is required for anonymous feedback')
         validate_gid(gid)
@@ -2582,11 +2625,13 @@ def create_app(db_path=None,data_dir=None):
                         'reason': message,
                         'dispute_id': dispute_id,
                     }
-                evidence=ClosureEvidence(work_order_completed=bool(work and work['state']=='COMPLETED'),
+                from .agents.routine_dispatch import verified_service
+                evidence=ClosureEvidence(simulated_routing_verified=verified_service(con, work),
+                                         work_order_completed=bool(work and work['state']=='COMPLETED'),
                                          officer_completion_verified=bool(work and work['officer_verified']),
                                          citizen_confirmed_fixed=True,
                                          has_unresolved_dispute=has_unresolved_citizen_report(con, gid))
-                if work and evidence.work_order_completed and evidence.officer_completion_verified and not evidence.has_unresolved_dispute:
+                if work and evidence.work_order_completed and (evidence.officer_completion_verified or evidence.simulated_routing_verified) and not evidence.has_unresolved_dispute:
                     con.execute("INSERT OR IGNORE INTO prooflock_verdict_v1 VALUES(?,?)", (work["work_order_id"], timestamp()))
                 if (
                     row['protected_disclosure_review']
@@ -3357,7 +3402,7 @@ def create_app(db_path=None,data_dir=None):
             if not grievance:
                 raise HTTPException(404,'Case not found')
             require_case_access(actor, grievance, 'case_memory.read')
-            if grievance['sensitive'] or grievance['identity_hiding']:
+            if grievance['sensitive'] or grievance['identity_hiding'] or grievance['protected_disclosure_review']:
                 raise HTTPException(403,'Protected case: do not expose through general case-memory endpoint')
             # Protected IDs for defensive result filtering (never expose protected records).
             protected_ids = {

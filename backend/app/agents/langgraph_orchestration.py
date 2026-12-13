@@ -185,14 +185,15 @@ def intake_node(state: ComplaintState) -> Dict[str, Any]:
     """Node 1: M2 IntakeService + optional LLM advisory (advisory only, never authoritative)."""
     intake = IntakeInput(
         raw_description=state["raw_description"],
+        clarification=state.get("citizen_clarification_response", ""),
         language_hints=state.get("language", "en"),
     )
     draft = IntakeService(k=3).build_structured_draft(intake)
 
     llm_advisory: Dict[str, Any] = {"mode": "disabled", "real_call": False}
     try:
-        from app.llm import get_llm_adapter
-        adapter = get_llm_adapter()
+        from app.llm import AdvisoryProvider, get_llm_adapter
+        adapter: AdvisoryProvider = get_llm_adapter()
         llm_result = adapter.analyze_grievance(
             state["raw_description"],
             language=state.get("language", "en"),
@@ -559,12 +560,14 @@ def audit_node(state: ComplaintState) -> Dict[str, Any]:
         identity_hiding=bool(flags.get("identity_hiding", False)),
         auto_resolution_allowed=bool(flags.get("auto_resolution_allowed", False)),
     )
-    # No completion evidence exists at filing time → auto-close must be denied.
+    # This graph observes the transaction but cannot accept a citizen verdict.
+    simulated = state.get("action_result", {}).get("status") == "AWAITING_CITIZEN"
     # Use deterministic policy_confidence, never raw E5 cosine.
     close_decision = evaluate_auto_close(
         policy,
         ClosureEvidence(
-            work_order_completed=False,
+            work_order_completed=simulated,
+            simulated_routing_verified=simulated,
             officer_completion_verified=False,
             citizen_confirmed_fixed=False,
         ),
@@ -716,7 +719,14 @@ def run_graph(
         }
         if (
             not required.issubset(confirmed_operation)
-            or confirmed_operation["status"] not in {"ASSIGNED", "HUMAN_REVIEW"}
+            or (confirmed_operation["status"] not in {"ASSIGNED", "HUMAN_REVIEW"}
+                and not (confirmed_operation["status"] == "AWAITING_CITIZEN"
+                         and confirmed_operation.get("simulated_service") == "SIMULATED_ROUTING_VERIFIED"
+                         and confirmed_operation["work_order_created"] is True
+                         and confirmed_operation.get("protected_disclosure_review") is False
+                         and confirmed_operation["policy_snapshot"].get("auto_resolution_allowed") is True
+                         and confirmed_operation["policy_snapshot"].get("sensitive") is False
+                         and confirmed_operation["policy_snapshot"].get("identity_hiding") is False))
             or not policy_fields.issubset(confirmed_operation["policy_snapshot"])
         ):
             raise WorkflowConflict("Verified confirmation result is incomplete")

@@ -176,3 +176,13 @@ complaint text. The standard resumable graph remains advisory.
 ## Disclosure holds
 
 Delegation authorizes a review decision. Protected location masking still applies. The Setu local draft filter checks for recognizable private text before writing to IndexedDB. It can miss private details and can reject harmless text. Local drafts are unencrypted. Use synthetic demonstration data only.
+
+## Synthetic routing evidence
+
+The [confirmation contract](API_CONTRACT.md#optional-synthetic-routing-correction)
+allows an explicit local simulation only for misrouted complaints. A citizen
+cannot supply a queue, service receipt, completion state or evidence flag.
+The simulated assertion is attributed to AI_SYSTEM and remains subject to the
+citizen verdict and dispute rules. The model interface accepts advisory output
+only. External inference on grievance data remains blocked. See the
+[private trace procedure](../backend/app/observability/README.md).

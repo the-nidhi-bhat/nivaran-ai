@@ -360,3 +360,28 @@ case access rules.
 ## Disclosure holds
 
 A protected_disclosure_review hold applies even if the selected category is routine. Staff queue and workbench results mask protected landmarks, including for delegated reviewers. Regional records suppress protected locality and exclude it from search. Auditor summaries withhold the original held description.
+
+## Optional synthetic routing correction
+
+`POST /api/grievances/{gid}/confirm` accepts an optional strict boolean
+`simulate_routing_correction`. Default false preserves ordinary dispatch. The
+direct citizen confirmation must pass the existing ownership, sufficiency,
+Category Master, protection and geography checks. The action supports only
+citizen-selected “Complaint routed to wrong department” cases with an exact
+supported single-issue description and no required officer evidence types.
+An example is “My complaint was routed to the wrong department.” An unsupported
+request follows ordinary routing or review and has no simulated receipt.
+
+A successful correction returns `simulated_service=SIMULATED_ROUTING_VERIFIED`
+and `status=AWAITING_CITIZEN`. The local mock queue moves from MISROUTED to
+the policy department. The additive SQLite table `simulated_routing_v1` stores
+the order key, prior and current queue and verification timestamp. Writes,
+assertion deadline and AI_SYSTEM audit are transactional. No external dispatch
+or physical repair occurs. A repeated confirmation returns the existing 409.
+SQLite busy/locked errors allow at most three attempts within confirmation.
+
+The service leaves `officer_verified=0`. Only this verified simulated order
+can supply an alternative to officer evidence during citizen feedback. The
+backend rechecks the stored receipt, order, assertion actor and policy. The
+citizen still decides whether to accept or dispute. All physical work and
+corrective orders continue to require the ordinary evidence workflow.

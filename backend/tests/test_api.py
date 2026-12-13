@@ -187,7 +187,28 @@ def test_application_langfuse_trace_is_sanitized_and_not_globally_public(
         {"component": "observability", "synthetic": True},
         public_trace=True,
     )
-    assert public_calls == [True]
+    assert public_calls == []
+    report = {}
+    monkeypatch.setattr(FakeLangfuse, "auth_check", lambda self: False, raising=False)
+    assert not trace("smoke", delivery=report)
+    assert report["status"] == "FAILED" and not report["flush_attempted"]
+    monkeypatch.setattr(FakeLangfuse, "auth_check", lambda self: True)
+    assert trace("smoke", delivery=report)
+    assert report["status"] == "FLUSH_ATTEMPTED" and not report["independently_verified"]
+    from app.observability.local import trace_context
+    with trace_context() as tid:
+        def lookup(**kwargs):
+            assert kwargs["trace_id"] == tid
+            return SimpleNamespace(data=[SimpleNamespace(trace_id=tid, name=kwargs["name"])])
+        monkeypatch.setattr(FakeLangfuse, "api", SimpleNamespace(
+            observations=SimpleNamespace(get_many=lookup)), raising=False)
+        assert trace("observability_smoke_test", {"synthetic":True}, delivery=report)
+        assert report["independently_verified"] and report["status"] == "INGESTION_VERIFIED"
+    def rejected(self):
+        raise PermissionError("HTTP 401")
+    monkeypatch.setattr(FakeLangfuse, "flush", rejected)
+    assert not trace("smoke", delivery=report)
+    assert report["status"] == "FAILED" and report["queued"] and report["flush_attempted"]
 
 
 def test_protected_disclosure_preserves_draft_under_restricted_review(client):
@@ -309,3 +330,105 @@ def test_dispatch_retry_and_readback_rollback(client, monkeypatch):
     assert "actor" not in actions[0]
     with connect(client.app.state.db_path) as con:
         assert con.execute("SELECT count(*) FROM work_orders WHERE grievance_id=?", (gid,)).fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("fixed", [True, False])
+def test_simulated_correction(client, fixed, monkeypatch):
+    from app.db import connect
+    from app.agents import routine_dispatch
+    import sqlite3
+    case = new_grievance(client)
+    gid = case["grievance_id"]
+    url = f"/api/grievances/{gid}"
+    trace_dir = client.app.state.db_path + ".service-traces"
+    monkeypatch.setenv("NIVARAN_TRACE_DIR", trace_dir)
+    body = {"citizen_token": case["citizen_token"], "simulate_routing_correction": True}
+    assert client.post(url+"/confirm", json={**body, "citizen_token": "invalid"}).status_code in (401,403)
+    with connect(client.app.state.db_path) as con:
+        con.execute("""CREATE TRIGGER break_service AFTER UPDATE ON simulated_routing_v1
+            BEGIN UPDATE simulated_routing_v1 SET current_queue='INVALID'; END""")
+    assert client.post(url+"/confirm", json=body).status_code == 409
+    with connect(client.app.state.db_path) as con:
+        assert not con.execute("SELECT 1 FROM simulated_routing_v1").fetchall()
+        assert not con.execute("SELECT 1 FROM work_orders").fetchall()
+        con.execute("DROP TRIGGER break_service")
+    attempts = []
+    original = routine_dispatch.correct_queue
+    def transient(*args):
+        attempts.append(original(*args))
+        if len(attempts) == 1:
+            exc = sqlite3.OperationalError("busy")
+            exc.sqlite_errorcode = sqlite3.SQLITE_BUSY
+            raise exc
+        return True
+    monkeypatch.setattr(routine_dispatch, "correct_queue", transient)
+    response = client.post(url+"/confirm", json=body)
+    assert response.json()["status"] == "AWAITING_CITIZEN", response.text
+    assert attempts == [True, True]
+    assert client.post(url+"/confirm", json=body).status_code == 409
+    with connect(client.app.state.db_path) as con:
+        assert con.execute("SELECT count(*) FROM simulated_routing_v1").fetchone()[0] == 1
+        assert con.execute("SELECT officer_verified FROM work_orders").fetchone()[0] == 0
+        assert con.execute("SELECT actor FROM audit_events WHERE rule_code='SIMULATED_ROUTING_VERIFIED'").fetchone()[0] == "AI_SYSTEM"
+    verdict = client.post(url+"/feedback", json={"citizen_token": case["citizen_token"], "fixed":fixed})
+    assert verdict.json()["status"] == ("CLOSED" if fixed else "REOPENED"), verdict.text
+    import json
+    from pathlib import Path
+    log = (Path(trace_dir) / "nivaran_trace.jsonl").read_text()
+    events = {entry["event"]: entry["trace_id"] for entry in map(json.loads, log.splitlines())}
+    assert len({events[key] for key in ("tool_retry", "service_verification", "routine_dispatch",
+                                        "policy_evaluation", "prooflock_verdict")}) == 1
+    assert case["citizen_token"] not in log and "wrong department" not in log
+    proof = next(e for e in map(json.loads, log.splitlines()) if e["event"] == "prooflock_verdict")
+    assert proof["status_after"] == verdict.json()["status"]
+    assert proof["policy_reason"] == ("PROOFLOCK_PASSED" if fixed else "DISPUTED")
+
+
+def test_simulation_rejects_other_intents(client):
+    from app.db import connect
+    for text in ("The grievance was assigned to the wrong department and a pipe burst.",
+                 "Harassment at the stop by the wrong department.", "Please help."):
+        case = new_grievance(client, description=text)
+        response = client.post("/api/grievances/"+case["grievance_id"]+"/confirm",
+            json={"citizen_token":case["citizen_token"], "simulate_routing_correction":True})
+        assert response.status_code == 200 and "simulated_service" not in response.json()
+    with connect(client.app.state.db_path) as con:
+        assert not con.execute("SELECT 1 FROM simulated_routing_v1").fetchall()
+
+
+def test_intake_location_prompt_is_contextual(client):
+    body = {"description":"पाइप लीक हो रहा है", "language":"hi"}
+    for location in (None, "Demo"):
+        result = client.post("/api/intake/draft", json={**body,"broad_location":location}).json()
+        assert ("घटना किस इलाके में हुई?" in result["open_questions"]) == (location is None)
+
+
+def test_clarification_updates_only_explicit_slot(client):
+    text = "Water pipe leaking for 3 days or for 5 days affecting 20 families"
+    result = client.post("/api/intake/clarify", json={"description":text, "language":"en",
+        "clarification_response":"5 days", "broad_location":"Demo"}).json()
+    facts = result["structured_extraction"]
+    assert "5 days" in facts["extracted_facts"] and "for 3 days" not in facts["extracted_facts"]
+    assert facts["affected_population"] == ["20 families"]
+    assert "How long has this issue lasted?" not in result["open_questions"]
+    assert not result["submitted"]
+
+
+def test_service_graph_resume_and_invalidated_receipt(client):
+    from app.db import connect
+    data = {"description":"My complaint was routed to the wrong department.",
+            "broad_location":"Demo Taluka"}
+    graph = client.post("/api/intake/draft", json=data).json()["graph_execution"]
+    case = client.post("/api/grievances", json={**data, "category_id":"C028",
+        "workflow_thread_id":graph["thread_id"]}).json()
+    gid = case["grievance_id"]
+    attach_test_case_scope(client, gid)
+    url = "/api/grievances/" + gid
+    auth = {"citizen_token":case["citizen_token"]}
+    result = client.post(url + "/confirm", json={**auth, "simulate_routing_correction":True}).json()
+    assert result["simulated_service"] == "SIMULATED_ROUTING_VERIFIED"
+    assert result["workflow_execution"]["status"] == "COMPLETED", result
+    with connect(client.app.state.db_path) as con:
+        con.execute("UPDATE simulated_routing_v1 SET current_queue='INVALID'")
+    verdict = client.post(url + "/feedback", json={**auth, "fixed":True}).json()
+    assert not verdict["auto_closed"] and verdict["policy_rule"] == "EVIDENCE_MISSING"
