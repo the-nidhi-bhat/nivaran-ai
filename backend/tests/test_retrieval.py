@@ -372,3 +372,31 @@ def test_local_lexical_expansion(query_text, passage):
     scores = query._bm25_scores(query_text, [passage, "unrelated vehicle registration"])
     assert scores[0] > 0
     assert scores[1] == 0
+
+
+def test_one_scoped_record_retains_text_relevance_and_excludes_holds():
+    from app.retrieval import query
+    built = {
+        "records": [dict(grievance_id=str(i), category_id="C003",
+                         broad_location_taluka="A" if i < 2 else "B",
+                         protected_disclosure_review=i == 0) for i in range(22)],
+        "passages": ["blocked drain stagnant water"] * 2 + ["streetlight fault"] * 20,
+    }
+    results, _ = query._rank_candidates("blocked drain stagnant water", built, None, k=5,
+        threshold=0, strategy="bm25", allowed_locations=["A"], min_bm25_score=query.MIN_BM25_SCORE)
+    assert [r["historical_grievance_id"] for r in results] == ["1"]
+
+
+def test_nonfinite_dense_ranking_falls_back_to_real_bm25(monkeypatch):
+    np = pytest.importorskip("numpy")
+    from app.retrieval import embed
+    corpus = index.build_corpus()
+    corpus["matrix"] = np.full((len(corpus["records"]), 1), np.nan)
+    monkeypatch.setattr(embed, "enabled", lambda: True)
+    monkeypatch.setattr(embed, "encode", lambda *args: np.ones((1, 1)))
+    monkeypatch.setattr(index, "load_or_build", lambda *a, **kw: corpus)
+    result = query.search("bus shelter damaged roof Bhokar Town")
+    assert result["ranking_method"] == "bm25"
+    assert result["fallback_reason"] == "INVALID_DENSE_RANKING:ValueError"
+    assert result["results"][0]["historical_grievance_id"] == "GRV-00001"
+    assert not result["is_semantic_rag"]

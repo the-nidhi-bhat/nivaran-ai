@@ -30,7 +30,15 @@ def evaluate(rows):
     def estimate(category):
         outcomes = [case[3] for case in train if case[2] == category]
         return (sum(outcomes) + 10 * prior) / (len(outcomes) + 10)
+    # Expanding window. Only resolved outcomes strictly before the query
+    # date are observable, including during the rolling evaluation.
+    def rolling(start, category=None):
+        past = [y for _, end, cat, y in cases if end < start and (category is None or cat == category)]
+        recent = past[-20:]
+        return (sum(recent) + 10 * prior) / (len(recent) + 10)
     return {
+        "rolling_overall_brier": mean((rolling(start) - y)**2 for start, _, _, y in test),
+        "rolling_category_brier": mean((rolling(start, cat) - y)**2 for start, _, cat, y in test),
         "cutoff": cutoff.isoformat(), "training": len(train), "evaluation": len(test),
         "late": sum(row[3] for row in test),
         "overall_brier": mean((prior - y)**2 for _, _, _, y in test),

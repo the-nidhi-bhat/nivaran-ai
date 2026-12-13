@@ -157,7 +157,8 @@ def _rank_candidates(
     passages = built["passages"]
     indices = [
         i for i, row in enumerate(records)
-        if (not normalized_category or row["category_id"] == normalized_category)
+        if not any(row.get(flag) for flag in ("sensitive", "identity_hiding", "protected_disclosure_review"))
+        and (not normalized_category or row["category_id"] == normalized_category)
         and (
             locations is None
             or _normalized_location(row.get("broad_location_taluka", "")) in locations
@@ -172,13 +173,20 @@ def _rank_candidates(
         order = sorted(range(len(indices)), key=lambda i: (-float(scores[i]), records[indices[i]]["grievance_id"]))
         for rank, local_index in enumerate(order[:limit], start=1):
             score = float(scores[local_index])
+            if not math.isfinite(score) or score > 1.00001:
+                raise ValueError("Invalid embedding similarity")
             if score < threshold:
                 break
             source_index = indices[local_index]
             dense_ranks[source_index] = rank
             dense_scores[source_index] = score
 
-    lexical_scores = _bm25_scores(query_text, [passages[i] for i in indices])
+    # Calculate IDF before narrowing to the authorized candidate set. A single
+    # in-scope record would otherwise score below threshold even on exact text.
+    safe = [i for i, row in enumerate(records) if not any(
+        row.get(flag) for flag in ("sensitive", "identity_hiding", "protected_disclosure_review"))]
+    scores_by_index = dict(zip(safe, _bm25_scores(query_text, [passages[i] for i in safe])))
+    lexical_scores = [scores_by_index[i] for i in indices]
     lexical_order = sorted(
         range(len(indices)),
         key=lambda i: (-lexical_scores[i], records[indices[i]]["grievance_id"]),
@@ -347,16 +355,20 @@ def _search(
             category_id, allowed_locations,
         )
 
-    results, rank_stats = _rank_candidates(
-        text,
-        built,
-        query_vector,
-        k=k,
-        threshold=min_cosine,
-        category_id=category_id,
-        allowed_locations=allowed_locations,
-        min_bm25_score=MIN_BM25_SCORE,
-    )
+    try:
+        results, rank_stats = _rank_candidates(
+            text,
+            built,
+            query_vector,
+            k=k,
+            threshold=min_cosine,
+            category_id=category_id,
+            allowed_locations=allowed_locations,
+            min_bm25_score=MIN_BM25_SCORE,
+        )
+    except (ValueError, IndexError, TypeError, ArithmeticError) as exc:
+        return _lexical_fallback(text, k, data_dir, f"INVALID_DENSE_RANKING:{type(exc).__name__}",
+                                 category_id, allowed_locations)
     safe_stats = {key: value for key, value in built["stats"].items() if key != "cache_path"}
     stats = {**safe_stats, **rank_stats}
     return _base(

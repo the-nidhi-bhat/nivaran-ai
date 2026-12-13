@@ -72,8 +72,11 @@ def load_history(data_dir=None, include_ids: set[str] | None = None) -> tuple[li
         if cat is None:
             unknown_category += 1
             continue
-        row_sensitive = cat["sensitive"] == "True" or rec.get("sensitive") == "True"
-        row_hidden = cat["identity_hiding"] == "True" or rec.get("identity_hiding") == "True"
+        # Fail closed on unknown flag encodings and independent disclosure holds.
+        row_sensitive = any(str(value).strip().casefold() not in {"false", "0"} for value in (
+            cat.get("sensitive"), rec.get("sensitive"), rec.get("protected_disclosure_review", False)))
+        row_hidden = any(str(value).strip().casefold() not in {"false", "0"} for value in (
+            cat.get("identity_hiding"), rec.get("identity_hiding")))
         if cat["sensitive"] != rec.get("sensitive") or cat["identity_hiding"] != rec.get(
             "identity_hiding"
         ):
