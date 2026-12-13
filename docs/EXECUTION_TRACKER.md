@@ -4,14 +4,14 @@
 |---|---|---|---|---|---|---|
 | A1 | Preserve baseline and stash | PASS | df3c894 | SHA verified, stash preserved | Git | None |
 | A2 | Dedicated development branch | PASS | df3c894 | fix/mega-task-safety-foundation | Git | Not pushed yet |
-| A3 | Backend fixture stabilization | IN_PROGRESS | — | scripts/build_ci_geography.py | A1-A2 | Local snapshot pending |
-| A4 | Protected disclosure precedence | IN_PROGRESS | df3c894 | 86 targeted tests baseline | A3 | Final rerun pending |
-| A5 | Multilingual protected disclosure | IN_PROGRESS | — | Independent fixtures added | A4 | Model-independent only |
-| A6 | Sufficiency and ambiguity gate | IN_PROGRESS | — | Unit fixtures added | A5 | API rerun pending |
-| A7 | Protected information masking | NOT STARTED | — | — | A4-A6 | — |
-| A8 | Synthetic and full geography compatibility | NOT STARTED | — | — | A3 | Full asset may be blocked |
-| A9 | Routine filing precision | NOT STARTED | — | — | A6 | — |
-| A10 | Backend authentication and lifecycle integration | NOT STARTED | — | — | A3-A9 | — |
+| A3 | Backend fixture stabilization | PASS | 0dcc61e | scripts/build_ci_geography.py; 25 local lifecycle tests | A1-A2 | Synthetic fixture complete |
+| A4 | Protected disclosure precedence | PASS | 0dcc61e | 76-pass privacy/safety suite plus focused reruns | A3 | — |
+| A5 | Multilingual protected disclosure | PASS | 0dcc61e | Independently authored EN/HI/MR/mixed fixtures | A4 | No independent holdout |
+| A6 | Sufficiency and ambiguity gate | PASS | 0dcc61e | Sparse API confirmation held with no work order | A5 | — |
+| A7 | Protected information masking | PASS | 0dcc61e | Protected delegation/security suite 76-pass batch | A4-A6 | Role matrix remains browser-verifiable |
+| A8 | Synthetic and full geography compatibility | BLOCKED | 0dcc61e | Synthetic fixture and 25 lifecycle tests pass | A3 | Authorized full asset unavailable locally |
+| A9 | Routine filing precision | PASS | 0dcc61e | Routine safety-word case remains ASSIGNED | A6 | — |
+| A10 | Backend authentication and lifecycle integration | IN_PROGRESS | 0dcc61e | Account, auth, security and protected delegation suite passed | A3-A9 | Broader citizen-officer-citizen rerun pending |
 | B1 | Hardware and resource check | NOT STARTED | — | — | Laptop | — |
 | B2 | Cached model benchmarking | NOT STARTED | — | — | B1 | CPU-only |
 | B3 | GPU acceleration investigation | NOT STARTED | — | — | B1 | Separate environment |
@@ -48,7 +48,7 @@
 | D14 | Setu and Saathi consent demo | NOT STARTED | — | — | D9-D10 | — |
 | D15 | Backup and restore verification | NOT STARTED | — | — | A10 | — |
 | D16 | Clean-machine startup verification | NOT STARTED | — | — | A-C | — |
-| D17 | Batch A checkpoint | NOT STARTED | — | — | A1-A10 | — |
+| D17 | Batch A checkpoint | IN_PROGRESS | 0dcc61e | 76 passed in focused suite; 1 corrected rerun passed | A1-A10 | Full geography asset blocked |
 | D18 | Batch B checkpoint | NOT STARTED | — | — | B1-B10 | — |
 | D19 | Batch C checkpoint | NOT STARTED | — | — | C1-C10 | — |
 | D20 | Independent OpenCode handoff | NOT STARTED | — | — | D17-D19 | Frozen holdout |
