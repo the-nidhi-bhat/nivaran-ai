@@ -276,6 +276,8 @@ def test_dispatch_retry_and_readback_rollback(client, monkeypatch):
         assert not con.execute("SELECT 1 FROM audit_events WHERE actor='AI_SYSTEM'").fetchone()
         con.execute("DROP TRIGGER corrupt_order")
 
+    trace_dir = client.app.state.db_path + ".dispatch-trace"
+    monkeypatch.setenv("NIVARAN_TRACE_DIR", trace_dir)
     original = routine_dispatch._create_verified
     attempts = []
 
@@ -290,5 +292,20 @@ def test_dispatch_retry_and_readback_rollback(client, monkeypatch):
     monkeypatch.setattr(routine_dispatch, "_create_verified", busy_after_first_write)
     assert client.post(url, json=body).status_code == 200
     assert attempts == [True, True]
+    import json
+    from pathlib import Path
+    trace_file = Path(trace_dir) / "nivaran_trace.jsonl"
+    entries = [json.loads(line) for line in trace_file.read_text().splitlines()]
+    dispatch_events = [e for e in entries if e["event"] == "routine_dispatch"]
+    assert len(dispatch_events) == 1
+    assert dispatch_events[0]["mode"] == "langgraph"
+    assert case["citizen_token"] not in trace_file.read_text()
+    trail = client.get(f"/api/trust/cases/{gid}", headers=client.auditor_headers).json()
+    assert trail["chain_valid"]
+    actions = [event for event in trail["events"] if event["action"] == "ROUTINE_DISPATCH"]
+    assert len(actions) == 1
+    assert actions[0]["actor_role"] == "AI_SYSTEM"
+    assert actions[0]["work_order_id"]
+    assert "actor" not in actions[0]
     with connect(client.app.state.db_path) as con:
         assert con.execute("SELECT count(*) FROM work_orders WHERE grievance_id=?", (gid,)).fetchone()[0] == 1

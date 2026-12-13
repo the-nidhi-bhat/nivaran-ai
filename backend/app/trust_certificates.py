@@ -63,7 +63,7 @@ def trail(gid: str, request: Request, actor: Actor = Depends(get_actor)):
             if attribution.startswith("USER:"):
                 role = con.execute("SELECT role FROM users WHERE user_id=?", (attribution[5:],)).fetchone()
             event["actor_role"] = role[0] if role else (
-                attribution if attribution in {"CITIZEN","POLICY_ENGINE","AI_ADVISOR","AGENT"} else "STAFF_OR_SYSTEM")
+                attribution if attribution in {"CITIZEN","POLICY_ENGINE","AI_ADVISOR","AI_SYSTEM","AGENT"} else "STAFF_OR_SYSTEM")
             if actor.role in {"officer","regional_admin"} and not protected:
                 event["actor"] = attribution
             if event["action"] in {"HUMAN_APPROVED_CLOSURE","REVIEW_APPROVED","REVIEW_REJECTED","REVIEW_ESCALATED"}:

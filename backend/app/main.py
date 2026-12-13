@@ -1863,7 +1863,8 @@ def create_app(db_path=None,data_dir=None):
                         raise
                     if effective_policy['auto_resolution_allowed']:
                         from .agents.routine_dispatch import dispatch
-                        if dispatch(con, gid, validated_scope):
+                        created, dispatch_engine = dispatch(con, gid, validated_scope)
+                        if created:
                             log(con, gid, 'AI_SYSTEM', 'ROUTINE_DISPATCH', 'WORK_ORDER_VERIFIED',
                                 'Local work order created and checked against confirmed scope and department.')
                     else:
@@ -1928,6 +1929,11 @@ def create_app(db_path=None,data_dir=None):
                 ),
                 'work_order_created': bool(not human_review_required),
             }
+        if not human_review_required and effective_policy['auto_resolution_allowed'] and existing is None:
+            trace('routine_dispatch', {
+                'component': 'policy', 'actor': 'AI_SYSTEM', 'tool_name': 'initial_work_order',
+                'tool_status': 'verified', 'authorization_outcome': 'allowed', 'mode': dispatch_engine,
+            })
         trace('policy_evaluation', {
             'component': 'policy',
             'scenario': 'citizen_confirmation',
