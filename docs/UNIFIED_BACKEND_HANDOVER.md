@@ -45,8 +45,7 @@ changes or external grievance inference were enabled.
   make real citizen inputs unsuitable. Verify quotas in the project before use.
 - [Groq strict structured output](https://console.groq.com/docs/structured-outputs)
   is configured for `openai/gpt-oss-20b`. Consult [organization limits](https://console.groq.com/docs/rate-limits)
-  and [data controls](https://console.groq.com/docs/your-data). Neither hosted
-  endpoint has verified account access, latency or a successful response here.
+  and [data controls](https://console.groq.com/docs/your-data). Groq remains unverified. Gemini has partial owner evidence below.
 - [NVIDIA Nemotron 3 Nano](https://huggingface.co/nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16)
   has 30B total parameters and a Nemotron license. Local BF16 exceeds available
   RAM and VRAM. No NVIDIA hosted entitlement was established.
@@ -57,26 +56,63 @@ changes or external grievance inference were enabled.
   requires review of [Gemma terms](https://ai.google.dev/gemma/terms).
   Neither newer model was locally cached or approved for download.
 
-In an unbilled project only, run one hosted probe in a private shell. Replace
-gemini with groq for the second adapter. Close that shell after testing.
-Never set the key on a command line. No arbitrary prompt or path is accepted.
-The SHA-256 checks cover the frozen fixture and bundled master. Only the first
-90 reviewed routine examples are eligible. The trial rejects unsupported model
-IDs, redirects, missing evidence and invalid category IDs. A transient failure
-permits one retry. Authentication or quota errors pause the trial. A missing key
-makes zero requests. Local fallback has separate counters.
+### Backend acceptance update, 14 December 2026
 
-```powershell
-$env:PYTHONPATH = "backend"
-.\scripts\Initialize-ModelTrial.ps1 -Provider gemini
-.\.venv\Scripts\python.exe scripts/accept_models.py gemini --limit 1
-```
+Use the [single owner procedure](../FINAL_BACKEND_OWNER_ACTIONS.md) for live gates.
+The PowerShell wrapper without switches runs local checks only. It clears inherited
+project keys, limits child environments and uses disposable SQLite databases.
+The Python coordinator records revision, dirty state, times and per-gate status
+under ignored test-results/backend-acceptance. Exit 1 indicates a failed gate,
+2 indicates pending dependencies without failures and 0 covers requested checks only.
+Use -Steps workflow,bm25 for a subset, -Force to repeat passed checks. Clean
+same-revision successes are reusable. Missing credentials never trigger a request.
+The 4 GiB guard covers the cached encoder and the regression test that enables it.
+Geography runs separately with portable data, as in CI. The earlier full snapshot
+run had 23 passes and one mutually exclusive demo skip.
 
-Only increase to 90 after verifying project quota. Compare with
-`scripts/accept_models.py sparse --limit 90` and `offline --limit 90` on the
-same slice. Full offline and sparse runs omit the limit. The hosted score
-covers validated responses only. Inspect modes, fallback, attempts and sample
-count before comparing. Hosted samples do not establish protected recall.
+**Gemini owner evidence, aggregate only.** gemini-3.5-flash-lite received 90
+requested routine examples. Of 23 HTTP attempts, 22 yielded inference, 21
+validated and all 21 were correct (conditional accuracy and macro F1 both 1.0).
+All six language groups appeared. One ungrounded response and one HTTP 429
+both fell back correctly. First latency 5787.151 ms, warm median 1498.722 ms,
+p95 1711.911 ms and peak 79.2 MB. Validated coverage was 23.33%.
+No row identities were recovered. The new ledger prioritizes index 22 based
+on the old sequential loop, then fills missing prefix evidence. An explicit
+-StartOffset restricts the run to that suffix. No prior aggregate enters scores.
+Completed model responses including rejected evidence are retained. A quota
+stop persists the next eligible time with a minimum 60-second delay. Provider
+quota reset may take longer. Each ledger entry pairs the fixed reviewed
+fixture with offline intake. Counts use the latest outcome per ID and cumulative
+HTTP attempts. Only 90 SHA-checked routine utterances are eligible. No HTTP
+route accepts hosted prompts. Operational default remains deterministic.
+
+The local rerun produced 72/90 routine correct (macro F1 0.867), 130/150
+overall (0.8903), 30/30 protected holds, one routine hold and 30/30 correct
+abstentions. The 95% quality gate failed. Sparse and earlier Qwen remain
+rejected. No new weight purchase, download or GPU runtime change is required
+for fallback. Newer candidates have no validated six-group scores here.
+The existing fixed-loopback grammar adapter remains experimental.
+
+**Retrieval.** Expanded BM25 recall at 1/3/5 was 0.8929/1/1 and MRR@5
+0.9524 across 14 queries. Index preparation 69.32 ms, query median 84.37 ms,
+p95 110.21 ms and peak process 39.2 MB during this run. Zero execution errors.
+Both controlled pairs matched with no extras. Live comparison stopped at 919
+MiB available. The isolated child uses local files, two threads, batches of
+two, the existing fingerprinted cache and the same 11 plus 14 probes. It
+reports measured hybrid improvement separately and retains BM25 by default.
+A pair mismatch fails the live grouping check. No automatic merge occurs.
+
+**Private observability.** SDK 5.3.0 places observation names in basic,
+so testing names against core alone can yield NO_MATCH even after delivery.
+The [v2 query](https://langfuse.com/changelog/2026-05-15-v2-observations-trace-context)
+now requests both groups. The runner first reads both historical IDs, then
+checks fresh smoke receipt and all 12 synthetic projections from one isolated
+application workflow. This is replay. Ordinary request-time cloud delivery
+remains unverified. No trace is made public. Pending receipt is polled by ID
+on resume. Use -Polls 1 through 12 (default 6). The read-only CLI accepts
+--read-only followed by private trace IDs. SDK transport tests include an
+empty cursor page. The previous owner result proved authentication and flush
+attempt only. Revoke the exposed pair before private verification.
 
 ### Measurements
 

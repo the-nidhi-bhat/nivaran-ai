@@ -1,12 +1,21 @@
 # NIVARAN Canonical Execution Tracker
 
-Reconciled 13 December 2026 against the [official capabilities](V4_MASTER_ACCEPTANCE_MATRIX.md)
+Reconciled 14 December 2026 against the [official capabilities](V4_MASTER_ACCEPTANCE_MATRIX.md)
 and the verified candidate. PASS is limited to the stated evidence and scope.
 Earlier revision references are historical evidence. The independent evaluator
 materials were not consulted. See the [local guide](FOUR_ROLE_DEMO.md).
 
 5 BLOCKED · 7 IN_PROGRESS · 2 NOT STARTED · 38 PASS
 
+
+[Owner actions](../FINAL_BACKEND_OWNER_ACTIONS.md) and [engineering evidence](UNIFIED_BACKEND_HANDOVER.md)
+cover the current candidate. B2/B3 depend on approved resources. B4 and D18
+remain internal model-quality work, including the 72/90 offline routine result
+and separate owner Gemini 21/21 conditional score. C2/C3 and D19 require live
+resource acceptance. C4 and D20 require independent evaluation. C10 depends
+on credential rotation and private receipt. D8 is deferred frontend acceptance.
+D16 requires internal clean-machine verification. D21 and D22 need external
+approval. No status promotion follows from a successful runner invocation.
 
 | ID | Checkpoint | Status | Implementation commit | Acceptance evidence | Dependencies | Limitation |
 |---|---|---|---|---|---|---|
@@ -23,7 +32,7 @@ materials were not consulted. See the [local guide](FOUR_ROLE_DEMO.md).
 | B1 | Hardware and resource check | PASS | 18f9c46 | RTX 3050 6144 MiB detected; i5-13420H/12 logical CPUs; PyTorch 2.15.0+cpu | Laptop | Active environment remains CPU-only |
 | B2 | Cached model benchmarking | BLOCKED | 861bfad | Historical Qwen evidence retained. No newer approved cached GGUF. | B1 | Obtain explicit weight approval and verify 4 GiB headroom before native comparison |
 | B3 | GPU acceleration investigation | BLOCKED | 861bfad | RTX 3050 detected. The current Python runtime remains CPU-only | B1 | Verify an isolated accelerated runtime with owner approval before GPU claims |
-| B4 | Classification accuracy and F1 | IN_PROGRESS | 861bfad | Frozen v1 offline regression 86.67%, macro F1 0.8903. Sparse 47.33%, rejected | B2 | Measure a successor on fresh labels and resolve the 95% target gap |
+| B4 | Classification accuracy and F1 | IN_PROGRESS | a347ea7 | Frozen v1 offline regression 86.67%, macro F1 0.8903. Sparse 47.33%, rejected | B2 | Measure a successor on fresh labels and resolve the 95% target gap |
 | B5 | Structured extraction | PASS | 33b2f92 | Explicit duration and household slots, mixed-script equivalents and conflicts in test_intake_service.py | B4 | Bounded grammar only |
 | B6 | Contextual clarification | PASS | 7eefc23 | Multiple issues, conflicting supply, vague reports, missing locality and explicit duration correction in test_api.py and test_intake_service.py | B5 | Unresolved ambiguity stays with the citizen |
 | B7 | LangGraph state, checkpoints and resume | PASS | 18f9c46 | Persistent graph and authenticated resume integration tests passed | B5-B6 | — |
@@ -31,7 +40,7 @@ materials were not consulted. See the [local guide](FOUR_ROLE_DEMO.md).
 | B9 | Autonomous routine action and AI audit | PASS | 7eefc23 | Opt-in mock queue correction, saved receipt, AI_SYSTEM audit, graph resume, citizen acceptance, dispute and invalid receipt denial in test_api.py | B8 | Only the simulated wrong-department service. No physical repair |
 | B10 | Trust Trail and frontend AI evidence | PASS | 3fe6d23 | Auditor certificate and officer Trust Trail browser checks plus AI_SYSTEM API readback | B9 | Structured local evidence only |
 | C1 | BM25 retrieval benchmark | PASS | f396854 | BM25 ranked the target historical ID first for 11/11 public synthetic probes | — | Small development set with explicit location clues |
-| C2 | E5 retrieval benchmark | BLOCKED | 083fc81 | Live E5 process stopped before model load below 4 GiB available | B2 | Free memory then run scripts/measure_case_memory.py --live-e5 |
+| C2 | E5 retrieval benchmark | BLOCKED | a347ea7 | Live E5 process stopped before model load below 4 GiB available | B2 | 919 MiB free at gate. Use the consolidated runner |
 | C3 | Hybrid retrieval benchmark | IN_PROGRESS | 083fc81 | RRF fallback tested. Expanded BM25 recall@3 1.0 on 14 queries | C1-C2 | Compare live dense and hybrid rankings with the same command |
 | C4 | Recall@1/3/5 and MRR | BLOCKED | 083fc81 | Development recall@1/3/5 0.8929/1/1, MRR@5 0.9524 | C3 | Independent relevance labels reserved for the later evaluator gate |
 | C5 | Protected retrieval exclusion | PASS | c52e782 | Protected retrieval and incident exclusion tests passed | C3 | — |
@@ -39,7 +48,7 @@ materials were not consulted. See the [local guide](FOUR_ROLE_DEMO.md).
 | C7 | Distinct identities and grouping precision | PASS | f396854 | Exact two expected pairs. Conflicting duplicate IDs and protected rows excluded before scoring | C6 | Controlled development precision only. Independent accuracy unknown |
 | C8 | SLA history-informed risk baseline | PASS | f396854 | Rolling category Brier 0.22047 versus fixed overall 0.22159 on 100 cases | C7 | Small difference. Operational deadline rules unchanged |
 | C9 | SLA alert persistence and observability | PASS | c52e782 | SLA persistence, idempotency and readback tests passed | C8 | Public observability remains external |
-| C10 | Langfuse local and external integration | IN_PROGRESS | dd021ce | 12 application event types verified locally. Private smoke and replay had no credentials | C9 | Run both private checks in FINAL_OWNER_CHECKLIST.md and verify readback |
+| C10 | Langfuse local and external integration | IN_PROGRESS | a347ea7 | 12 local events. Core/basic SDK and pagination tested. Owner auth succeeded, old receipt unverified | C9 | Rotate keys and verify private receipt via the runner |
 | D1 | 52-checkpoint canonical tracker | PASS | — | This document | — | — |
 | D2 | Six-capability requirement traceability | PASS | 0eed2b5 | Six official capabilities mapped below | A-C | See each open gate |
 | D3 | Atomicity and rollback tests | PASS | ac13c16 | Readback corruption rolled back confirmation, initial order and action audit | A10 | SQLite only |

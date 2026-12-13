@@ -21,25 +21,8 @@ that any pending gate has passed.
 
 ## Private Langfuse ingestion and public synthetic trace
 
-Create a dedicated project for synthetic demo events. Use the same private
-PowerShell session for setup and the backend process. The initializer prompts
-for both keys as secure input; never paste them into source control, chat,
-screenshots, or a command line.
-
-```powershell
-$projectHost = Read-Host "HTTPS base URL shown in your dedicated Langfuse project"
-.\scripts\Initialize-PrivateLangfuse.ps1 -ProjectBaseUrl $projectHost
-$env:LANGFUSE_TRACE_PUBLIC = "0"
-.\.venv\Scripts\python.exe scripts/emit_synthetic_observability_trace.py
-.\.venv\Scripts\python.exe scripts/accept_workflow.py --private --samples 1
-```
-
-Check each command separately. Require INGESTION_VERIFIED with a fresh
-trace ID for the smoke probe and all 12 matching event names for the
-application replay. The second command runs a real, isolated local workflow,
-then sends a restricted projection of its recorded events with a fresh shared
-correlation ID. It has no free-text input. A flush or an empty lookup is
-inconclusive. Neither command enables sharing.
+Follow [the backend owner actions](FINAL_BACKEND_OWNER_ACTIONS.md) for key
+rotation, the single acceptance command and receipt checks.
 
 Only after explicit approval, inspect the verified synthetic replay in the
 dedicated project and confirm that it contains no private payloads. Use the
