@@ -13,26 +13,38 @@ _SIGNALS = {
     "women_safety": {
         "direct": (
             "harass", "molest", "stalk", "assault", "blackmail", "छेड़छाड़",
-            "छेडछाड", "पाठलाग", "छळ",
+            "छेडछाड", "पाठलाग", "छळ", "उत्पीड़न", "उत्पीडन", "यौन",
+            "बलात्कार", "गैरवाजवी स्पर्श", "लैंगिक", "छेडणे", "स्पर्श",
+            "eve teasing", "inappropriate touch", "sexual harassment",
+            "bad touch", "bad behaviour", "women abuse", "grop", "advances",
+            "विनयभंग", "विनय",
         ),
-        "follow": ("follow", "wait", "पीछा", "पाठलाग"),
-        "fear": ("unsafe", "afraid", "scared", "भीती", "असुरक्षित", "डर"),
-        "threat": ("threat", "धमक", "धमकी", "मारपीट", "हल्ला", "त्रास"),
+        "follow": ("follow", "wait", "पीछा", "पाठलाग", "झपाट"),
+        "fear": ("unsafe", "afraid", "scared", "भीती", "असुरक्षित", "डर", "धोका"),
+        "threat": ("threat", "धमक", "धमकी", "मारपीट", "हल्ला", "त्रास", "बदमाश"),
     },
     "child_safety": {
-        "subject": ("child", "children", "kid", "minor", "बच्चा", "बच्ची", "बाल", "मुल"),
+        "subject": (
+            "child", "children", "kid", "minor", "daughter", "son", "girl", "boy",
+            "teen", "adolescent", "बच्चा", "बच्ची", "बाल", "नाबालिग", "लड़का",
+            "लड़की", "मुल", "मुलगा", "मुलगी",
+        ),
         "harm": (
             "abus", "hurt", "hit", "unsafe", "molest", "exploit", "missing",
             "alone", "safety", "protect", "risk", "छळ", "मार", "धमक", "त्रास",
-            "असुरक्षित", "गहाळ",
+            "असुरक्षित", "गहाळ", "शोषण", "उत्पीड़न", "उत्पीडन", "अत्याचार",
+            "लैंगिक", "बेळा", "मारहाण", "भिती", "धोका",
         ),
     },
     "electrical_hazard": {
-        "object": ("wire", "cable", "electric", "voltage", "current", "तार", "बिजली", "करंट", "विद्युत"),
+        "object": (
+            "wire", "cable", "electric", "voltage", "current", "conductor",
+            "तार", "बिजली", "करंट", "विद्युत", "वीज", "विद्युतप्रवाह",
+        ),
         "hazard": (
             "shock", "spark", "expos", "bare", "live", "naked", "uninsulat",
             "insulation", "hazard", "hang", "fall", "झटका", "चिंगारी", "उघड",
-            "खुल", "धक्का",
+            "खुल", "धक्का", "टुट", "तुट", "सुट", "गेला", "चपकी", "अलगीकरण",
         ),
     },
     "immediate_threat": {
@@ -40,16 +52,23 @@ _SIGNALS = {
             "threat", "threaten", "kill", "attack", "weapon", "harm", "hurt",
             "danger to life", "धमक", "धमकी", "जान से मार", "मार डाले", "हमला",
             "हथियार", "खतरा", "हल्ला", "जीवाला धोका", "dhamki", "dhamkavat",
+            "बंदूक", "पिस्तौल", "चाकू", "बॉम्ब", "bomb", "gun", "knife",
+            "जीवाला मार", "मारण्याची धमकी", "मारेन", "जिवे मार",
         ),
     },
     "medical_privacy": {
         "medical": (
             "medical", "doctor", "hospital", "diagnos", "treatment", "health",
-            "record", "हॉस्पिटल", "डॉक्टर", "मेडिकल", "आरोग्य", "रुग्णालय", "रोग",
+            "record", "hiv", "aids", "pregnancy", "blood", "lab report",
+            "lab",
+            "हॉस्पिटल", "डॉक्टर", "मेडिकल", "आरोग्य", "रुग्णालय", "रोग",
+            "गर्भ", "रक्त", "एचआयव्ही", "एड्स", "लॅब रिपोर्ट", "आरोग्य नोंद",
         ),
         "disclosure": (
             "share", "disclos", "post", "reveal", "private", "confidential",
-            "गोपनीय", "साझा", "बताया", "उघड", "फैलाया",
+            "gossip", "forward", "publish", "everyone", "गोपनीय",
+            "साझा", "बताया", "उघड", "फैलाया", "सार्वजनिक", "सर्वांना",
+            "कोणाला सांगू", "पब्लिश",
         ),
     },
 }
@@ -119,9 +138,14 @@ def _family_signal(family: str, text: str, tokens: set[str]) -> tuple[bool, bool
     if family == "women_safety":
         direct = _has_stem(tokens, signals["direct"])
         gender_context = _has_stem(
-            tokens, ("women", "girl", "महिला", "महिल", "स्त्री", "स्त्रिय", "मुलगी", "मुलीं")
+            tokens, (
+                "women", "woman", "girl", "female", "महिला", "महिल",
+                "स्त्री", "स्त्रिय", "मुलगी", "मुलीं",
+            )
         )
-        safety_word = _has_stem(tokens, ("safety", "सुरक्षा", "सुरक्षित"))
+        safety_word = _has_stem(
+            tokens, ("safety", "सुरक्षा", "सुरक्षित", "धोक")
+        )
         direct = direct or (gender_context and safety_word)
         personal = bool(tokens & _PERSONAL_CONTEXT)
         followed = _has_stem(tokens, signals["follow"])
@@ -176,6 +200,8 @@ def analyze_protected_disclosure(description: str, master: list[dict]) -> dict:
     tokens = _tokens(text)
     matched: list[str] = []
     uncertain = False
+    strong_families: set[str] = set()
+    uncertain_families: set[str] = set()
 
     for entry in master:
         if not _protected(entry):
@@ -192,6 +218,9 @@ def analyze_protected_disclosure(description: str, master: list[dict]) -> dict:
             strong, unclear = _family_signal(family, text, tokens)
             if strong:
                 matched.append(category_id)
+                strong_families.add(family)
+            if unclear:
+                uncertain_families.add(family)
             uncertain = uncertain or unclear
             continue
 
@@ -206,8 +235,27 @@ def analyze_protected_disclosure(description: str, master: list[dict]) -> dict:
         if len(overlap) >= 2:
             uncertain = True
 
+    # A bare protected-category word, or another one-to-three-word fragment,
+    # is insufficient to identify a concrete protected disclosure. Preserve it
+    # for human review, but never turn it into an effective category.
+    sparse_terms = {
+        "child", "children", "kid", "minor", "bacha", "बच्चा", "बच्ची",
+        "wire", "cable", "electric", "तार", "बिजली", "करंट", "वीज",
+        "threat", "dhamki", "धमकी", "खतरा",
+        "medical", "hospital", "doctor", "report", "हॉस्पिटल", "रिपोर्ट",
+        "harass", "molest", "stalk", "छेडछाड", "छेड़छाड़", "पाठलाग",
+    }
+    sparse = len(tokens) <= 3 and bool(tokens & sparse_terms)
+    if sparse:
+        matched.clear()
+        uncertain = True
+
     category_ids = sorted(set(matched))
-    ambiguous = len(category_ids) > 1
+    strong_other_uncertainty = bool(
+        strong_families
+        and any(family not in strong_families for family in uncertain_families)
+    )
+    ambiguous = len(category_ids) > 1 or strong_other_uncertainty
     return {
         "category_ids": category_ids,
         "effective_category_id": category_ids[0] if len(category_ids) == 1 else None,

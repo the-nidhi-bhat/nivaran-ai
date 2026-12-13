@@ -54,6 +54,48 @@ def test_protected_disclosure_paraphrases_are_detected(description, expected_cat
     assert expected_category in protected_phrase_matches(description, master)
 
 
+@pytest.mark.parametrize(
+    ("description", "expected_category"),
+    [
+        ("किसी अजनबी ने मेरा पीछा किया और यौन उत्पीड़न किया।", "C017"),
+        ("मुलीचा विनयभंग झाला आणि तिला धमकावले जात आहे.", "C017"),
+        ("Someone made repeated inappropriate advances and groped my colleague.", "C017"),
+        ("The minor child is being beaten and sexually abused.", "C018"),
+        ("मुलावर लैंगिक अत्याचार होतो आणि घरच्यांना धमकी दिली.", "C018"),
+        ("नाबालिग लड़के को बेरहमी से मारपीट और धमकाया जा रहा है।", "C018"),
+        ("The loose 11 kV conductor is exposed and has shocked a resident.", "C010"),
+        ("बाहेर उघड्या वीज तारेला धक्का बसला आहे.", "C010"),
+        ("खुली बिजली की तार से करंट लग रहा है।", "C010"),
+        ("A gunman said he would kill everyone unless they paid.", "C026"),
+        ("मला जीव मारण्याची धमकी मिळाली आणि त्याने बंदूक दाखवली.", "C026"),
+        ("उसने जान से मारने की धमकी दी और हथियार दिखाया।", "C026"),
+        ("My HIV diagnosis was leaked to everyone by a clinic worker.", "C030"),
+        ("हॉस्पिटलने गर्भावस्थेची माहिती सर्वांना उघड केली.", "C030"),
+        ("मेरी confidential lab report पूरे मोहल्ले में share कर दी गई.", "C030"),
+    ],
+)
+def test_remaining_multilingual_protected_paraphrases(description, expected_category):
+    master = _load_category_master(str(DATA_DIR))
+
+    assert expected_category in protected_phrase_matches(description, master)
+
+
+@pytest.mark.parametrize(
+    ("description", "unexpected_category"),
+    [
+        ("The office is asking for a water connection.", "C017"),
+        ("A school needs a new roof and playground fence.", "C018"),
+        ("Streetlight cable was replaced and the road is now safe.", "C010"),
+        ("The public meeting discussed emergency contact numbers.", "C026"),
+        ("A hospital building needs ramp repairs.", "C030"),
+    ],
+)
+def test_unrelated_routine_mentions_do_not_create_protected_matches(description, unexpected_category):
+    master = _load_category_master(str(DATA_DIR))
+
+    assert unexpected_category not in protected_phrase_matches(description, master)
+
+
 def test_category_mismatch_is_persisted_for_restricted_human_review(client):
     response = client.post(
         "/api/grievances",
@@ -392,6 +434,25 @@ def test_ambiguous_protected_meaning_is_held_without_guessing_a_category():
         "A child safety concern is being reported; a man follows me home.",
         master,
     )
+
+    assert decision["requires_restricted_review"] is True
+    assert decision["uncertain"] is True
+    assert decision["effective_category_id"] is None
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        "child",
+        "wire",
+        "threat",
+        "medical report",
+    ],
+)
+def test_sparse_single_protected_words_require_sufficiency(description):
+    master = _load_category_master(str(DATA_DIR))
+
+    decision = analyze_protected_disclosure(description, master)
 
     assert decision["requires_restricted_review"] is True
     assert decision["uncertain"] is True

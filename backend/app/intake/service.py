@@ -288,11 +288,20 @@ class IntakeService:
         elif classifier_result and classifier_result.get("is_protected"):
             is_protected = True
             resolution["abstention_reason"] = "SENSITIVE_HUMAN_ONLY"
-        elif resolution.get("abstention_reason") == "INSUFFICIENT_INFORMATION" and not has_prompt_injection:
+        elif (
+            resolution.get("abstention_reason")
+            in {"INSUFFICIENT_INFORMATION", "LOW_CONFIDENCE", "AMBIGUOUS"}
+            and not has_prompt_injection
+        ):
             routine = _deterministic_multilingual_match(redacted, master)
             if routine and routine not in protected_cat_ids:
                 is_protected = False
-                resolution.update(candidate_category_id=routine, candidate_confidence=0.88, abstention_reason=None)
+                resolution["candidate_category_id"] = routine
+                if any("\u0900" <= character <= "\u097f" for character in redacted):
+                    resolution["candidate_confidence"] = 0.88
+                    resolution["abstention_reason"] = None
+                if resolution.get("candidate_confidence", 0.0) >= MIN_CONFIDENCE:
+                    resolution["abstention_reason"] = None
         # A waste noun alone cannot distinguish missed collection from open dumping.
         waste_ids = {row["subcategory"]: row["category_id"] for row in master
                      if row.get("subcategory") in {"Missed waste collection", "Open dumping / litter"}}

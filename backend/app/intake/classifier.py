@@ -441,6 +441,7 @@ def _deterministic_multilingual_match(raw_description: str, master: list[dict]) 
         ("C008", ("drain", "nali", "नाली", "गटार")),
         ("C006", ("garbage", "kachra", "कचरा", "trash")),
         ("C001", ("pothole", "gadde", "gaddha", "gaddhe", "खड्ड", "गड्ढ")),
+        ("C003", ("pipeline leakage", "pipe leak", "water pipe", "पानी की पाइपलाइन", "पाइपलाइन में लीक", "पाण्याची पाइपलाइन")),
         ("C021", ("bus stop", "busstop", "बस स्टॉप", "बसथांब")),
         ("C020", ("school roof", "government school", "school building", "शाळेचे", "स्कूल")),
         ("C027", ("flood", "overflow", "overflows", "badh", "बाढ़", "नहर", "ओव्हरफ्लो")),
