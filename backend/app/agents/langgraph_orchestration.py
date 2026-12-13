@@ -209,6 +209,9 @@ def intake_node(state: ComplaintState) -> Dict[str, Any]:
             "error": llm_result.error,
             "category_output_status": llm_result.category_output_status,
         }
+        trace("structured_validation", {"component":"intake", "real_call":llm_result.real_call,
+              "tool_status": "accepted" if llm_result.ok and llm_result.structured else "fallback",
+              "latency_ms":llm_result.latency_ms})
         if llm_result.ok and llm_result.structured:
             s = llm_result.structured
             if s.get("summary") and not draft.get("llm_summary"):

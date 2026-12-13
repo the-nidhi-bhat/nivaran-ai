@@ -88,6 +88,8 @@ def dispatch(con, gid, scope, service=None):
 
     def authorize(_state: DispatchState):
         _authorized_department(con, gid, scope)
+        trace("action_plan", {"actor":"AI_SYSTEM", "tool_name":"routing_correction" if service else "initial_work_order",
+                              "authorization_outcome":"allowed"})
         return {"authorized": True}
 
     def action_node(state: DispatchState):

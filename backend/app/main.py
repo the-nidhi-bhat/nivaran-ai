@@ -874,6 +874,8 @@ def create_app(db_path=None,data_dir=None):
 
         langgraph_available = available('langgraph') and available('app.agents.langgraph_orchestration')
         semantic_rag_available = available('sentence_transformers') and available('app.retrieval.embed')
+        from .retrieval import embed
+        configured_provider = os.getenv("NIVARAN_LLM_PROVIDER", "none").strip().lower()
         voice_asr_available = available('faster_whisper') and available('app.voice.transcribe')
         langfuse_configured = bool(os.getenv('LANGFUSE_PUBLIC_KEY') and os.getenv('LANGFUSE_SECRET_KEY'))
         trace_dir_configured = bool(os.getenv('NIVARAN_TRACE_DIR'))
@@ -906,7 +908,13 @@ def create_app(db_path=None,data_dir=None):
                     'dependency_available': langgraph_available,
                     'mode': 'real_langgraph_execution' if langgraph_available else 'unavailable',
                 },
+                'advisory': {
+                    'provider': configured_provider if configured_provider in ('local','sparse','none') else 'blocked',
+                    'external_grievance_inference': False,
+                },
                 'semantic_rag': {
+                    'enabled': embed.enabled(),
+                    'loaded': embed._encoder is not None,
                     'implemented': True,
                     'dependency_available': semantic_rag_available,
                     'mode': 'multilingual_e5_with_lexical_fallback' if semantic_rag_available else 'lexical_fallback_only',
@@ -1109,7 +1117,7 @@ def create_app(db_path=None,data_dir=None):
             'result_count': len(retrieval_evidence['results']),
             'detected_language': safe_language,
             'real_call': bool(llm_advisory.get('real_call', False)),
-            'fallback_used': llm_advisory.get('mode') not in {'llm_inference', 'cached_advisory'},
+            'fallback_used': llm_advisory.get('mode') not in {'llm_inference', 'cached_advisory', 'local_classifier'},
             'severity': 'emergency' if emergency['detected'] else 'routine',
         })
         return {
@@ -3434,6 +3442,7 @@ def create_app(db_path=None,data_dir=None):
                 'dense_score': r.get('dense_score'),
                 'bm25_score': r.get('bm25_score'),
                 'past_status': r.get('past_status', ''),
+                'resolution_signals': r.get('resolution_signals', []),
                 'basis': r.get('basis', ''),
                 'retrieval_explanation': r.get('retrieval_explanation'),
             })

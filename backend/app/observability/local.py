@@ -57,6 +57,37 @@ def _scrub(value: Any) -> Any:
 def sanitize(payload: dict[str, Any]) -> dict[str, Any]:
     return {k: _scrub(v) for k, v in (payload or {}).items() if k in _ALLOWED}
 
+_EVENTS = frozenset("""
+http_operation authorization graph_transition agent_graph_run llm_inference structured_validation
+retrieval_error retrieval_search intake_recommendation voice_transcription policy_evaluation
+routine_dispatch tool_retry service_verification prooflock_verdict sla_scan sla_insights
+incident_analysis observability_smoke_test sanitization_probe synthetic_smoke action_plan
+""".split())
+
+# Remote metadata is deliberately narrower than the private local trail. Even
+# a syntactically valid username, free text or key cannot become a cloud label.
+_REMOTE_VALUES = frozenset("""
+AI_SYSTEM local langgraph verified allowed rejected processed accepted fallback policy
+retrieval trial gemini groq sparse intake llm_adapter observability agent_graph
+routing_correction initial_work_order routine_dispatch none disabled local_classifier
+nivaran-tfidf-v1 lexical_fallback bm25 semantic hybrid reciprocal_rank_fusion
+PROOFLOCK_PASSED EVIDENCE_MISSING DISPUTED PARTIALLY_RESOLVED HUMAN_REVIEW CLOSED
+AWAITING_CITIZEN ASSIGNED REOPENED ROUTING_PERMITTED SENSITIVE_HUMAN_ONLY
+citizen_confirmation citizen_verdict draft clarification action audit escalation
+synthetic_export_smoke_test emitted missing_key circuit_open http_401 http_429
+invalid_category invalid_schema network timeout validated error_fallback
+""".split())
+
+
+def remote_metadata(rec):
+    return {key:value for key,value in rec.items() if key in _ALLOWED and (
+        isinstance(value, bool)
+        or (key in {"latency_ms", "attempt", "result_count", "http_status", "alert_count"}
+            and type(value) in (int, float) and 0 <= value <= 1000000)
+        or (isinstance(value, str) and value in _REMOTE_VALUES)
+    )}
+
+
 def _authorized_otlp_endpoint(endpoint: str) -> bool:
     try:
         parsed = urlparse(endpoint)
@@ -82,7 +113,7 @@ def trace(
 ) -> bool:
     """Write sanitized local JSONL trace and optionally export to OTLP/HTTP."""
     trace_dir = os.getenv("NIVARAN_TRACE_DIR", "").strip()
-    event_name = event if _EVENT_RE.fullmatch(event) else "invalid_event"
+    event_name = event if event in _EVENTS else "invalid_event"
     timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     rec = sanitize(payload or {})
     rec.pop("trace_id", None)
@@ -91,10 +122,14 @@ def trace(
         rec["trace_id"] = trace_id
     rec["ts"] = timestamp
     rec["event"] = event_name
+    remote = remote_metadata(rec)
+    remote.update(event=event_name, ts=timestamp)
+    if trace_id:
+        remote["trace_id"] = trace_id
     # Legacy boolean means submission to the local SDK only.
     report = delivery if delivery is not None else {}
     report.update(status="LOCAL_ONLY", configured=False, authenticated=None,
-                  queued=False, flush_attempted=False, independently_verified=False)
+                  queued=False, flush_attempted=False, readback="NOT_ATTEMPTED", independently_verified=False)
     queued = False
     langfuse_public = os.getenv("LANGFUSE_PUBLIC_KEY", "").strip()
     langfuse_secret = os.getenv("LANGFUSE_SECRET_KEY", "").strip()
@@ -117,13 +152,13 @@ def trace(
                 name=event_name,
                 as_type="span",
                 input=None,
-                output=rec,
+                output=remote,
                 metadata={
                     "synthetic": rec.get("synthetic") is True,
-                    "component": rec.get("component"),
+                    "component": remote.get("component"),
                 },
             ) as span:
-                span.update(output=rec)
+                span.update(output=remote)
             queued = True
             report.update(status="QUEUED", queued=True)
             report.update(status="FLUSH_ATTEMPTED", flush_attempted=True)
@@ -132,17 +167,23 @@ def trace(
             if delivery is not None and trace_id and rec.get("synthetic") is True:
                 # Only a separate private read of this fresh smoke span is proof.
                 lookup = getattr(getattr(getattr(client, "api", None), "observations", None), "get_many", None)
-                if lookup and event_name == "observability_smoke_test":
+                report["readback"] = "UNAVAILABLE"
+                if lookup and event_name in _EVENTS:
+                    report["readback"] = "NO_MATCH"
                     for delay in (0, 1, 3):
                         time.sleep(delay)
                         page = lookup(trace_id=trace_id, name=event_name, fields="core", limit=1)
                         if any(item.trace_id == trace_id and item.name == event_name for item in page.data):
-                            report.update(status="INGESTION_VERIFIED", independently_verified=True)
+                            report.update(status="INGESTION_VERIFIED", readback="MATCHED", independently_verified=True)
                             break
             # A successful return may still conceal asynchronous HTTP failures.
             # Flush alone cannot prove ingestion. Public sharing stays disabled.
         except Exception as exc:
             queued = False
+            if report["readback"] == "NO_MATCH":
+                report["readback"] = "ERROR"
+            if report["flush_attempted"] and getattr(exc, "status_code", None) in (401,403):
+                report["authenticated"] = False
             report["status"] = "FAILED"
             _LOGGER.warning("langfuse_export_failed error_type=%s", type(exc).__name__)
     try:
@@ -169,7 +210,7 @@ def trace(
                 "scopeLogs": [{"logRecords": [{
                     "timeUnixNano": str(int(time.time() * 1e9)),
                     "severityText": "INFO",
-                    "body": {"stringValue": json.dumps(rec, ensure_ascii=False)},
+                    "body": {"stringValue": json.dumps(remote, ensure_ascii=False)},
                 }]}],
             }]
         }).encode("utf-8")
