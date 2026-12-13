@@ -13,6 +13,7 @@ Facts enforced here (never assumed elsewhere):
 from __future__ import annotations
 
 import hashlib
+import re
 import os
 import tempfile
 import time
@@ -115,6 +116,12 @@ def build_corpus(data_dir=None, include_ids: set[str] | None = None) -> dict:
     protected = [r for r in rows if r["sensitive"] or r["identity_hiding"]]
     eligible = [r for r in rows if not (r["sensitive"] or r["identity_hiding"])]
     records = [{k: r[k] for k in _PROTECTED_RESULT_FIELDS} for r in eligible]
+    for record, row in zip(records, eligible):
+        # Report only a closed vocabulary of recorded historical actions.
+        words = set(re.findall(r"[a-z]+", row["resolution_text"].casefold()))
+        record["resolution_signals"] = sorted(words & {
+            "inspection", "coordination", "review", "cleaning", "repair", "referred", "maintenance"
+        }) if row["status"] in {"Resolved","Closed"} else []
     passages = [redact(r["complaint_text"]) for r in eligible]
     ids = [r["grievance_id"] for r in eligible]
     if len(set(ids)) != len(ids):
@@ -172,9 +179,10 @@ def load_or_build(
                 cached_ids = [str(x) for x in data["ids"]]
         except Exception:
             matrix, cached_ids = None, []  # corrupt/incompatible cache -> rebuild below
-        if cached_ids == corpus["ids"] and matrix is not None and matrix.shape[0] == len(
-            corpus["ids"]
-        ):
+        if (cached_ids == corpus["ids"] and matrix is not None and matrix.ndim == 2
+                and matrix.shape[0] == len(corpus["ids"]) and matrix.shape[1] > 0
+                and matrix.dtype.kind == "f" and np.isfinite(matrix).all()
+                and np.all(np.linalg.norm(matrix, axis=1) > 0)):
             stats.update(
                 {
                     "cache_hit": True,

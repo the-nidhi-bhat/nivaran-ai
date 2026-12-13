@@ -132,7 +132,7 @@ def encode(texts: list[str], kind: str) -> Any:
     encoder = get_encoder()
     try:
         vectors = encoder.encode(
-            prepared, normalize_embeddings=True, batch_size=64, show_progress_bar=False
+            prepared, normalize_embeddings=True, batch_size=min(64, max(1, int(os.getenv("NIVARAN_E5_BATCH_SIZE", "8")))), show_progress_bar=False
         )
     except Exception as exc:
         raise ModelUnavailable(f"embedding failed: {exc}") from exc

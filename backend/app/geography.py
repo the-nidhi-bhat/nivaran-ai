@@ -367,11 +367,13 @@ def candidates(db, p, term, entity, exact):
             continue
         match = "name_en=? COLLATE NOCASE OR name_local=? COLLATE NOCASE" if exact else (
             "instr(lower(name_en),lower(?))>0 OR instr(lower(name_local),lower(?))>0")
-        route_filter = (
-            f" AND ({LOCALITY_ROUTING_ELIGIBLE})" if kind == "locality" else ""
-        )
+        predicate = f"({match} OR {code}=? OR geo_id=?)"
+        if kind == "locality":
+            # SQLite CASE short-circuits. Run the correlated parent and
+            # quarantine checks only after the name/code matches.
+            predicate = f"CASE WHEN {predicate} THEN ({LOCALITY_ROUTING_ELIGIBLE}) ELSE 0 END"
         selects.append(f"SELECT '{kind}' AS entity_type, geo_id, {code} AS code, name_en, name_local "
-                       f"FROM {table} WHERE active=1{route_filter} AND ({match} OR {code}=? OR geo_id=?)")
+                       f"FROM {table} WHERE active=1 AND {predicate}")
         params.extend((term, term, term, term))
     return p.query(db, "results", "(" + " UNION ALL ".join(selects) + ")", params=params,
                    order="name_en COLLATE NOCASE, entity_type, geo_id")

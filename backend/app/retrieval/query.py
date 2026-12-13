@@ -258,6 +258,7 @@ def _rank_candidates(
             "category_id": row["category_id"],
             "broad_location_taluka": row.get("broad_location_taluka", ""),
             "past_status": row.get("status", ""),
+            "resolution_signals": row.get("resolution_signals", []),
             "score": round(float(score), 6),
             "rrf_score": round(ranking_score(source_index), 6),
             "dense_score": round(dense_score, 4) if dense_score is not None else None,
