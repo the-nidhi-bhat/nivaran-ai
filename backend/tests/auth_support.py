@@ -13,8 +13,8 @@ from app.db import connect
 
 
 TEST_SCOPE = {
-    "region_code": "TEST-REGION",
-    "district_code": "TEST-DISTRICT",
+    "region_code": "NANDED-DEMO-REGION",
+    "district_code": "NANDED-DEMO",
 }
 
 

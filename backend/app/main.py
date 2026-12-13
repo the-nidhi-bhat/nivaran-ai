@@ -1803,12 +1803,12 @@ def create_app(db_path=None,data_dir=None):
                 )
                 status='HUMAN_REVIEW' if human_review_required else 'ASSIGNED'
                 policy_rule = (
+                    'SENSITIVE_HUMAN_ONLY'
+                    if decision.human_review or protected_review else
                     'QUARANTINED_GEOGRAPHY_REVIEW'
                     if geography_issue == 'QUARANTINED_GEOGRAPHY' else
                     'UNRESOLVED_JURISDICTION_REVIEW'
-                    if unresolved_jurisdiction else
-                    'PROTECTED_DISCLOSURE_REVIEW'
-                    if protected_review and not decision.human_review else decision.rule
+                    if unresolved_jurisdiction else decision.rule
                 )
                 policy = snapshot_category_policy(
                     con,
