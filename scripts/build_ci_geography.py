@@ -105,13 +105,15 @@ def build(path: Path) -> None:
                 (9000, 'TEST-DISTRICT', 900, 1, 'Synthetic Test District', 'Synthetic Test District');
             INSERT INTO subdistricts VALUES
                 (5436, '5436', 527, 1, 'Gokak', 'गोकाक'),
-                (5437, '5437', 527, 1, 'Gokak Rural', 'गोकाक ग्रामीण');
+                (5437, '5437', 527, 1, 'Gokak Rural', 'गोकाक ग्रामीण'),
+                (9001, 'TEST-SUBDISTRICT', 9000, 1, 'Synthetic Test Subdistrict', 'Synthetic Test Subdistrict');
             INSERT INTO localities VALUES
                 (251824, 'ULB:251824', 527, NULL, 1, 'Belagavi Municipal Area', 'बेळगाव नगरपालिका', 'ULB_CITY'),
                 (597533, 'VILLAGE:597533', 527, 5436, 1, 'Synthetic Belagavi Village', 'Synthetic Belagavi Village', 'RURAL'),
                 (597534, 'VILLAGE:NANDED-DEMO', 4851, NULL, 1, 'Synthetic Nanded Village', 'सिंथेटिक नांदेड गाव', 'RURAL'),
                 (597535, 'VILLAGE:GOKAK-1', 527, 5436, 1, 'Gokak Village One', 'Gokak Village One', 'RURAL'),
-                (597536, 'VILLAGE:GOKAK-2', 527, 5437, 1, 'Gokak Village Two', 'Gokak Village Two', 'RURAL');
+                (597536, 'VILLAGE:GOKAK-2', 527, 5437, 1, 'Gokak Village Two', 'Gokak Village Two', 'RURAL'),
+                (9002, 'TEST-LOCALITY', 9000, 9001, 1, 'Synthetic Test Locality', 'Synthetic Test Locality', 'RURAL');
             INSERT INTO ulb_wards VALUES
                 ('WARD:251824-001', 251824, 1, 'Synthetic Municipal Ward', 'Synthetic Municipal Ward');
             INSERT INTO pri_local_bodies VALUES
@@ -125,7 +127,8 @@ def build(path: Path) -> None:
                 (597533, 527, 0, 1, 'SYNTHETIC_FIXTURE'),
                 (597534, 4851, 0, 1, 'SYNTHETIC_FIXTURE'),
                 (597535, 527, 0, 1, 'SYNTHETIC_FIXTURE'),
-                (597536, 527, 0, 1, 'SYNTHETIC_FIXTURE');
+                (597536, 527, 0, 1, 'SYNTHETIC_FIXTURE'),
+                (9002, 9000, 0, 1, 'SYNTHETIC_FIXTURE');
             """
         )
 

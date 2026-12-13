@@ -22,15 +22,15 @@
 | B8 | Tool execution, retry and idempotency | NOT STARTED | — | — | B7 | — |
 | B9 | Autonomous routine action and AI audit | NOT STARTED | — | — | B8 | ProofLock remains authoritative |
 | B10 | Trust Trail and frontend AI evidence | NOT STARTED | — | — | B9 | — |
-| C1 | BM25 retrieval benchmark | NOT STARTED | — | — | — | — |
-| C2 | E5 retrieval benchmark | NOT STARTED | — | — | B2 | Cached model |
-| C3 | Hybrid retrieval benchmark | NOT STARTED | — | — | C1-C2 | — |
-| C4 | Recall@1/3/5 and MRR | NOT STARTED | — | — | C3 | Independent corpus |
-| C5 | Protected retrieval exclusion | NOT STARTED | — | — | C3 | — |
-| C6 | Semantic geographic temporal grouping | NOT STARTED | — | — | C3 | — |
-| C7 | Distinct identities and grouping precision | NOT STARTED | — | — | C6 | — |
-| C8 | SLA history-informed risk baseline | NOT STARTED | — | — | C7 | — |
-| C9 | SLA alert persistence and observability | NOT STARTED | — | — | C8 | — |
+| C1 | BM25 retrieval benchmark | PASS | c52e782 | test_retrieval focused suite passed | — | Existing BM25 development threshold |
+| C2 | E5 retrieval benchmark | BLOCKED | c52e782 | E5 unavailable as authority without 4 GiB resource gate | B2 | Cached model/slow window |
+| C3 | Hybrid retrieval benchmark | IN_PROGRESS | c52e782 | Deterministic fallback tests passed | C1-C2 | E5 live comparison pending |
+| C4 | Recall@1/3/5 and MRR | BLOCKED | c52e782 | Independent corpus not available | C3 | Holdout unavailable |
+| C5 | Protected retrieval exclusion | PASS | c52e782 | Protected retrieval and incident exclusion tests passed | C3 | — |
+| C6 | Semantic geographic temporal grouping | IN_PROGRESS | c52e782 | Synthetic incident fixtures run | C3 | Live E5 precision pending |
+| C7 | Distinct identities and grouping precision | IN_PROGRESS | c52e782 | Protected identity tests passed | C6 | Independent precision corpus pending |
+| C8 | SLA history-informed risk baseline | PASS | c52e782 | Operational risk SLA test and existing deterministic suite passed | C7 | Not trained/predictive |
+| C9 | SLA alert persistence and observability | IN_PROGRESS | c52e782 | Alert readback and idempotency coverage exists | C8 | Public observability remains external |
 | C10 | Langfuse local and external integration | BLOCKED | — | Local integration pending | C9 | Owner credentials required externally |
 | D1 | 52-checkpoint canonical tracker | PASS | — | This document | — | — |
 | D2 | Six-capability requirement traceability | NOT STARTED | — | — | A-C | — |
