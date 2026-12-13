@@ -21,9 +21,9 @@ materials were not consulted. See the [local guide](FOUR_ROLE_DEMO.md).
 | A9 | Routine filing precision | PASS | 0dcc61e | Routine safety-word case remains ASSIGNED | A6 | — |
 | A10 | Backend authentication and lifecycle integration | PASS | 00c31ee | API/database reliability 27 passed; auth/security/delegation suites passed | A3-A9 | Browser role fixtures remain separately verified |
 | B1 | Hardware and resource check | PASS | 18f9c46 | RTX 3050 6144 MiB detected; i5-13420H/12 logical CPUs; PyTorch 2.15.0+cpu | Laptop | Active environment remains CPU-only |
-| B2 | Cached model benchmarking | BLOCKED | 18f9c46 | Existing 0.5B/1.5B/Qwen/E5/Whisper evidence documented | B1 | Heavy inference resource gate not cleared |
-| B3 | GPU acceleration investigation | BLOCKED | 18f9c46 | RTX hardware detected; torch.cuda.is_available=false | B1 | Requires separate environment/no package break |
-| B4 | Classification accuracy and F1 | IN_PROGRESS | 9186519 | scripts/measure_intake.py, 13/15 development candidates correct, macro F1 0.92 | B2 | Small tuned set. No independent quality claim |
+| B2 | Cached model benchmarking | BLOCKED | 861bfad | Historical Qwen evidence retained. No newer approved cached GGUF. | B1 | Obtain explicit weight approval and verify 4 GiB headroom before native comparison |
+| B3 | GPU acceleration investigation | BLOCKED | 861bfad | RTX 3050 detected. The current Python runtime remains CPU-only | B1 | Verify an isolated accelerated runtime with owner approval before GPU claims |
+| B4 | Classification accuracy and F1 | IN_PROGRESS | 861bfad | Frozen v1 offline regression 86.67%, macro F1 0.8903. Sparse 47.33%, rejected | B2 | Measure a successor on fresh labels and resolve the 95% target gap |
 | B5 | Structured extraction | PASS | 33b2f92 | Explicit duration and household slots, mixed-script equivalents and conflicts in test_intake_service.py | B4 | Bounded grammar only |
 | B6 | Contextual clarification | PASS | 7eefc23 | Multiple issues, conflicting supply, vague reports, missing locality and explicit duration correction in test_api.py and test_intake_service.py | B5 | Unresolved ambiguity stays with the citizen |
 | B7 | LangGraph state, checkpoints and resume | PASS | 18f9c46 | Persistent graph and authenticated resume integration tests passed | B5-B6 | — |
@@ -31,15 +31,15 @@ materials were not consulted. See the [local guide](FOUR_ROLE_DEMO.md).
 | B9 | Autonomous routine action and AI audit | PASS | 7eefc23 | Opt-in mock queue correction, saved receipt, AI_SYSTEM audit, graph resume, citizen acceptance, dispute and invalid receipt denial in test_api.py | B8 | Only the simulated wrong-department service. No physical repair |
 | B10 | Trust Trail and frontend AI evidence | PASS | 3fe6d23 | Auditor certificate and officer Trust Trail browser checks plus AI_SYSTEM API readback | B9 | Structured local evidence only |
 | C1 | BM25 retrieval benchmark | PASS | f396854 | BM25 ranked the target historical ID first for 11/11 public synthetic probes | — | Small development set with explicit location clues |
-| C2 | E5 retrieval benchmark | BLOCKED | c52e782 | E5 unavailable as authority without 4 GiB resource gate | B2 | Cached model/slow window |
-| C3 | Hybrid retrieval benchmark | IN_PROGRESS | f396854 | RRF and BM25 tests including invalid dense score fallback and scoped relevance. Live comparison command below | C1-C2 | E5 resource gate |
-| C4 | Recall@1/3/5 and MRR | BLOCKED | c52e782 | Independent corpus not available | C3 | Holdout unavailable |
+| C2 | E5 retrieval benchmark | BLOCKED | 083fc81 | Live E5 process stopped before model load below 4 GiB available | B2 | Free memory then run scripts/measure_case_memory.py --live-e5 |
+| C3 | Hybrid retrieval benchmark | IN_PROGRESS | 083fc81 | RRF fallback tested. Expanded BM25 recall@3 1.0 on 14 queries | C1-C2 | Compare live dense and hybrid rankings with the same command |
+| C4 | Recall@1/3/5 and MRR | BLOCKED | 083fc81 | Development recall@1/3/5 0.8929/1/1, MRR@5 0.9524 | C3 | Independent relevance labels reserved for the later evaluator gate |
 | C5 | Protected retrieval exclusion | PASS | c52e782 | Protected retrieval and incident exclusion tests passed | C3 | — |
 | C6 | Semantic geographic temporal grouping | PASS | f396854 | All-pairs semantic threshold, validated geography, time bounds and strongest candidate first. Missing semantic scores yield no candidates | C3 | Grouping logic verified with controlled similarities only |
 | C7 | Distinct identities and grouping precision | PASS | f396854 | Exact two expected pairs. Conflicting duplicate IDs and protected rows excluded before scoring | C6 | Controlled development precision only. Independent accuracy unknown |
 | C8 | SLA history-informed risk baseline | PASS | f396854 | Rolling category Brier 0.22047 versus fixed overall 0.22159 on 100 cases | C7 | Small difference. Operational deadline rules unchanged |
 | C9 | SLA alert persistence and observability | PASS | c52e782 | SLA persistence, idempotency and readback tests passed | C8 | Public observability remains external |
-| C10 | Langfuse local and external integration | IN_PROGRESS | 7eefc23 | Owner verified private ingestion on 2386098. Current tests cover rejection, unverified flush, readback and correlation | C9 | Fresh private SDK receipt unavailable in this process |
+| C10 | Langfuse local and external integration | IN_PROGRESS | dd021ce | 12 application event types verified locally. Private smoke and replay had no credentials | C9 | Run both private checks in FINAL_OWNER_CHECKLIST.md and verify readback |
 | D1 | 52-checkpoint canonical tracker | PASS | — | This document | — | — |
 | D2 | Six-capability requirement traceability | PASS | 0eed2b5 | Six official capabilities mapped below | A-C | See each open gate |
 | D3 | Atomicity and rollback tests | PASS | ac13c16 | Readback corruption rolled back confirmation, initial order and action audit | A10 | SQLite only |
@@ -47,7 +47,7 @@ materials were not consulted. See the [local guide](FOUR_ROLE_DEMO.md).
 | D5 | Session expiry and revocation tests | PASS | 18f9c46 | Account lifecycle suite passed | A10 | — |
 | D6 | Browser authentication lifecycle | PASS | 0eed2b5 | phase1 and accessibility specs use UI sign-in, recovery, expiry and revocation | A10 | Chromium |
 | D7 | Browser protected routes and navigation | PASS | 0eed2b5 | Citizen, regional and auditor role rejection checks plus officer scoped navigation | D6 | Chromium |
-| D8 | Keyboard, accessibility and validation states | IN_PROGRESS | 0eed2b5 | Four axe scans clean, 390px width, multilingual forms and Escape dialog checks | D7 | Full keyboard and assistive technology review incomplete |
+| D8 | Keyboard, accessibility and validation states | IN_PROGRESS | 0eed2b5 | Four axe scans clean on prior portal candidate | D7 | Complete manual keyboard and assistive technology testing in frontend phase |
 | D9 | Offline reconnect and draft ownership | PASS | 0eed2b5 | citizen-phase2.spec.ts disconnect, reconnect, acknowledgement, owner scope and replay | D6-D8 | Synthetic local drafts |
 | D10 | Routine citizen-officer-citizen demo | PASS | 0eed2b5 | verified-repair.ts UI submission, evidence download, denial for other user and CLOSED readback | A-B | Synthetic water complaint |
 | D11 | Protected multilingual human-review demo | PASS | 3e949c0 | Hindi and Marathi routine-category filings held for authorized departmental review in Chromium | A-B | Synthetic keyboard input only |
@@ -55,13 +55,13 @@ materials were not consulted. See the [local guide](FOUR_ROLE_DEMO.md).
 | D13 | ProofLock dispute and reopening demo | PASS | 0eed2b5 | Two verified-repair scenarios require REOPENED, distinct corrective order and CLOSED | A10 | Officer and regional clearance paths |
 | D14 | Setu and Saathi consent demo | PASS | 0eed2b5 | Setu reconnect and Saathi helper draft with 403 on helper confirmation | D9-D10 | Voice fallback only |
 | D15 | Backup and restore verification | PASS | 0eed2b5 | Backup and restore scripts round-tripped provisioned SQLite with matching SHA-256 | A10 | Private evidence directory is separate |
-| D16 | Clean-machine startup verification | IN_PROGRESS | 0eed2b5 | Bundled geography, four accounts and production runner exercised locally | A-C | Fresh machine install pending |
+| D16 | Clean-machine startup verification | IN_PROGRESS | dd021ce | Fresh SQLite, demo geography and backend-only startup passed on the existing environment | A-C | Verify dependency installation on a clean machine |
 | D17 | Batch A checkpoint | PASS | 7eefc23 | A1–A10 evidence plus candidate-specific geography, API and protection checks | A1-A10 | No external geography redistribution |
-| D18 | Batch B checkpoint | IN_PROGRESS | 7eefc23 | Graph resume, mock correction and local traces exercised | B1-B10 | B2–B4 remain open |
-| D19 | Batch C checkpoint | IN_PROGRESS | 9186519 | Development retrieval and temporal SLA measurements below | C1-C10 | Independent and semantic benchmarks pending |
-| D20 | Independent OpenCode handoff | NOT STARTED | — | — | D17-D19 | Frozen holdout |
-| D21 | Release rollback and owner approval | NOT STARTED | — | — | D20 | Owner decision |
-| D22 | External synthetic trace publish | BLOCKED | — | Public sharing disabled by design | C10 | Explicit approval required before public sharing |
+| D18 | Batch B checkpoint | IN_PROGRESS | dd021ce | Local provider, graph, receipt and safety checked | B1-B10 | Complete B2–B4 resource and model quality checks |
+| D19 | Batch C checkpoint | IN_PROGRESS | 083fc81 | Expanded retrieval and SLA comparisons documented | C1-C10 | Complete live E5 comparison, independent relevance and private readback |
+| D20 | Independent OpenCode handoff | NOT STARTED | — | Independent custody preserved | D17-D19 | Only the authorized evaluator initiates assessment after release approval |
+| D21 | Release rollback and owner approval | NOT STARTED | — | Existing backup test remains distinct from release approval | D20 | Owner reviews rollback rehearsal and approves release after independent assessment |
+| D22 | External synthetic trace publish | BLOCKED | dd021ce | Public sharing disabled | C10 | Obtain explicit approval, share only verified synthetic projection and check signed-out access |
 
 ## Requirement-to-evidence matrix
 
@@ -124,3 +124,22 @@ were known strictly before each query date, with ten prior observations for
 smoothing. Rolling overall Brier was 0.23348 and rolling category Brier was
 0.22047. The small gain over the fixed overall prior on the same open sample is
 insufficient for operational adoption. The regression excludes same-day outcomes.
+
+## Model migration and acceptance after 3048d36
+
+**NOT READY** for selected-model acceptance. The [backend report](UNIFIED_BACKEND_HANDOVER.md)
+records candidates, configuration, sources, scoring, timings and setup. No
+replacement was promoted. The offline default remains operational. The 150
+synthetic cases were frozen in 8929ffc. This set informed subsequent alias
+changes and is no longer unseen. No independent labels were used.
+
+The targeted trial/API/privacy/retrieval suite returned 104 passed, 3 skipped
+(live E5). All 30 protected validation inputs were submitted as a routine
+category with mock execution requested. All went to human review, with zero
+orders and zero service receipts. Each of the sparse and disabled-provider
+workflow runs verified 11 synthetic service corrections with a bounded retry,
+receipt readback and citizen acceptance or reopening. The full geography run
+initially timed out on ambiguous Nanded hierarchy lookup. After ordering the
+predicates to avoid unnecessary correlated checks, the original timeouts held
+and 23 tests passed with only the demo-only configuration skipped. The
+synthetic startup check separately passed. No frontend changes were made.

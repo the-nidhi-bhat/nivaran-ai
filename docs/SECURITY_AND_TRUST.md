@@ -134,7 +134,7 @@
 
 - `/api/voice/transcribe` requires explicit consent, enforces upload size/duration limits, writes audio only to a temporary file, and attempts cleanup on every exit. The local `faster-whisper` loader resolves cached snapshots only (`local_files_only=true`) and passes a resolved local path to inference; absent or incomplete model files produce a manual-entry fallback, never an invented transcript.
 - ASR output is returned only as editable text requiring citizen review. It does not create, confirm, categorize-authoritatively, or route a grievance. No external speech provider is configured. No genuine labeled English/Hindi/Marathi recordings are present, so WER/CER and language-specific accuracy remain unmeasured.
-- Optional `NIVARAN_TRACE_DIR` writes local allowlisted metadata only. Optional Langfuse export is implemented but requires dedicated project keys configured by an operator; it is not configured in the default environment. Instrumented events include retrieval/model/workflow/policy/auth/tool/incident/SLA/voice outcomes and safe timing/status fields. Raw complaint text, ASR transcripts/audio, account or tracking credentials, protected identities, and private chain-of-thought are not trace fields. Normal application traces are private; only an explicitly marked synthetic smoke observation can be made public. End-to-end multi-request correlation and signed-out public trace verification remain incomplete; no public trace URL is claimed.
+- Optional `NIVARAN_TRACE_DIR` writes local allowlisted metadata only. Optional Langfuse export is implemented but requires dedicated project keys configured by an operator; it is not configured in the default environment. Instrumented events include retrieval/model/workflow/policy/auth/tool/incident/SLA/voice outcomes and safe timing/status fields. Raw complaint text, ASR transcripts/audio, account or tracking credentials, protected identities, and private chain-of-thought are not trace fields. Automatic public sharing is disabled. Only the owner can approve and share the isolated synthetic projection. End-to-end multi-request correlation and signed-out public trace verification remain incomplete; no public trace URL is claimed.
 
 ## ProofLock evidence model
 
@@ -186,3 +186,13 @@ The simulated assertion is attributed to AI_SYSTEM and remains subject to the
 citizen verdict and dispute rules. The model interface accepts advisory output
 only. External inference on grievance data remains blocked. See the
 [private trace procedure](../backend/app/observability/README.md).
+
+## Hosted trial isolation
+
+There is no HTTP route for the hosted adapters. They accept only a bounded
+integer index into the hash-checked, reviewed routine section of validation v1.
+The bundled Category Master hash and both protection flags must also match.
+Keys are process-only. The ordinary adapter blocks external grievance inference.
+No hosted output can supply authorization or trigger a tool. Remote traces
+retain a closed vocabulary of codes, boolean results and bounded counters.
+Use the [operator instructions](../FINAL_OWNER_CHECKLIST.md) for private checks.

@@ -385,3 +385,20 @@ can supply an alternative to officer evidence during citizen feedback. The
 backend rechecks the stored receipt, order, assertion actor and policy. The
 citizen still decides whether to accept or dispute. All physical work and
 corrective orders continue to require the ordinary evidence workflow.
+
+## Model and case-memory compatibility
+
+No new endpoint or required request field. Health adds
+`capabilities.advisory.provider`, `external_grievance_inference` in that
+object and `enabled` and `loaded` under `capabilities.semantic_rag`.
+Legacy dependency flags do not prove successful inference or trace receipt.
+The optional private classifier reports mode `local_classifier`. It can
+suggest a category or abstain. The default remains disabled with local
+deterministic intake. Hosted model trials have no application endpoint.
+
+Officer case-memory supporting cases may include `resolution_signals`, an
+array of controlled terms present in the historical resolution of a closed
+or resolved synthetic case. An empty list indicates no such supported terms.
+No historical narrative or identity is returned. Direct confirmation can
+return the existing human review state with reason `CLARIFICATION_REQUIRED`
+for incompatible claims, conflicting quantities or instruction overrides.
