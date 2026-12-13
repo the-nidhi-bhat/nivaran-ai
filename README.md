@@ -111,12 +111,12 @@ Model output is advisory; it cannot set authoritative categories, route work, cl
 
 ## Verified engineering
 
-- **14** Playwright checks passed across fresh, isolated portal fixtures.
+- **16** Playwright checks passed across fresh, isolated portal fixtures.
 - Automated accessibility scans ran on **all four portals**.
 - The standard frontend production build passed and generated **23 pages**.
 - Role, ownership, jurisdiction, protected-case, and citizen-confirmation boundaries are enforced server-side.
 
-These are project verification results, not a claim of production certification or independent model quality. See the [test report](docs/TEST_REPORT.md), [independent evaluation manifest](docs/INDEPENDENT_EVALUATION_MANIFEST.md), and [known limitations](docs/KNOWN_LIMITATIONS.md) for full evidence and measurement boundaries.
+See the [current execution tracker](docs/EXECUTION_TRACKER.md) and [portal screenshots](docs/demo-evidence/portals). These are project verification results, not a claim of production certification or independent model quality. See the [test report](docs/TEST_REPORT.md), [independent evaluation manifest](docs/INDEPENDENT_EVALUATION_MANIFEST.md), and [known limitations](docs/KNOWN_LIMITATIONS.md) for full evidence and measurement boundaries.
 
 ## Run locally on Windows
 

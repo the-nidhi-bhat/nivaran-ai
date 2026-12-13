@@ -114,7 +114,7 @@
 - LangGraph checkpoints are stored in the application SQLite database using an additive, repeatable migration. Restored staff threads are bound to their server-derived actor ID; changed complaint text or broad location is rejected.
 - Public intake creates only a paused advisory checkpoint. Linking it to a grievance requires the saved thread to be awaiting confirmation and its text/location to match the server draft. The thread ID is correlation metadata, never authorization or consent.
 - Only the existing citizen confirm route, after owner-session or high-entropy tracking-token verification, persists deterministic policy/routing and then resumes a linked graph with server-derived confirmation and persisted-operation metadata. Agent HTTP payloads cannot forge that operation.
-- The graph action node only reports an already-persisted result; it cannot create grievances, work orders, routing, or closure. No operational mutation is performed by intake or an unconfirmed graph run. Sensitive cases and unresolved jurisdiction remain in human review; no automatic closure is introduced.
+- The resumable intake graph action node only reports an already-persisted result; it cannot create grievances, work orders, routing, or closure. No operational mutation is performed by intake or an unconfirmed graph run. Sensitive cases and unresolved jurisdiction remain in human review; no automatic closure is introduced.
 - Confirmation responses expose only continuation status, error class, opaque IDs, and sanitized audit-node names. The grievance database remains authoritative if advisory continuation is unavailable.
 
 ## RootCause Radar candidate safeguards (Task 4D)
@@ -156,3 +156,19 @@ Threat modeling, formal identity/role management, safe consent and guardian/prox
 - Private evidence supports bounded WAV, PNG, JPEG and PDF validation. Files are content-signature checked, filename constrained, quota bounded, versioned, hashed and stored outside public directories. Metadata-only evidence remains separate from binary private storage.
 - Langfuse account authorization and export are optional and require operator-managed project keys. Local traces are allowlisted and synthetic-only sharing is mandatory. No public URL is fabricated.
 - No genuine human voice recordings or independent holdout authorization were available. WER/CER and final sealed-benchmark scoring remain explicitly not_run/blocked.
+
+### Transaction-bound routine action
+
+The intake checkpoint cannot authorize writes. After citizen authorization and
+the Policy Gate, confirmation invokes a separate synchronous dispatch graph in
+the same SQLite transaction. Only two booleans enter graph state. The connection,
+case ID and scope stay in local closures. A second Category Master and scope
+check precedes each write. A unique initial-route key and readback protect
+against duplicate and mismatched work orders. SQLite busy or locked conditions
+retry at most twice inside savepoints. Failed verification aborts confirmation.
+
+The local fallback runs the same functions without LangGraph if the package is
+absent. The AI_SYSTEM certificate identifies automated dispatch. It supplies
+no physical evidence or officer assertion. Protected cases do not enter this
+tool. Local trace metadata distinguishes the dispatch engine and records no
+complaint text. The standard resumable graph remains advisory.

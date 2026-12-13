@@ -71,3 +71,17 @@ development server's DbPath. The SQLite snapshot excludes private evidence files
 Back up the matching private evidence directory separately while stopped and
 restore it under the same access controls. The default is .nivaran-private beside
 the database unless NIVARAN_PRIVATE_EVIDENCE_DIR is set.
+
+## Browser evidence
+
+Open the [landing page capture](demo-evidence/portals/landing.png) and
+[axe results](demo-evidence/portals/axe-accessibility.json). The screenshots
+show synthetic browser fixtures, which use different names from the local
+provisioner.
+
+| Portal | Desktop | Mobile |
+|---|---|---|
+| Citizen | [1280 px](demo-evidence/portals/citizen.png) | [390 px](demo-evidence/portals/citizen-mobile.png) |
+| Officer | [1280 px](demo-evidence/portals/officer.png) | [390 px](demo-evidence/portals/officer-mobile.png) |
+| Regional administrator | [1280 px](demo-evidence/portals/regional-admin.png) | [390 px](demo-evidence/portals/regional-admin-mobile.png) |
+| Auditor | [1280 px](demo-evidence/portals/auditor.png) | [390 px](demo-evidence/portals/auditor-mobile.png) |

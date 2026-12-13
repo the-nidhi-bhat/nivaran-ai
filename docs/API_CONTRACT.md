@@ -349,3 +349,10 @@ only. It contains no complaint text. Conflicting readback rejects confirmation
 with 409 and rolls back the draft transition. Exhausted transient dispatch retries
 return 503. A repeat after committed confirmation retains the existing 409 behavior.
 No new endpoint, body field or database migration is required.
+
+The existing structured extraction string list can include explicit short
+duration and household-count phrases. Multiple conflicting quantities produce
+a clarification question. These hints never populate geographic scope or
+authorize action. Trust Trail actor_role now preserves AI_SYSTEM for routine
+dispatch. The audit includes the verified work order ID under the existing
+case access rules.
