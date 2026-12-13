@@ -35,7 +35,11 @@ from . import prooflock_deadlines, private_evidence, setu, saathi, trust_certifi
 from .auth import ensure_auth_schema, router as auth_router
 from .authorization import (
     Actor,
+    case_is_masked,
     case_scope_from_row,
+    masked_broad_location,
+    masked_description,
+    review_context_description,
     ensure_authorization_schema,
     get_actor,
     get_optional_actor,
@@ -68,6 +72,7 @@ from .policy import (
     requires_human_review,
 )
 from .intake.protection import analyze_protected_disclosure
+from .intake.sufficiency import evaluate_filing_sufficiency
 from .insights import incident_analysis, sla_watch
 from .retrieval.query import search as retrieval_search
 
@@ -1395,6 +1400,44 @@ def create_app(db_path=None,data_dir=None):
             decision["requires_restricted_review"],
         )
 
+    def _filing_evaluation(con, description, category_id):
+        """Protection decision + sufficiency fields, recomputed from stored text.
+
+        SAFETY ambiguity is layered here from the protection decision:
+        MATCH -> NONE, UNCERTAIN-without-MATCH -> SAFETY, otherwise the
+        sufficiency evaluator's routine ambiguity. Enforcement still
+        happens only at confirm with protected precedence.
+        """
+        master_rows = [dict(row) for row in con.execute(
+            """SELECT category_id, category, subcategory, sensitive, identity_hiding,
+                      auto_resolution_allowed FROM categories"""
+        )]
+        decision = analyze_protected_disclosure(description, master_rows)
+        evaluation = evaluate_filing_sufficiency(
+            description, category_id, master_rows
+        )
+        if decision["category_ids"]:
+            ambiguity = "NONE"
+        elif decision["uncertain"]:
+            ambiguity = "SAFETY"
+        else:
+            ambiguity = evaluation["filing_ambiguity"]
+        if ambiguity == "ROUTINE_CATEGORY":
+            reasons = ["CATEGORY_AMBIGUOUS_FOR_ROUTING"]
+        elif evaluation["filing_sufficiency"] == "INSUFFICIENT":
+            reasons = ["INSUFFICIENT_INFORMATION_FOR_ROUTING"]
+        else:
+            reasons = []
+        return decision, {
+            "filing_sufficiency": evaluation["filing_sufficiency"],
+            "filing_ambiguity": ambiguity,
+            "clarification_required": bool(
+                evaluation["filing_sufficiency"] == "INSUFFICIENT"
+                or ambiguity == "ROUTINE_CATEGORY"
+            ),
+            "clarification_reasons": reasons,
+        }
+
 
     def draft_record(payload, actor, existing=None, helper_id=None):
         from fastapi.responses import JSONResponse
@@ -1449,12 +1492,23 @@ def create_app(db_path=None,data_dir=None):
             selected_category_id: str | None = None,
             effective_category_id: str | None = None,
             protected_review: bool = False,
+            filing=None,
         ):
+            filing = filing or {
+                'filing_sufficiency': 'SUFFICIENT',
+                'filing_ambiguity': 'NONE',
+                'clarification_required': False,
+                'clarification_reasons': [],
+            }
             body = {'grievance_id': gid, 'citizen_token': token, 'status': 'DRAFT',
                     'next_step': 'Citizen confirmation required before routing.', 'replayed': replayed,
                     'category_id': selected_category_id,
                     'effective_category_id': effective_category_id or selected_category_id,
                     'protected_disclosure_review': protected_review,
+                    'filing_sufficiency': filing['filing_sufficiency'],
+                    'filing_ambiguity': filing['filing_ambiguity'],
+                    'clarification_required': filing['clarification_required'],
+                    'clarification_reasons': filing['clarification_reasons'],
                     'jurisdiction_status': 'RESOLVED' if incident_scope else 'UNRESOLVED',
                     'review_reason': geography_issue or (
                         None if incident_scope else 'INCIDENT_LOCATION_REQUIRED_FOR_ROUTING'
@@ -1482,6 +1536,9 @@ def create_app(db_path=None,data_dir=None):
                             (sha256(token.encode()).hexdigest(), existing['grievance_id']))
                 log(con, existing['grievance_id'], 'CITIZEN', 'DRAFT_REPLAYED', 'IDEMPOTENT_RETRY',
                     'Identical draft replayed with verified request secret; issued recovery token.')
+                _replay_filing = _filing_evaluation(
+                    con, existing['description_private'], existing['category_id']
+                )[1]
                 return _draft_response(
                     existing['grievance_id'],
                     token,
@@ -1490,6 +1547,7 @@ def create_app(db_path=None,data_dir=None):
                     selected_category_id=existing['category_id'],
                     effective_category_id=existing['effective_category_id'],
                     protected_review=bool(existing['protected_disclosure_review']),
+                    filing=_replay_filing,
                 )
             raise HTTPException(409, 'Draft replay requires request_secret; start a new draft request if the original response was lost')
 
@@ -1518,6 +1576,9 @@ def create_app(db_path=None,data_dir=None):
                 effective_category_id, protected_review = protected_disclosure_policy(
                     con, norm_desc, payload.category_id
                 )
+                filing_evaluation = _filing_evaluation(
+                    con, norm_desc, payload.category_id
+                )[1]
                 gid = 'NIV-' + uuid.uuid4().hex[:10].upper()
                 token = secrets.token_urlsafe(24)
                 try:
@@ -1566,6 +1627,7 @@ def create_app(db_path=None,data_dir=None):
             selected_category_id=payload.category_id,
             effective_category_id=effective_category_id,
             protected_review=protected_review,
+            filing=filing_evaluation,
         )
 
     @app.patch('/api/grievances/{gid}')
@@ -1631,6 +1693,9 @@ def create_app(db_path=None,data_dir=None):
                 effective_category_id, protected_review = protected_disclosure_policy(
                     con, description, category_id
                 )
+                filing_evaluation = _filing_evaluation(
+                    con, description, category_id
+                )[1]
                 geography_payload = {
                     'district_code': (
                         payload.district_code if 'district_code' in supplied else row['district_code']
@@ -1716,6 +1781,10 @@ def create_app(db_path=None,data_dir=None):
                         None if new_scope else 'INCIDENT_LOCATION_REQUIRED_FOR_ROUTING'
                     ),
                     'confirmation_required': result_status == 'DRAFT',
+                    'filing_sufficiency': filing_evaluation['filing_sufficiency'],
+                    'filing_ambiguity': filing_evaluation['filing_ambiguity'],
+                    'clarification_required': filing_evaluation['clarification_required'],
+                    'clarification_reasons': filing_evaluation['clarification_reasons'],
                 }
 
     @app.post('/api/grievances/{gid}/confirm')
@@ -1749,9 +1818,61 @@ def create_app(db_path=None,data_dir=None):
                     verify_token(row,body.citizen_token, grievance_id=gid, db_path=app.state.db_path, con=con)
                 if row['status']!='DRAFT':
                     raise HTTPException(409,'This ticket is already confirmed')
-                effective_category_id, protected_review = protected_disclosure_policy(
+                protection_decision, filing_evaluation = _filing_evaluation(
                     con, row['description_private'], row['category_id']
                 )
+                effective_category_id = (
+                    protection_decision["effective_category_id"] or row['category_id']
+                )
+                protected_review = protection_decision["requires_restricted_review"]
+                protection_uncertain_only = bool(
+                    protection_decision["uncertain"]
+                    and not protection_decision["category_ids"]
+                )
+                # M4 precedence (FR-2): protected first (above); otherwise
+                # insufficient/routine-ambiguous filings block at 422 and
+                # the grievance remains an editable DRAFT. Citizen-selected
+                # provenance and the confidence waiver never skip this.
+                if not protected_review and (
+                    filing_evaluation['filing_sufficiency'] == 'INSUFFICIENT'
+                    or filing_evaluation['filing_ambiguity'] == 'ROUTINE_CATEGORY'
+                ):
+                    blocked_code = (
+                        'INSUFFICIENT_INFORMATION_FOR_ROUTING'
+                        if filing_evaluation['filing_sufficiency'] == 'INSUFFICIENT'
+                        else 'CATEGORY_AMBIGUOUS_FOR_ROUTING'
+                    )
+                    blocked_actor = (
+                        f'USER:{actor.user_id}' if actor else 'CITIZEN'
+                    )
+                    blocked_reason = (
+                        'Confirmation blocked pending citizen clarification; '
+                        'draft remains editable.'
+                    )
+                    if existing is None:
+                        # Own transaction (direct confirm): commit-before-raise
+                        # precedent (_record_token_failure on the shared
+                        # connection). The audit row persists because COMMIT
+                        # ends the transaction before atomic_transaction's
+                        # rollback path sees an active transaction.
+                        log(con, gid, blocked_actor, 'POLICY_GATE',
+                            blocked_code, blocked_reason)
+                        con.commit()
+                    else:
+                        # Shared caller transaction (e.g. Setu's per-op
+                        # BEGIN IMMEDIATE via atomic_transaction): never
+                        # commit the caller's transaction from here. A
+                        # SAVEPOINT/RELEASE only merges the audit insert
+                        # into the caller's transaction, so the caller's
+                        # rollback on this 422 undoes it too — observed
+                        # semantics asserted in the Setu funnel test
+                        # (rejected op, no receipt, case still DRAFT;
+                        # own-path persistence is covered by FILE-2).
+                        con.execute("SAVEPOINT confirm_blocked_audit")
+                        log(con, gid, blocked_actor, 'POLICY_GATE',
+                            blocked_code, blocked_reason)
+                        con.execute("RELEASE confirm_blocked_audit")
+                    raise HTTPException(422, {"reason": blocked_code})
                 effective_policy = con.execute(
                     """SELECT sensitive, identity_hiding, auto_resolution_allowed,
                               sla_days, default_priority, policy_note,
@@ -1807,6 +1928,9 @@ def create_app(db_path=None,data_dir=None):
                     if geography_issue == 'QUARANTINED_GEOGRAPHY' else
                     'UNRESOLVED_JURISDICTION_REVIEW'
                     if unresolved_jurisdiction else
+                    'PROTECTED_DISCLOSURE_UNCERTAIN'
+                    if protected_review and protection_uncertain_only
+                    and not decision.human_review else
                     'PROTECTED_DISCLOSURE_REVIEW'
                     if protected_review and not decision.human_review else decision.rule
                 )
@@ -1901,6 +2025,8 @@ def create_app(db_path=None,data_dir=None):
                 'review_reason': geography_issue or (
                     'UNRESOLVED_JURISDICTION' if unresolved_jurisdiction else
                     decision.rule if decision.human_review else
+                    'PROTECTED_DISCLOSURE_UNCERTAIN'
+                    if protected_review and protection_uncertain_only else
                     'PROTECTED_DISCLOSURE_REVIEW' if protected_review else None
                 ),
                 'work_order_created': bool(not human_review_required),
@@ -2692,30 +2818,15 @@ def create_app(db_path=None,data_dir=None):
             cases = [
                 {
                     'grievance_id': row['grievance_id'],
-                    'description_redacted': (
-                        (
-                            '[IDENTITY-PROTECTED]' if row['identity_hiding']
-                            else '[PROTECTED]' if row['protected_disclosure_review']
-                            else row['description_redacted']
-                        )
-                        if row['grievance_id'] in review_ids else
-                        '[PROTECTED]' if row['sensitive'] or row['identity_hiding'] else
-                        row['description_redacted']
+                    'description_redacted': masked_description(
+                        row, row['description_redacted']
                     ),
                     'category_id': row['category_id'],
                     'effective_category_id': (
                         row['effective_category_id'] or row['category_id']
                     ),
-                    'broad_location': (
-                        row['broad_location']
-                        if not (
-                            row['sensitive'] or row['identity_hiding']
-                            or row['protected_disclosure_review']
-                        )
-                        or row['grievance_id'] in review_ids
-                        else '[IDENTITY-PROTECTED]'
-                        if row['identity_hiding']
-                        else '[PROTECTED]'
+                    'broad_location': masked_broad_location(
+                        row, row['broad_location']
                     ),
                     'status': row['status'],
                     'department_id': row['department_id'],
@@ -2923,10 +3034,8 @@ def create_app(db_path=None,data_dir=None):
             'grievance_id': gid,
             'status': row['status'],
             'category_id': row['category_id'],
-            'description_redacted': (
-                '[IDENTITY-PROTECTED]' if row['identity_hiding']
-                else '[PROTECTED]' if row['protected_disclosure_review']
-                else row['description_redacted']
+            'description_redacted': review_context_description(
+                row, row['description_redacted']
             ),
             'district_code': row['district_code'],
             'identity_hidden': bool(row['identity_hiding']),
@@ -3040,7 +3149,7 @@ def create_app(db_path=None,data_dir=None):
             allowed_ids = {
                 row['grievance_id']
                 for row in visible_case_rows(con, actor, 'sla.scan')
-                if not row['sensitive'] and not row['identity_hiding']
+                if not case_is_masked(row)
             }
         return _run_sla_scan(simulate_days_ahead, allowed_ids)
 
@@ -3329,7 +3438,7 @@ def create_app(db_path=None,data_dir=None):
             if not grievance:
                 raise HTTPException(404,'Case not found')
             require_case_access(actor, grievance, 'case_memory.read')
-            if grievance['sensitive'] or grievance['identity_hiding']:
+            if case_is_masked(grievance):
                 raise HTTPException(403,'Protected case: do not expose through general case-memory endpoint')
             # Protected IDs for defensive result filtering (never expose protected records).
             protected_ids = {
@@ -3451,34 +3560,29 @@ def create_app(db_path=None,data_dir=None):
                 row['grievance_id']
                 for row in visible_case_rows(con, actor, 'review.read')
             }
+            protected_member = any(case_is_masked(member) for member in members)
         return {
             'incident_id': group['incident_id'],
             'status': group['status'],
-            'rationale': group['rationale'],
+            'rationale': (
+                '[PROTECTED_INCIDENT_RATIONALE_WITHHELD]'
+                if protected_member else group['rationale']
+            ),
             'created_at': group['created_at'],
             'members': [
                 {
                     **dict(member),
                     'description_redacted': (
-                        '[IDENTITY-PROTECTED]' if member['identity_hiding']
-                        else '[PROTECTED]'
-                    ) if (
-                        (
-                            member['sensitive'] or member['identity_hiding']
-                            or member['protected_disclosure_review']
+                        review_context_description(
+                            member, member['description_redacted']
                         )
-                        and member['grievance_id'] not in review_ids
-                    ) else member['description_redacted'],
-                    'broad_location': (
-                        member['broad_location']
-                        if not (
-                            member['sensitive'] or member['identity_hiding']
-                            or member['protected_disclosure_review']
+                        if member['grievance_id'] in review_ids else
+                        masked_description(
+                            member, member['description_redacted']
                         )
-                        or member['grievance_id'] in review_ids
-                        else '[IDENTITY-PROTECTED]'
-                        if member['identity_hiding']
-                        else '[PROTECTED]'
+                    ),
+                    'broad_location': masked_broad_location(
+                        member, member['broad_location']
                     ),
                 }
                 for member in members
@@ -3769,25 +3873,16 @@ def create_app(db_path=None,data_dir=None):
                 {
                     **dict(member),
                     'description_redacted': (
-                        '[IDENTITY-PROTECTED]' if member['identity_hiding']
-                        else '[PROTECTED]'
-                    ) if (
-                        (
-                            member['sensitive'] or member['identity_hiding']
-                            or member['protected_disclosure_review']
+                        review_context_description(
+                            member, member['description_redacted']
                         )
-                        and member['grievance_id'] not in review_ids
-                    ) else member['description_redacted'],
-                    'broad_location': (
-                        member['broad_location']
-                        if not (
-                            member['sensitive'] or member['identity_hiding']
-                            or member['protected_disclosure_review']
+                        if member['grievance_id'] in review_ids else
+                        masked_description(
+                            member, member['description_redacted']
                         )
-                        or member['grievance_id'] in review_ids
-                        else '[IDENTITY-PROTECTED]'
-                        if member['identity_hiding']
-                        else '[PROTECTED]'
+                    ),
+                    'broad_location': masked_broad_location(
+                        member, member['broad_location']
                     ),
                 }
                 for member in members

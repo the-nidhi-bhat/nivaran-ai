@@ -204,7 +204,7 @@ def test_officer_department_scope_and_auditor_read_only_protected_case(client):
         case for case in auditor_queue.json()["cases"]
         if case["grievance_id"] == protected["grievance_id"]
     )
-    assert protected_row["description_redacted"] == "[PROTECTED]"
+    assert protected_row["description_redacted"] == "[IDENTITY-PROTECTED]"
     assert protected_row["broad_location"] == "[IDENTITY-PROTECTED]"
     assert "Synthetic restricted locality" not in auditor_queue.text
     protected_order = next(

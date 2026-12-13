@@ -14,7 +14,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .authorization import (
     Actor,
+    case_is_masked,
     case_scope_from_row,
+    masked_broad_location,
+    masked_description,
     get_actor,
     require_case_access,
     require_group_access,
@@ -396,9 +399,7 @@ def officer_workbench(
         row = _case(con, grievance_id)
         if row is None:
             raise HTTPException(404, "Grievance not found")
-        protected = bool(
-            row["sensitive"] or row["identity_hiding"] or row["protected_disclosure_review"]
-        )
+        protected = case_is_masked(row)
         require_case_access(actor, row, "review.read" if protected else "read")
         work_orders = [
             dict(item)
@@ -545,11 +546,9 @@ def officer_workbench(
         "effective_category_id": row["effective_category_id"] or row["category_id"],
         "category_name": row["category"],
         "department_id": row["department_id"],
-        "broad_location": row["broad_location"],
-        "description_redacted": (
-            "[IDENTITY-PROTECTED]" if row["identity_hiding"]
-            else "[PROTECTED]" if row["protected_disclosure_review"]
-            else row["description_redacted"]
+        "broad_location": masked_broad_location(row, row["broad_location"]),
+        "description_redacted": masked_description(
+            row, row["description_redacted"]
         ),
         "protected": protected,
         "policy": {

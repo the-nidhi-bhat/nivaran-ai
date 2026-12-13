@@ -247,7 +247,7 @@ def test_citizen_notification_acknowledgement_is_persistent_and_owner_scoped(cli
     case = make_draft(
         client,
         citizen,
-        description="A synthetic notification acknowledgement case.",
+        description="A synthetic broken water pipe notification case.",
         location=BELAGAVI,
     )
     confirmed = client.post(

@@ -113,7 +113,7 @@ def test_category_mismatch_is_persisted_for_restricted_human_review(client):
     queue = client.get("/api/officer/queue", headers=client.auditor_headers)
     assert queue.status_code == 200, queue.text
     queued_case = next(row for row in queue.json()["cases"] if row["grievance_id"] == gid)
-    assert queued_case["description_redacted"] == "[PROTECTED]"
+    assert queued_case["description_redacted"] == "[IDENTITY-PROTECTED]"
     assert queued_case["category_id"] == "C003"
     assert queued_case["effective_category_id"] == "C017"
     effective_queue = client.get(

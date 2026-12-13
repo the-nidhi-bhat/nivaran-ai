@@ -13,7 +13,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .authorization import (
     Actor,
+    case_is_masked,
     case_scope_from_row,
+    masked_broad_location,
+    masked_description,
     get_actor,
     require_group_access,
     require_roles,
@@ -407,10 +410,12 @@ def regional_admin_grievances(
             if needle in str(row["grievance_id"]).casefold()
             or needle in str(row["category_id"]).casefold()
             or needle in str(row["status"]).casefold()
-            or needle in str(row["broad_location"]).casefold()
             or (
-                not row["sensitive"] and not row["identity_hiding"]
-                and not row["protected_disclosure_review"]
+                not case_is_masked(row)
+                and needle in str(row["broad_location"]).casefold()
+            )
+            or (
+                not case_is_masked(row)
                 and needle in str(row["description_redacted"]).casefold()
             )
         ]
@@ -419,21 +424,17 @@ def regional_admin_grievances(
     page_rows = cases[(page - 1) * limit:page * limit]
     result = []
     for row in page_rows:
-        protected = bool(
-            row["sensitive"] or row["identity_hiding"]
-            or row["protected_disclosure_review"]
-        )
         result.append(
             {
                 "grievance_id": row["grievance_id"],
                 "category_id": row["category_id"],
                 "department_id": row["department_id"],
                 "status": row["status"],
-                "broad_location": row["broad_location"],
-                "description_redacted": (
-                    "[IDENTITY-PROTECTED]" if row["identity_hiding"]
-                    else "[PROTECTED]" if protected
-                    else row["description_redacted"]
+                "broad_location": masked_broad_location(
+                    row, row["broad_location"]
+                ),
+                "description_redacted": masked_description(
+                    row, row["description_redacted"]
                 ),
                 "sensitive": bool(row["sensitive"]),
                 "identity_hiding": bool(row["identity_hiding"]),

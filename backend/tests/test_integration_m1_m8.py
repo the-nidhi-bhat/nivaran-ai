@@ -453,7 +453,7 @@ def test_agent_tool_outcome_trace_does_not_log_request_payload(client, tmp_path,
 def test_agent_case_scope_denial_is_traced_without_case_data(client, tmp_path, monkeypatch):
     trace_dir = tmp_path / 'traces'
     monkeypatch.setenv('NIVARAN_TRACE_DIR', str(trace_dir))
-    complaint = 'Unresolved location complaint with private marker 9876543210'
+    complaint = 'Unresolved location water complaint with private marker 9876543210'
     draft = client.post('/api/grievances', json={
         'description': complaint,
         'category_id': 'C003',

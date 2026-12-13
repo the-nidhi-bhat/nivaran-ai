@@ -562,6 +562,59 @@ def case_scope_from_row(row: sqlite3.Row | dict) -> dict[str, str] | None:
     return scope or None
 
 
+def _row_flag(row: sqlite3.Row | dict, key: str) -> bool:
+    try:
+        return bool(row[key])
+    except (IndexError, KeyError, TypeError):
+        return False
+
+
+def case_is_masked(row: sqlite3.Row | dict) -> bool:
+    """Canonical FR-3 masking predicate for staff-facing serializers.
+
+    A case is masked for non-owner staff rendering when its effective
+    category is sensitive or identity-hiding, or when the persisted
+    protected-disclosure-review (safety-hold) flag is set.
+    """
+    return (
+        _row_flag(row, "sensitive")
+        or _row_flag(row, "identity_hiding")
+        or _row_flag(row, "protected_disclosure_review")
+    )
+
+
+def masked_case_marker(row: sqlite3.Row | dict) -> str:
+    return (
+        "[IDENTITY-PROTECTED]"
+        if _row_flag(row, "identity_hiding")
+        else "[PROTECTED]"
+    )
+
+
+def masked_description(row: sqlite3.Row | dict, text):
+    """Description rendering for masked cases (identity marker wins)."""
+    return masked_case_marker(row) if case_is_masked(row) else text
+
+
+def masked_broad_location(row: sqlite3.Row | dict, value):
+    """Broad-location rendering for masked cases, using marker convention."""
+    return masked_case_marker(row) if case_is_masked(row) else value
+
+
+def review_context_description(row: sqlite3.Row | dict, text):
+    """Sole FR-3 exception: the delegated protected-review context.
+
+    Identity-hiding text is withheld, a safety hold (pdr) alone yields
+    ``[PROTECTED]``, and a sensitive-only case (no identity hiding, no
+    safety hold) may show its already-redacted description.
+    """
+    if _row_flag(row, "identity_hiding"):
+        return "[IDENTITY-PROTECTED]"
+    if _row_flag(row, "protected_disclosure_review"):
+        return "[PROTECTED]"
+    return text
+
+
 def can_access_case(actor: Actor, row: sqlite3.Row | dict, action: str) -> bool:
     owner_user_id = row["owner_user_id"]
     if actor.role == "citizen":
@@ -576,11 +629,7 @@ def can_access_case(actor: Actor, row: sqlite3.Row | dict, action: str) -> bool:
     scope = case_scope_from_row(row)
     if not actor.scope or not scope or not scope_contains(actor.scope, scope):
         return False
-    try:
-        safety_hold = bool(row["protected_disclosure_review"])
-    except (IndexError, KeyError):
-        safety_hold = False
-    protected = bool(row["sensitive"]) or bool(row["identity_hiding"]) or safety_hold
+    protected = case_is_masked(row)
     if action == "review.read" and not protected:
         return False
     if protected:
@@ -678,7 +727,15 @@ def require_group_access(
     ).fetchall()
     if members:
         action = "incident.manage" if mutate else "read"
-        if not all(can_access_case(actor, row, action) for row in members):
+        # Read access may also come from an explicit protected-review
+        # delegation (review.read): delegated reviewers may view the
+        # group, with identity/broad/rationale withheld by serializers.
+        # Mutations still require incident.manage only.
+        if not all(
+            can_access_case(actor, row, action)
+            or (not mutate and can_access_case(actor, row, "review.read"))
+            for row in members
+        ):
             raise HTTPException(404, "Incident group not found")
         return [dict(row) for row in members]
 

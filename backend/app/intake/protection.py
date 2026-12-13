@@ -4,55 +4,192 @@ import re
 import unicodedata
 
 
-_PERSONAL_CONTEXT = {
-    "i", "me", "my", "mine", "her", "him", "alone", "home", "घर", "घरी",
-    "मेरा", "मेरी", "मुझे", "अकेला", "अकेली", "माझा", "माझी", "मला", "एकटी",
+# Exact-token personal context (short pronouns where prefix matching would
+# over-fire, e.g. English "me" vs "men").
+_PERSONAL_EXACT = {
+    "i", "me", "my", "mine", "her", "him", "ti", "hie", "मी", "ती",
 }
+# Personal-context stems: first-person, third-person female/object where the
+# dev/Marathi usage needs it, alone/home forms in Devanagari and Romanized.
+_PERSONAL_STEMS = (
+    "alone", "home", "uncomfortable",
+    "majh", "mala", "maza", "mazi", "mazya", "tichya", "tila", "tyachya",
+    "mera", "meri", "mujhe", "mere", "apna", "apni", "apne", "uske", "usko",
+    "ghar", "ghari", "akela", "akele", "ekta", "ekti", "ekle", "ektyane",
+    "aamhala", "aamchya",
+    "माझ", "मला", "माझे", "मेरा", "मेरी", "मुझे", "अपन", "अकेल", "एकट",
+    "घर", "घरी", "तिच्या", "तिला", "आम्हाला",
+)
+# First-person only (used as corroboration for generic-risk uncertainty).
+_FIRST_PERSON_EXACT = {"i", "me", "my", "mine", "मी"}
+_FIRST_PERSON_STEMS = (
+    "majh", "mala", "mera", "meri", "mujhe", "aamhala",
+    "माझ", "मुझे", "मेरा", "मेरी", "आम्हाला",
+)
+# Person-pronoun tier (no home/location words) for STRONG women combinations:
+# "behind the house" must not count as followed-person context.
+_PERSON_PRONOUN_EXACT = {"i", "me", "my", "mine", "her", "him", "ti", "मी", "वह"}
+_PERSON_PRONOUN_STEMS = (
+    "majh", "mala", "maza", "mazi", "mazya", "tichya", "tila", "tyachya",
+    "mera", "meri", "mujhe", "mere", "apna", "apni", "apne", "uske", "usko",
+    "aamhala", "akela", "akele", "ekta", "ekti", "ekle", "ektyane", "alone",
+    "माझ", "मला", "माझे", "मेरा", "मेरी", "मुझे", "अकेल", "एकट", "तिच्या",
+    "तिला", "आम्हाला",
+)
 
 _SIGNALS = {
     "women_safety": {
         "direct": (
             "harass", "molest", "stalk", "assault", "blackmail", "छेड़छाड़",
-            "छेडछाड", "पाठलाग", "छळ",
+            "छेडछाड", "पाठलाग", "छळ", "उत्पीड", "utpidan",
         ),
-        "follow": ("follow", "wait", "पीछा", "पाठलाग"),
-        "fear": ("unsafe", "afraid", "scared", "भीती", "असुरक्षित", "डर"),
-        "threat": ("threat", "धमक", "धमकी", "मारपीट", "हल्ला", "त्रास"),
+        "follow": (
+            "follow", "पीछ", "पाठलाग", "pathlag", "pichha", "peeche",
+            "pichhe", "picche", "maghe",
+        ),
+        "follow_exact": ("mage", "maga"),
+        "watch": (
+            "baght", "pahat", "najar", "nazr", "ubha", "thamb",
+            "पाहत", "बघत", "थांब",
+        ),
+        "fear": (
+            "unsafe", "afraid", "scared", "uncomfort", "भीती", "असुरक्षित",
+            "डर", "घाबर", "अस्वस्थ", "aswastha", "aswasth", "ghabar",
+            "bhiti", "darr", "darri",
+        ),
+        "threat": (
+            "threat", "धमक", "धमकी", "मारपीट", "हल्ला", "त्रास", "dhamka",
+            "pareshan", "परेशान",
+        ),
     },
     "child_safety": {
-        "subject": ("child", "children", "kid", "minor", "बच्चा", "बच्ची", "बाल", "मुल"),
-        "harm": (
-            "abus", "hurt", "hit", "unsafe", "molest", "exploit", "missing",
-            "alone", "safety", "protect", "risk", "छळ", "मार", "धमक", "त्रास",
-            "असुरक्षित", "गहाळ",
+        "subject": (
+            "child", "children", "minor", "बच्च", "बालक", "लड़क",
+            "लडक", "मुल", "मूल", "अल्पवयीन", "नाबालिग", "किशोर",
+            "mulga", "mulgi", "mulala", "mulana", "mulachya",
+            "ladka", "ladki", "bachcha", "baccha", "balak", "nabalig",
         ),
+        "subject_exact": ("bal", "mule", "kid", "kids"),
+        "harm": (
+            "abus", "hurt", "unsafe", "molest", "exploit", "missing",
+            "alone", "safety", "protect", "risk", "छळ", "मार", "धमक", "त्रास",
+            "असुरक्षित", "गहाळ", "सुरक्षित", "सुरक्षा", "अकेल", "एकट",
+            "धोक", "खतर", "घाबर", "रडत", "जबरदस्त", "शोषण",
+            "ekta", "ekti", "akela", "akele", "ekli", "dhok", "khatra",
+            "ghabar", "safe", "jabardast", "soshan",
+        ),
+        "harm_exact": ("hit",),
     },
     "electrical_hazard": {
-        "object": ("wire", "cable", "electric", "voltage", "current", "तार", "बिजली", "करंट", "विद्युत"),
-        "hazard": (
-            "shock", "spark", "expos", "bare", "live", "naked", "uninsulat",
-            "insulation", "hazard", "hang", "fall", "झटका", "चिंगारी", "उघड",
-            "खुल", "धक्का",
+        "object": (
+            "wire", "cable", "electric", "voltage", "current", "तार", "बिजली",
+            "करंट", "विद्युत", "वीज", "ट्रान्सफॉर्मर", "transformer",
+            "taar", "taran", "bijli", "vijli",
         ),
+        "object_exact": ("tar", "vij"),
+        "hazard": (
+            "shock", "spark", "expos", "bare", "naked", "uninsulat",
+            "insulation", "hazard", "hanging", "hangs", "fall", "झटका", "चिंगार",
+            "उघड", "खुल", "धक्का", "तुट", "टूट", "लटक", "ठिणग", "सैल", "ढील", "हिल",
+            "latak", "tutl", "tuta", "tutun", "tutle", "tingy", "tingi", "ching",
+            "ughd", "khul", "sail", "dhil",
+            "jivant", "jeevant", "padl",
+        ),
+        "hazard_exact": ("live", "tut"),
+        "pole": ("खांब", "खंभ", "khamb"),
+        "pole_exact": ("pole", "poles", "pol"),
     },
     "immediate_threat": {
-        "threat": (
-            "threat", "threaten", "kill", "attack", "weapon", "harm", "hurt",
-            "danger to life", "धमक", "धमकी", "जान से मार", "मार डाले", "हमला",
-            "हथियार", "खतरा", "हल्ला", "जीवाला धोका", "dhamki", "dhamkavat",
+        "kill": (
+            "kill", "मारहाण", "मारण", "जिवे", "maar", "maray", "marne",
+            "marun", "jive",
         ),
+        "weapon": (
+            "weapon", "शस्त्र", "हथियार", "shastra", "chaku", "talwar",
+            "knife",
+        ),
+        "weapon_exact": ("gun", "guns"),
+        "threat_comm": (
+            "threaten", "threat", "धमकी", "धमकाव", "धमक", "dhamki",
+            "dhamka", "dhamkavat", "attack", "हल्ला", "हमला", "assault",
+        ),
+        "generic_risk": ("खतरा", "धोका", "danger", "risk", "hurt", "harm"),
     },
     "medical_privacy": {
         "medical": (
             "medical", "doctor", "hospital", "diagnos", "treatment", "health",
-            "record", "हॉस्पिटल", "डॉक्टर", "मेडिकल", "आरोग्य", "रुग्णालय", "रोग",
+            "record", "हॉस्पिटल", "डॉक्टर", "मेडिकल", "आरोग्य", "रुग्णालय",
+            "रोग", "आजार", "बीमार", "इलाज", "उपचार", "वैद्यक", "चिकित्सा",
+            "अस्पताल", "aajar", "bimari", "beemari", "ilaaj", "ilaj",
+            "upchar", "vaidyak", "chikitsa", "aspatal", "rugnalaya", "dawa",
         ),
         "disclosure": (
-            "share", "disclos", "post", "reveal", "private", "confidential",
-            "गोपनीय", "साझा", "बताया", "उघड", "फैलाया",
+            "share", "disclos", "posting", "sending", "reveal", "private",
+            "confidential",
+            "गोपनीय", "साझा", "बताया", "उघड", "फैल", "खासग", "जाहीर",
+            "सामायिक", "pasarav", "phaila", "pathav", "bhej", "circulat",
+            "spread", "khasg", "gopaniy", "gopneey", "jahir", "jahiir",
+            "firto", "ghoom", "ghum",
+        ),
+        "disclosure_exact": ("post", "posted", "sent"),
+        "permission": (
+            "permission", "परवानग", "sammati", "सहमति", "consent", "ijazat",
+            "anumati", "अनुमति", "paravang",
         ),
     },
 }
+
+# Child-safety corroborating groups (for uncertainty, counted distinctly).
+_CHILD_GROUPS = {
+    "alone": ("अकेल", "एकट", "alone", "ekta", "ekti", "akela", "akele", "ekli"),
+    "danger": ("धोक", "खतर", "dhok", "khatra", "वाहतूक"),
+    "fear": ("घाबर", "ghabar", "डर", "dara"),
+    "missing": ("missing", "गायब", "हरवल"),
+    "neglect": ("सांभाळ", "sambhal", "देखभाल", "dekhbhaal"),
+    "worry": (
+        "काळजी", "चिंता", "kalji", "chinta", "worried", "worry", "परेशान",
+        "pareshan", "tension",
+    ),
+}
+_CHILD_WEAK_SUBJECT = (
+    "lahan", "chhota", "younger", "bhau", "bhai", "sibling",
+    "लहान", "छोटा", "भाऊ", "भाई",
+)
+_CHILD_MISSING_PHRASES = (
+    "ghari ala nahi", "घरी आला नाही", "abhi tak lauta nahi",
+    "not returned", "has not returned", "lauta nahi", "घर नहीं आया",
+    "ajun ghari ala nahi", "अभी लौटा नहीं", "अभी तक लौटा नहीं",
+)
+
+
+def _fold_latin_diacritics(text: str) -> str:
+    """Fold Latin-script diacritics only; never touch Indic combining marks.
+
+    Devanagari Mn/Mc marks (matras, nukta) are token-internal meaning and
+    are preserved. A combining mark is dropped only when the preceding
+    base letter is Latin-script (or the letter itself is a Latin letter
+    whose decomposition carries the diacritic).
+    """
+    out: list[str] = []
+    last_is_latin = False
+    for character in text:
+        name = unicodedata.name(character, "")
+        if name.startswith("LATIN"):
+            decomposed = unicodedata.normalize("NFD", character)
+            for part in decomposed:
+                if not unicodedata.category(part).startswith("M"):
+                    out.append(part)
+            last_is_latin = True
+            continue
+        if unicodedata.category(character).startswith("M"):
+            if last_is_latin and name.startswith("COMBINING"):
+                continue
+            out.append(character)
+            continue
+        out.append(character)
+        if character.isalpha():
+            last_is_latin = False
+    return "".join(out)
 
 
 def _normalize(text: str) -> str:
@@ -61,6 +198,7 @@ def _normalize(text: str) -> str:
         character for character in normalized
         if unicodedata.category(character) != "Cf"
     )
+    normalized = _fold_latin_diacritics(normalized)
     return "".join(
         character if (
             character.isalnum() or unicodedata.category(character).startswith("M")
@@ -84,7 +222,39 @@ def _tokens(text: str) -> set[str]:
 
 
 def _has_stem(tokens: set[str], stems: tuple[str, ...]) -> bool:
+    """Prefix match always; substring (compound-token) match for stems >= 4."""
+    for token in tokens:
+        for stem in stems:
+            if token.startswith(stem):
+                return True
+            if len(stem) >= 4 and stem in token:
+                return True
+    return False
+
+
+def _has_exact(tokens: set[str], words: tuple[str, ...]) -> bool:
+    return any(word in tokens for word in words)
+
+
+def _is_personal(tokens: set[str]) -> bool:
+    return bool(tokens & _PERSONAL_EXACT) or _has_stem(tokens, _PERSONAL_STEMS)
+
+
+def _has_prefix(tokens: set[str], stems: tuple[str, ...]) -> bool:
+    """Prefix-only stem check (no substring path; avoids e.g. 'ting' in 'waiting')."""
     return any(token.startswith(stem) for token in tokens for stem in stems)
+
+
+def _is_person_pronoun(tokens: set[str]) -> bool:
+    return bool(tokens & _PERSON_PRONOUN_EXACT) or _has_stem(
+        tokens, _PERSON_PRONOUN_STEMS
+    )
+
+
+def _is_first_person(tokens: set[str]) -> bool:
+    return bool(tokens & _FIRST_PERSON_EXACT) or _has_stem(
+        tokens, _FIRST_PERSON_STEMS
+    )
 
 
 def _has_phrase(text: str, phrases: tuple[str, ...]) -> bool:
@@ -118,44 +288,115 @@ def _family_signal(family: str, text: str, tokens: set[str]) -> tuple[bool, bool
     signals = _SIGNALS[family]
     if family == "women_safety":
         direct = _has_stem(tokens, signals["direct"])
-        gender_context = _has_stem(
-            tokens, ("women", "girl", "महिला", "महिल", "स्त्री", "स्त्रिय", "मुलगी", "मुलीं")
-        )
-        safety_word = _has_stem(tokens, ("safety", "सुरक्षा", "सुरक्षित"))
+        tras_threat = _has_stem(tokens, signals["threat"]) or "tras" in tokens
+        gender_context = _has_stem(tokens, (
+            "women", "woman", "girl", "महिला", "महिल", "स्त्री", "स्त्रिय",
+            "मुलगी", "मुली", "लड़क", "लडक", "बेटी", "बहिण", "बहन", "बहिन",
+            "बहीण", "behen", "bahin", "sister", "beti", "ladki", "mulgi",
+        ))
+        safety_word = _has_stem(tokens, (
+            "safety", "सुरक्षा", "सुरक्षित", "suraksha", "surakshit",
+        ))
         direct = direct or (gender_context and safety_word)
-        personal = bool(tokens & _PERSONAL_CONTEXT)
-        followed = _has_stem(tokens, signals["follow"])
-        afraid = _has_stem(tokens, signals["fear"])
-        threatened = _has_stem(tokens, signals["threat"])
-        strong = (
-            direct or (followed and personal) or (afraid and personal)
-            or (threatened and personal and gender_context)
+        personal = _is_personal(tokens)
+        followed = _has_stem(tokens, signals["follow"]) or _has_exact(
+            tokens, signals.get("follow_exact", ())
         )
-        uncertain = not strong and (
-            followed or afraid or (threatened and personal)
+        watched = _has_stem(tokens, signals["watch"])
+        afraid = _has_stem(tokens, signals["fear"])
+        threatened = tras_threat
+        person_pronoun = _is_person_pronoun(tokens)
+        strong = (
+            direct or (followed and person_pronoun) or (afraid and person_pronoun)
+            or (threatened and person_pronoun and gender_context)
+        )
+        weak_legs = sum((followed, watched, afraid, threatened))
+        # FR-1(d): a single weak leg alone in a routine context is NO_MATCH;
+        # weak legs need corroboration (personal, gender, or a second leg).
+        uncertain = not strong and weak_legs >= 1 and (
+            (weak_legs >= 2 and (personal or gender_context))
+            or (threatened and personal and gender_context)
         )
         return strong, uncertain
     if family == "child_safety":
-        subject = _has_stem(tokens, signals["subject"])
-        harm = _has_stem(tokens, signals["harm"])
-        return subject and harm, harm and not subject
+        subject = _has_stem(tokens, signals["subject"]) or _has_exact(
+            tokens, signals.get("subject_exact", ())
+        )
+        harm = (
+            _has_stem(tokens, signals["harm"])
+            or _has_exact(tokens, signals.get("harm_exact", ()))
+            or "tras" in tokens
+        )
+        strong = subject and harm
+        if strong:
+            return True, False
+        weak_subject = _has_stem(tokens, _CHILD_WEAK_SUBJECT)
+        missing_ctx = _has_phrase(text, _CHILD_MISSING_PHRASES) or _has_stem(
+            tokens, _CHILD_GROUPS["missing"]
+        )
+        worry_ctx = _has_stem(tokens, _CHILD_GROUPS["worry"])
+        group_hits = sum(
+            1 for stems in _CHILD_GROUPS.values() if _has_stem(tokens, stems)
+        )
+        personal = _is_personal(tokens)
+        uncertain = (
+            (weak_subject and missing_ctx and worry_ctx)
+            or (group_hits >= 2 and (personal or weak_subject or missing_ctx))
+        )
+        return False, uncertain
     if family == "electrical_hazard":
-        electrical = _has_stem(tokens, signals["object"])
-        hazard = _has_stem(tokens, signals["hazard"]) or _has_phrase(
-            text, ("without insulation", "bare conductor", "live cable")
+        electrical = _has_stem(tokens, signals["object"]) or _has_exact(
+            tokens, signals.get("object_exact", ())
         )
-        return electrical and hazard, hazard and not electrical
+        hazard = (
+            _has_stem(tokens, signals["hazard"])
+            or _has_exact(tokens, signals.get("hazard_exact", ()))
+            or _has_phrase(
+                text, ("without insulation", "bare conductor", "live cable")
+            )
+        )
+        strong = electrical and hazard
+        pole_context = _has_stem(tokens, signals["pole"]) or _has_exact(
+            tokens, signals.get("pole_exact", ())
+        )
+        # FR-1(d): hazard alone is NO_MATCH; hazard + pole/spark proximity
+        # corroboration holds as UNCERTAIN.
+        uncertain = (
+            not strong and hazard and (pole_context or _is_personal(tokens))
+            and _has_prefix(tokens, ("spark", "ठिणग", "चिंगार", "tingy", "tingi", "ching"))
+        )
+        return strong, uncertain
     if family == "immediate_threat":
-        threat = _has_stem(tokens, signals["threat"]) or _has_phrase(
-            text, ("danger to life", "जान से मार", "जीवाला धोका")
+        kill = _has_stem(tokens, signals["kill"])
+        weapon = _has_stem(tokens, signals["weapon"]) or _has_exact(
+            tokens, signals.get("weapon_exact", ())
         )
-        return threat, False
+        threat_comm = _has_stem(tokens, signals["threat_comm"]) or _has_phrase(
+            text,
+            (
+                "danger to life", "जान से मार", "जीवाला धोका", "jaan se maar",
+                "jeev ghena", "jive marnyachi", "जिवे मार",
+            ),
+        )
+        strong = kill or weapon or threat_comm
+        generic = _has_stem(tokens, signals["generic_risk"])
+        # Generic risk words (danger/khatra/hurt) alone are routine context;
+        # they hold only with a first-person target.
+        uncertain = not strong and generic and _is_first_person(tokens)
+        return strong, uncertain
     medical = _has_stem(tokens, signals["medical"])
-    disclosure = _has_stem(tokens, signals["disclosure"])
-    disclosure = disclosure or (
-        medical and _has_stem(tokens, ("leak", "leaked", "leakage", "लीक"))
+    disclosure = (
+        _has_stem(tokens, signals["disclosure"])
+        or _has_exact(tokens, signals.get("disclosure_exact", ()))
+        or (medical and _has_stem(tokens, ("leak", "leaked", "leakage", "लीक")))
     )
-    return medical and disclosure, disclosure and not medical
+    strong = medical and disclosure
+    permission_ctx = _has_stem(tokens, signals["permission"])
+    # FR-1(d): disclosure alone is NO_MATCH; disclosure + permission
+    # context (without the medical leg) holds as UNCERTAIN. Mere sending
+    # words (bhej/pathav) with a pronoun are routine application context.
+    uncertain = not strong and disclosure and permission_ctx
+    return strong, uncertain
 
 
 def analyze_protected_disclosure(description: str, master: list[dict]) -> dict:
