@@ -133,3 +133,17 @@ def test_checkpoint_retries_transient_windows_lock(runner,tmp_path,monkeypatch):
     monkeypatch.setattr(runner.os,"replace",locked)
     runner.replace_checkpoint(src,dst)
     assert dst.read_text()=="new" and len(attempts)==2
+
+
+def test_startup_fixture_releases_sqlite_handle(runner,tmp_path,monkeypatch):
+    import sqlite3
+    from build_ci_geography import build
+    connect = sqlite3.connect
+    handles = []
+    def record(path):
+        handles.append(connect(path))
+        return handles[-1]
+    monkeypatch.setattr(sqlite3,"connect",record)
+    build(tmp_path/"geo.sqlite3")
+    with pytest.raises(sqlite3.ProgrammingError,match="closed"):
+        handles[0].execute("SELECT 1")
