@@ -4,7 +4,7 @@
 - No real government department integration or contact is performed.
 - Demo officer key is NOT production authentication, RBAC, or secure staff identity.
 - Raw descriptions in SQLite are not encrypted; only synthetic text is allowed.
-- Offline IndexedDB text drafts are not encrypted. Protected cases are disabled for local save in the UI. Ephemeral browser audio preview is available, but offline audio persistence, automatic background sync and voice transcription aren't connected.
+- Offline IndexedDB text drafts are not encrypted. Protected cases are disabled for local save in the UI. Audio preview is temporary. Transcription requires consent and an available transcription service. Typing remains available. Setu requires manual synchronization and explicit confirmation. Offline audio persistence and automatic background sync are unsupported.
 - One can record a completion assertion, but that cannot independently prove physical repair.
 - Case Memory supports BM25, with optional cached multilingual E5 and hybrid
   retrieval paths. Public synthetic controls exist, but relevance is not

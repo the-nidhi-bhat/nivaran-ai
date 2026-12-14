@@ -36,3 +36,7 @@ body:has(.public-page) .service-footer a { color:white }
 .portal-picker a:hover,.portal-picker a:focus-visible { background:#edf5ff }
 .portal-picker strong { font-size:1.15rem }
 .portal-picker + section { padding-top:0 }
+
+.public-page .easy-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)) }
+.public-page .easy-tile { border-top:4px solid var(--v4-amber);color:var(--v4-navy) }
+.public-page .easy-tile:is(:hover,:focus-visible) { background:#edf5ff }

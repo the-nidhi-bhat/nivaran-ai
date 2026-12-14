@@ -113,6 +113,20 @@ test('citizen phase 2 modules use recorded backend data end to end', async ({pag
   await page.getByLabel(/Explanation/).fill('The leak is reduced but the drain still blocks the school gate.');
   await page.getByLabel('Dispute reason').selectOption('incomplete_work');
   await page.getByRole('checkbox', {name: /I confirm this response is accurate/}).check();
+  // Simulate a lost connection without returning a fabricated response.
+  await page.route('**/feedback', route => route.abort('connectionfailed'), {times:1});
+  await page.getByRole('button', {name:'Confirm my response', exact:true}).click();
+  await expect(page.getByText('Check the latest status before responding again.')).toBeVisible();
+  for (const locale of ['hi','mr','en']) {
+    await page.locator('.service-tools select').selectOption(locale);
+    await expect(page.locator('html')).toHaveAttribute('lang',locale);
+    await expect(page.locator('main button[aria-pressed]')).toHaveCount(0);
+  }
+  await page.getByRole('button', {name:'Check the latest status', exact:true}).click();
+  await page.getByRole('button', {name:'Partially resolved', exact:true}).click();
+  await page.getByLabel(/Explanation/).fill('The leak is reduced but the drain still blocks the school gate.');
+  await page.getByLabel('Dispute reason').selectOption('incomplete_work');
+  await page.getByRole('checkbox', {name:/I confirm this response is accurate/}).check();
   const feedback = page.waitForResponse(response => response.url().endsWith('/feedback') && response.request().method() === 'POST');
   await page.getByRole('button', {name: 'Confirm my response', exact: true}).click();
   expect((await feedback).status()).toBe(200);

@@ -85,3 +85,21 @@ provisioner.
 | Officer | [1280 px](demo-evidence/portals/officer.png) | [390 px](demo-evidence/portals/officer-mobile.png) |
 | Regional administrator | [1280 px](demo-evidence/portals/regional-admin.png) | [390 px](demo-evidence/portals/regional-admin-mobile.png) |
 | Auditor | [1280 px](demo-evidence/portals/auditor.png) | [390 px](demo-evidence/portals/auditor-mobile.png) |
+
+## Local candidate restart on the provisioned Windows machine
+
+Use the following only for the 15 December demo database. For a fresh clone follow README setup and provisioning instead. Stop any previous demo on these ports first. In PowerShell from the repository root run
+
+```powershell
+if (!(Test-Path data/rc-dec15.sqlite3)) { throw "Use README provisioning for a new installation." }
+$env:NIVARAN_LLM_PROVIDER = "none"
+$env:NIVARAN_USE_E5 = "0"
+$env:HF_HUB_OFFLINE = "1"
+$env:TRANSFORMERS_OFFLINE = "1"
+$env:NATIONAL_DB_PATH = $null
+$env:NIVARAN_AUTH_BOOTSTRAP_TOKEN = $null
+$env:NIVARAN_PRIVATE_EVIDENCE_DIR = "$PWD/.acceptance-private/rc-evidence"
+./scripts/start_dev.ps1 -FrontendPort 3302 -BackendPort 8302 -DbPath "$PWD/data/rc-dec15.sqlite3"
+```
+
+Open [the local portal](http://127.0.0.1:3302) after startup. The production build uses the same ports. For a private local password lookup use `./scripts/Get-DemoCredentials.ps1 -ShowPasswords` under the provisioning Windows account. Keep that terminal off screen during the demo. Sign in using separate profiles and follow the receipt workflow above. Use synthetic content only. See the [acceptance matrix](TEST_REPORT.md#portal-acceptance-matrix-15-december-2026).

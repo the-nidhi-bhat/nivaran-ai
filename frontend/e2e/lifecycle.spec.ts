@@ -8,7 +8,44 @@ test.use({trace:'off',video:'off',screenshot:'off',actionTimeout:12000,
   launchOptions:{args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}});
 
 test('citizen dispute, regional clearance, corrective work and verified closure', async ({page,request,browser}) => {
-  await verifyRepair({page,request,browser}, true);
+  const ref = await verifyRepair({page,request,browser}, true);
+  const fixture = JSON.parse(readFileSync(process.env.PHASE1_FIXTURE!, 'utf8'));
+  const admin = await request.post(api + '/api/auth/login', {
+    data: {identifier: fixture.admin, password: fixture.password},
+  });
+  expect(admin.status()).toBe(200);
+  const headers = {Authorization: 'Bearer ' + (await admin.json()).access_token};
+  const record = await request.get(api + '/api/grievances/' + ref, {headers});
+  expect(record.status()).toBe(403);
+  const scoped = await request.get(api + '/api/admin/grievances?limit=100', {headers});
+  expect(scoped.status()).toBe(200);
+  expect((await scoped.json()).grievances).toContainEqual(expect.objectContaining({grievance_id:ref, status:'CLOSED'}));
+  const username = 'trail-' + ref.toLowerCase();
+  const created = await request.post(api + '/api/auth/staff', {
+    headers, data: {role:'auditor', username, email:username+'@example.test',
+      password:fixture.password, authorized_district_code:'D001'},
+  });
+  expect(created.status()).toBe(201);
+  const auditor = await browser.newPage();
+  try {
+    await auditor.goto('/login?portal=auditor');
+    await auditor.getByLabel('Username or email').fill(username);
+    await auditor.getByLabel('Password', {exact:true}).fill(fixture.password);
+    await auditor.getByRole('button', {name:'Sign in', exact:true}).click();
+    const nav = auditor.getByRole('navigation', {name:'Auditor navigation'});
+    await nav.getByRole('button', {name:'Audit Explorer'}).click();
+    await auditor.getByLabel('Grievance ID', {exact:true}).fill(ref);
+    await auditor.getByLabel('Exact action code').fill('AUTO_CLOSE');
+    await auditor.getByRole('button', {name:'Apply filters'}).click();
+    await auditor.getByRole('table', {name:'Audit Explorer'}).getByRole('button', {name:ref, exact:true}).click();
+    await expect(auditor.getByRole('heading', {name:ref, exact:true})).toBeVisible();
+    await nav.getByRole('button', {name:'Trust Trail'}).click();
+    await expect(auditor.getByText('Local chain verified', {exact:true})).toBeVisible();
+    await expect(auditor.getByRole('table', {name:'Recorded reasons and outcomes'})).toBeVisible();
+    await auditor.screenshot({path:test.info().outputPath('closed-trail.png')});
+  } finally {
+    await auditor.close();
+  }
 });
 
 test('Hindi and Marathi disclosures require delegated review even under a routine category', async ({page, request, browser}) => {

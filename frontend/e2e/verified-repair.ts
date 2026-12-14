@@ -188,4 +188,5 @@ export async function verifyRepair({page, request, browser}: Pick<PlaywrightTest
   }
   await page.evaluate(()=>sessionStorage.setItem('nivaran_access_token_expiry',String(Date.now()-1000)));
   await expect(page.getByText('Your session is no longer active. Sign in again.')).toBeVisible();
+  return ref;
 }

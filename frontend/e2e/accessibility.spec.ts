@@ -72,6 +72,9 @@ test('all four role portals have no critical or serious axe violations', async (
     await login(portalPage, portal.username, portal.name === 'auditor' ? password : fixture!.password, portal.path, portal.apiPath);
     await portalPage.waitForLoadState('networkidle');
     await portalPage.screenshot({path: test.info().outputPath(portal.name + '.png')});
+    await portalPage.setViewportSize({width: 768, height: 1024});
+    await portalPage.screenshot({path: test.info().outputPath(portal.name + '-tablet.png')});
+    expect(await portalPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768);
     await portalPage.setViewportSize({width: 390, height: 844});
     await portalPage.screenshot({path: test.info().outputPath(portal.name + '-mobile.png')});
     expect(await portalPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -96,4 +99,50 @@ test('all four role portals have no critical or serious axe violations', async (
     .filter(violation => violation.impact === 'critical' || violation.impact === 'serious')
     .map(violation => ({portal: item.portal, ...violation})));
   expect(blocking, JSON.stringify(blocking, null, 2)).toEqual([]);
+});
+
+test('public routes, keyboard shortcuts and localized Easy Mode', async ({page}) => {
+  test.setTimeout(180000);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.name));
+  page.on('console', message => { if (message.type() === 'error') errors.push('console error'); });
+  page.on('response', response => {
+    if (response.status() >= 400) errors.push(new URL(response.url()).pathname);
+  });
+  for (const route of ['/', '/help', '/about', '/how-it-works', '/setu', '/track', '/login', '/register', '/account/recovery']) {
+    await page.goto(route, {waitUntil:'networkidle'});
+    await expect(page.locator('main').first()).toBeVisible();
+    for (const width of [1280,768,390]) {
+      await page.setViewportSize({width,height:844});
+      expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), route).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => [...document.images].every(img => img.naturalWidth > 0))).toBe(true);
+    }
+    await page.screenshot({path:test.info().outputPath((route.slice(1).replace('/','-') || 'home')+'-mobile.png')});
+    const scan = await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
+    expect.soft(scan.violations.filter(v => ['critical','serious'].includes(v.impact || '')).map(v => [v.id,v.nodes.map(n=>n.target)]),route).toEqual([]);
+  }
+  await page.goto('/', {waitUntil:'networkidle'});
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.skip-content')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#service-content')).toBeFocused();
+  await page.locator('.service-menu').click();
+  await expect(page.locator('#public-navigation')).toBeVisible();
+  await page.locator('.service-menu').click();
+  await expect(page.locator('.public-shortcut')).toHaveCount(4);
+  await page.locator('.service-tools button[aria-pressed]').press('Enter');
+  await expect(page.locator('.easy-tile')).toHaveCount(4);
+  for (const locale of ['hi','mr','en']) {
+    await page.locator('.service-tools select').selectOption(locale);
+    await expect(page.locator('html')).toHaveAttribute('lang',locale);
+    expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), locale).toBeLessThanOrEqual(390);
+    await page.screenshot({path:test.info().outputPath('easy-'+locale+'.png'),fullPage:true});
+  }
+  await page.locator('.easy-tile[href="/track#verification"]').press('Enter');
+  await expect(page.locator('#verification')).toBeVisible();
+  for (const id of ['privacy','accessibility']) {
+    await page.locator('footer a[href="/help#'+id+'"]').press('Enter');
+    await expect(page.locator('#'+id)).toBeVisible();
+  }
+  expect(errors).toEqual([]);
 });

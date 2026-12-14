@@ -379,3 +379,39 @@ curl http://127.0.0.1:8000/health
 ; API docs
 open http://127.0.0.1:8000/docs
 ```
+
+## Portal acceptance matrix, 15 December 2026
+
+[Control and API inventory](PORTAL_CONTROLS.tsv) lists source locations and route reachability. Regenerate from frontend with `node e2e/control-inventory.cjs`. The 20 routes reference 367 control declarations. Another 30 declarations belong to unlinked components. A mapped button may render many choices. A conditional control can be absent for a particular session. The inventory is static and does not assert that every declaration was activated.
+
+The table groups controls by browser scenario. See the run record for outcomes. Test names refer to frontend/e2e. The separate frontend/tests directory contains historical checks outside playwright.config.ts.
+
+| Route | Controls and behavior exercised | Scenario |
+| --- | --- | --- |
+| / | Portal cards, service links, skip link, menu, languages, Easy Mode, footer | accessibility, citizen-preview |
+| /about, /how-it-works, /help, /setu | Guide rendering, privacy and accessibility targets, responsive layout | accessibility, citizen-preview |
+| /login, /register | Staff and citizen entry, registration, credential handling, geographic search, paging, retry | phase1-account-geography, accessibility |
+| /account/recovery, /account/security | Recovery, password and session controls, revocation | phase1-account-geography |
+| /account/staff | Delegation and restricted access | phase1-account-geography |
+| /citizen | Incident location, editable advisory draft, clarification, server draft, explicit confirmation, delegated disclosure review, assisted consent, audio fallback | lifecycle, citizen-preview |
+| /citizen/dashboard | Account location, navigation, language, expiry | citizen-preview, accessibility |
+| /citizen/grievances, /citizen/notifications, /citizen/profile | Lists, notification and profile views, responsive rendering | citizen-phase2 |
+| /citizen/setu | Offline save, reconnect, synchronization, owner and replay checks, separate confirmation | citizen-phase2 |
+| /track | Receipt lookup, evidence download and denial, dispute, partial feedback, failed request and language change, corrective work, verified closure | lifecycle, citizen-phase2, citizen-preview |
+| /officer | Queue, claim, review, protected access, evidence, completion, related cases, alerts, escalation, logout | officer-v4/check.cjs, citizen-preview |
+| /admin | Scoped overview, grievances, assignments, staff, jurisdictions, departments, categories, policy, SLA, incidents, analytics, health, unauthorized users | regional-admin, lifecycle |
+| /auditor | Scoped register, Trust Trail, policy, ProofLock, evidence, review, SLA, incidents, denied mutations | auditor, lifecycle |
+
+All 53 distinct literal API paths or prefixes in the inventory matched a prefix of at least one of 107 paths in the local FastAPI OpenAPI schema. Prefix matching alone cannot establish methods, dynamic suffixes, schemas or authorization. The browser scenarios check these on exercised operations. Other conditional paths remain implemented but unverified. No payment, external delivery, live government records, background offline filing or independent certification is implied.
+
+### Run record
+
+Started at bd6e73d3a7688c1b68fe4ca5bb0f24de33d36267 on codex/portal-acceptance. The first build encountered an incomplete cached Next route manifest for /_not-found. Moving the generated .next folder aside and building cleanly produced 23 static pages. TypeScript passed with npm run typecheck. No backend, contract, schema or policy changes were required.
+
+* ./scripts/run_v4_acceptance.ps1, run-20261215-005704-a74efdd1, produced 17 passes and one failure. The new regional assertion incorrectly expected the citizen detail API to allow the admin. The API correctly returned 403. The separate officer validator passed workflow, intelligence, responsive and session checks.
+* ./scripts/run_v4_acceptance.ps1 -Suites lifecycle -ReuseBuild, run-20261215-010353-30e0d788, passed both tests after correcting the test. The denial is required, the scoped admin list must show CLOSED, and the auditor must open that receipt through Audit Explorer and verify its local chain.
+* Final distinct Chromium results were 18 passed, zero unresolved failures and zero skipped. The setup uses fresh FastAPI fixtures per suite. Test data, videos, logs and session files stay local. The suite deliberately interrupts feedback and transcription requests to test recovery. It uses synthetic audio and does not establish live microphone or transcription quality.
+* The landing page now preserves Verify Resolution in Easy Mode and links to the tracking introduction. Feedback recovery tracks a stable state instead of translated strings. English, Hindi and Marathi changes no longer unlock another response after a failed submission.
+* Axe reported no violations on the four desktop dashboard scans. Nine mobile public and account pages passed the serious and critical threshold. Public smoke checks also passed image, console, HTTP error and horizontal overflow assertions. This is sampled accessibility evidence. See [captures and dashboard results](demo-evidence/rc-20261215/).
+
+The 450 backend passes and nine skips belong to the supplied checkpoint and were not rerun. No independent evaluation or release decision is recorded here.
