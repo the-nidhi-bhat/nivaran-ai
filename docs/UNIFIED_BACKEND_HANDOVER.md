@@ -3,8 +3,8 @@
 ## Current backend acceptance on codex/portal-acceptance
 
 The [execution tracker](EXECUTION_TRACKER.md) is canonical. The older unified
-workspace results below are historical. The current backend decision is **NOT READY**
-for selected-model acceptance. Keep the deterministic local workflow as default.
+workspace results below are historical. Internal intake and retrieval checks passed. Private Langfuse receipt remains open.
+Keep deterministic intake and BM25 as defaults.
 
 ### Startup and verification
 
@@ -56,65 +56,70 @@ changes or external grievance inference were enabled.
   requires review of [Gemma terms](https://ai.google.dev/gemma/terms).
   Neither newer model was locally cached or approved for download.
 
-### Backend acceptance update, 14 December 2026
+### Owner live results and closure, 15 December 2026
 
-Use the [single owner procedure](../FINAL_BACKEND_OWNER_ACTIONS.md) for live gates.
-The PowerShell wrapper without switches runs local checks only. It clears inherited
-project keys, limits child environments and uses disposable SQLite databases.
-The Python coordinator records revision, dirty state, times and per-gate status
-under ignored test-results/backend-acceptance. Exit 1 indicates a failed gate,
-2 indicates pending dependencies without failures and 0 covers requested checks only.
-Use -Steps workflow,bm25 for a subset, -Force to repeat passed checks. Clean
-same-revision successes are reusable. Missing credentials never trigger a request.
-The 4 GiB guard covers the cached encoder and the regression test that enables it.
-Geography runs separately with portable data, as in CI. The earlier full snapshot
-run had 23 passes and one mutually exclusive demo skip.
+The original 81bfa19 owner run passed 422 regression tests with three skips,
+119 security tests and 19 geography tests with five skips. These suites overlap.
+The startup FileNotFoundError came from assuming pwsh was on PATH. The wrapper
+now supplies its own shell directory and the runner checks PATH and standard
+Windows installs. The fixture closes SQLite before deleting temporary data.
+Both Windows PowerShell 5.1 and PowerShell 7 returned exit 0 for startup and
+read-only Gemini reporting at 76f195b. The latter also passed local intake.
 
-**Gemini owner evidence, aggregate only.** gemini-3.5-flash-lite received 90
-requested routine examples. Of 23 HTTP attempts, 22 yielded inference, 21
-validated and all 21 were correct (conditional accuracy and macro F1 both 1.0).
-All six language groups appeared. One ungrounded response and one HTTP 429
-both fell back correctly. First latency 5787.151 ms, warm median 1498.722 ms,
-p95 1711.911 ms and peak 79.2 MB. Validated coverage was 23.33%.
-No row identities were recovered. The new ledger prioritizes index 22 based
-on the old sequential loop, then fills missing prefix evidence. An explicit
--StartOffset restricts the run to that suffix. No prior aggregate enters scores.
-Completed model responses including rejected evidence are retained. A quota
-stop persists the next eligible time with a minimum 60-second delay. Provider
-quota reset may take longer. Each ledger entry pairs the fixed reviewed
-fixture with offline intake. Counts use the latest outcome per ID and cumulative
-HTTP attempts. Only 90 SHA-checked routine utterances are eligible. No HTTP
-route accepts hosted prompts. Operational default remains deterministic.
+**Gemini.** The original gemini-3.5-flash-lite ledger covers all 90 eligible
+routine examples, 15 per language. Of 89 actual responses, two were ungrounded
+and 87 validated. Conditional accuracy was 86/87 (98.85%), macro F1 0.9888.
+Fallback was correct on two of the three rejected or failed attempts.
+End-to-end accuracy was 88/90 (97.78%), macro F1 0.9828. Validated coverage
+was 96.67%. Median latency was 1766 ms and p95 was 8110 ms. The old 21/21
+preflight is separate. No hosted results apply to protected complaints.
 
-The local rerun produced 72/90 routine correct (macro F1 0.867), 130/150
-overall (0.8903), 30/30 protected holds, one routine hold and 30/30 correct
-abstentions. The 95% quality gate failed. Sparse and earlier Qwen remain
-rejected. No new weight purchase, download or GPU runtime change is required
-for fallback. Newer candidates have no validated six-group scores here.
-The existing fixed-loopback grammar adapter remains experimental.
+Quality requires complete attempt coverage, at least 95% validated coverage
+and at least 95% end-to-end accuracy. The 503 at v1-075 is a provider failure
+in a completed sample. The runner reports it separately. Without a key use
+`-Steps gemini` for read-only scoring. An optional `-Retry503 v1-075` on
+Complete-BackendAcceptance.ps1 prompts for the trial key, restricts requests
+to that unresolved fixture and saves original files before appending history.
+Latest outcomes determine scores. Attempts remain cumulative. The owner
+ledger remains unchanged. Reports stay under ignored test-results/backend-acceptance.
 
-**Retrieval.** Expanded BM25 recall at 1/3/5 was 0.8929/1/1 and MRR@5
-0.9524 across 14 queries. Index preparation 69.32 ms, query median 84.37 ms,
-p95 110.21 ms and peak process 39.2 MB during this run. Zero execution errors.
-Both controlled pairs matched with no extras. Live comparison stopped at 919
-MiB available. The isolated child uses local files, two threads, batches of
-two, the existing fingerprinted cache and the same 11 plus 14 probes. It
-reports measured hybrid improvement separately and retains BM25 by default.
-A pair mismatch fails the live grouping check. No automatic merge occurs.
+**Private intake.** The deterministic advisory path matches separated topic
+and symptom words across Indic scripts and Roman spellings. Quality evidence
+can refine a supply label while retaining the low-confidence hold. Policy
+and confirmation remain separate. Original v1 improved from 130 to 147/150
+(98%, macro F1 0.9855), with 30/30 protected holds, one routine hold and all
+30 correct abstentions. The [fresh internal set](../backend/tests/private_intake_v2.tsv)
+was frozen before changes and improved from 60 to 71/72 (98.61%, macro F1
+0.9917). English scored 11/12, the other five groups 12/12 each. The remaining
+sidewalk report received restricted review. Both sets informed development.
+Neither estimates independent generalization. No new private generative model
+was promoted.
 
-**Private observability.** SDK 5.3.0 places observation names in basic,
-so testing names against core alone can yield NO_MATCH even after delivery.
-The [v2 query](https://langfuse.com/changelog/2026-05-15-v2-observations-trace-context)
-now requests both groups. The runner first reads both historical IDs, then
-checks fresh smoke receipt and all 12 synthetic projections from one isolated
-application workflow. This is replay. Ordinary request-time cloud delivery
-remains unverified. No trace is made public. Pending receipt is polled by ID
-on resume. Use -Polls 1 through 12 (default 6). The read-only CLI accepts
---read-only followed by private trace IDs. SDK transport tests include an
-empty cursor page. The previous owner result proved authentication and flush
-attempt only. Revoke the exposed pair before private verification.
+**Owner live retrieval.** Cached intfloat/multilingual-e5-small loaded with
+4381 MiB available and peak process memory 1226.9 MB.
 
-### Measurements
+| Expanded 14 queries | Recall@1 | Recall@3 | Recall@5 |
+|---|---:|---:|---:|
+| BM25 | 89.29% | 100% | 100% |
+| Dense E5 | 82.14% | 92.86% | 92.86% |
+| Hybrid | 89.29% | 92.86% | 92.86% |
+
+BM25 retains the top rank performance and retrieves more relevant records
+by rank three. The starter sets NIVARAN_USE_E5=0. With at least 4 GiB free
+and cached weights, NIVARAN_GROUPING_E5=1 independently enables review-only
+incident scoring. The owner found both expected pairs with precision, recall
+and F1 of 1.0. A focused live check of the changed configuration reproduced
+both pairs with no misses or incorrect pairs, then returned BM25 in the same
+process (4249 MiB available, 1225.9 MB peak). Missing embeddings yield no
+semantic candidates. No individual submissions are merged.
+
+**Private receipt pending.** Follow [owner actions](../FINAL_BACKEND_OWNER_ACTIONS.md).
+Old authentication and flush were inconclusive. SDK 5.3.0 needs both core
+and basic to read names. Verify both prior IDs privately, fresh smoke receipt
+and all 12 application-derived events. The sanitized replay is separate from
+request-time export. No public sharing is authorized.
+
+### Historical measurements before live acceptance
 
 The [frozen v1 set](../backend/app/llm/validation_v1.tsv) in 8929ffc contains
 25 related scenarios in six language groups, including 90 routine, 30 protected

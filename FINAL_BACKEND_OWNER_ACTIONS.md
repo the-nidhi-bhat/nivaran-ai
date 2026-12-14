@@ -1,14 +1,12 @@
-# Backend owner actions
+# Backend owner action — private Langfuse receipt
 
-1. **Rotate the exposed Langfuse secret now.** Only a project administrator can revoke it. In the original [EU](https://cloud.langfuse.com) or [US](https://us.cloud.langfuse.com) project, open Settings → API Keys, revoke the exposed pair, and create a fresh pair. Confirm the old pair is inactive. Keep the new secret private. Use only existing free access. Without rotation skip Langfuse and leave receipt unverified.
-2. **Check the unbilled Gemini project.** Only the account holder can authorize quota use. In [AI Studio](https://aistudio.google.com/usage) check the existing project's available limits. Use its [key](https://aistudio.google.com/apikey) only if free quota is available. No billing or account switching. If exhausted, wait for the project reset. Saved rows survive the pause.
-3. **Free memory.** In Windows Task Manager → Performance → Memory, save your work and close personal apps until Available exceeds 4 GiB with headroom. This is free. Otherwise live E5, hybrid and grouping remain blocked.
-4. **Authorize the private run.** In PowerShell 7 at the repository root run the command below. Confirm rotation and free quota only if true. Enter the project origin and new keys at the prompts. Keys are masked. No public sharing or paid services are requested.
+1. In the original [EU](https://cloud.langfuse.com) or [US](https://us.cloud.langfuse.com) Langfuse project, open Settings → API Keys. Revoke the exposed key pair and create a replacement. Only a project administrator can do this. Use existing free access. Keep the new secret out of chat, history and source control.
+2. After confirming revocation, run the following in PowerShell from the repository root. Enter the project origin and fresh keys at the prompts. The keys are masked.
 
 ~~~powershell
-.\scripts\Complete-BackendAcceptance.ps1 -Owner
+.\scripts\Complete-BackendAcceptance.ps1 -RotatedLangfuse -Steps historical,smoke,replay
 ~~~
 
-Look for the gate summary in `test-results/backend-acceptance/acceptance.md` and machine evidence in `acceptance.json` beside it. Successful private verification requires a matching smoke span and all 12 replay events. The Gemini run prioritizes the unfinished suffix then fills any missing individual records, up to 90 reviewed examples. On quota exhaustion use the same command after reset. Leave failed technical gates to engineering. A successful run does not approve release.
+This checks the two historical IDs, verifies a fresh private smoke observation and verifies 12 sanitized application events under one replay trace. Old IDs may remain unavailable. A flush alone does not verify receipt. Check the smoke and replay results in `test-results/backend-acceptance/acceptance.md` and the receipt details in `acceptance.json`. Leave failures to engineering.
 
-If the organizer requires public evidence, explicit owner approval is separate. Only a verified, inspected synthetic replay may be shared using the Langfuse trace Share control. Otherwise leave sharing off. This requires no purchase and keeps the public evidence gate pending.
+No Gemini or E5 rerun, billing, public sharing or independent evaluation is required for this check.
