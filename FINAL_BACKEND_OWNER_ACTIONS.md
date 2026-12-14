@@ -1,12 +1,10 @@
-# Backend owner action — private Langfuse receipt
+# Backend owner verification complete
 
-1. In the original [EU](https://cloud.langfuse.com) or [US](https://us.cloud.langfuse.com) Langfuse project, open Settings → API Keys. Revoke the exposed key pair and create a replacement. Only a project administrator can do this. Use existing free access. Keep the new secret out of chat, history and source control.
-2. After confirming revocation, run the following in PowerShell from the repository root. Enter the project origin and fresh keys at the prompts. The keys are masked.
+No further owner action is required for frontend integration. Both historical
+traces, the fresh smoke observation and all 12 synthetic replay events matched
+during private Langfuse verification at `62e0f0c`.
 
-~~~powershell
-.\scripts\Complete-BackendAcceptance.ps1 -RotatedLangfuse -Steps historical,smoke,replay
-~~~
-
-This checks the two historical IDs, verifies a fresh private smoke observation and verifies 12 sanitized application events under one replay trace. Old IDs may remain unavailable. A flush alone does not verify receipt. Check the smoke and replay results in `test-results/backend-acceptance/acceptance.md` and the receipt details in `acceptance.json`. Leave failures to engineering.
-
-No Gemini or E5 rerun, billing, public sharing or independent evaluation is required for this check.
+See the [verified receipts](docs/UNIFIED_BACKEND_HANDOVER.md#private-langfuse-verification-passed).
+Keep the local evidence private. Independent evaluation, release approval and
+any public sharing remain separate [owner checklist](FINAL_OWNER_CHECKLIST.md)
+items.

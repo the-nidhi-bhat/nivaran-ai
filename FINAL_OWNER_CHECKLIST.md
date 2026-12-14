@@ -21,8 +21,8 @@ that any pending gate has passed.
 
 ## Private Langfuse ingestion and public synthetic trace
 
-Follow [the backend owner actions](FINAL_BACKEND_OWNER_ACTIONS.md) for key
-rotation, the single acceptance command and receipt checks.
+The [private receipt check](FINAL_BACKEND_OWNER_ACTIONS.md) passed at 62e0f0c.
+Public sharing still requires separate approval.
 
 Only after explicit approval, inspect the verified synthetic replay in the
 dedicated project and confirm that it contains no private payloads. Use the

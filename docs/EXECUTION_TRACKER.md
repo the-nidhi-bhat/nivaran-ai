@@ -5,7 +5,9 @@ and the verified candidate. PASS is limited to the stated evidence and scope.
 Earlier revision references are historical evidence. The independent evaluator
 materials were not consulted. See the [local guide](FOUR_ROLE_DEMO.md).
 
-4 BLOCKED · 5 IN_PROGRESS · 2 NOT STARTED · 41 PASS
+**Functional backend engineering is complete and ready for frontend integration.**
+
+4 BLOCKED · 4 IN_PROGRESS · 2 NOT STARTED · 42 PASS
 
 
 [Owner actions](../FINAL_BACKEND_OWNER_ACTIONS.md) and [engineering evidence](UNIFIED_BACKEND_HANDOVER.md)
@@ -15,7 +17,7 @@ skips. Gemini attempted 90/90, validated 87, scored 98.85% conditionally and
 97.78% with fallback. Two grounding rejections and one HTTP 503 remain in
 the original ledger. Median latency was 1766 ms. Private intake now meets
 the internal 95% target. Startup passed on Windows PowerShell and PowerShell 7
-at 76f195b. C10 and D19 still require private Langfuse receipt. C4 and D20
+at 76f195b. Private Langfuse verification passed on 62e0f0c. C4 and D20
 remain independent gates. Optional native GPU experiments B2/B3 remain
 unverified. D8 is frontend scope, D16 needs a clean machine and D21/D22 need
 approval.
@@ -51,7 +53,7 @@ approval.
 | C7 | Distinct identities and grouping precision | PASS | 01bf0d9 | Precision, recall and F1 1.0 with no incorrect pairs or misses | C6 | Two pairs only, independent accuracy unknown |
 | C8 | SLA history-informed risk baseline | PASS | f396854 | Rolling category Brier 0.22047 versus fixed overall 0.22159 on 100 cases | C7 | Small difference. Operational deadline rules unchanged |
 | C9 | SLA alert persistence and observability | PASS | c52e782 | SLA persistence, idempotency and readback tests passed | C8 | Public observability remains external |
-| C10 | Langfuse local and external integration | IN_PROGRESS | a347ea7 | 12 local events. Core/basic SDK and pagination tested. Owner auth succeeded, old receipt unverified | C9 | Rotate keys and verify private receipt via the runner |
+| C10 | Langfuse local and external integration | PASS | 62e0f0c | Authenticated private readback matched 2/2 historical traces, a fresh smoke observation and 12/12 synthetic replay events | C9 | Public sharing remains a separate D22 gate |
 | D1 | 52-checkpoint canonical tracker | PASS | — | This document | — | — |
 | D2 | Six-capability requirement traceability | PASS | 0eed2b5 | Six official capabilities mapped below | A-C | See each open gate |
 | D3 | Atomicity and rollback tests | PASS | ac13c16 | Readback corruption rolled back confirmation, initial order and action audit | A10 | SQLite only |
@@ -70,7 +72,7 @@ approval.
 | D16 | Clean-machine startup verification | IN_PROGRESS | dd021ce | Fresh SQLite, demo geography and backend-only startup passed on the existing environment | A-C | Verify dependency installation on a clean machine |
 | D17 | Batch A checkpoint | PASS | 7eefc23 | A1–A10 evidence plus candidate-specific geography, API and protection checks | A1-A10 | No external geography redistribution |
 | D18 | Batch B checkpoint | IN_PROGRESS | 01bf0d9 | Internal deterministic intake target reached. Gemini quality passed with fallback | B1-B10 | Optional native model and GPU comparisons outstanding |
-| D19 | Batch C checkpoint | IN_PROGRESS | 01bf0d9 | Live E5 and hybrid measured. Grouping verified, BM25 retained | C1-C10 | Independent relevance and private receipt outstanding |
+| D19 | Batch C checkpoint | IN_PROGRESS | 01bf0d9 | Live E5 and hybrid measured. Grouping verified, BM25 retained. C10 passed at 62e0f0c | C1-C10 | Independent relevance evaluation (C4) outstanding |
 | D20 | Independent OpenCode handoff | NOT STARTED | — | Independent custody preserved | D17-D19 | Only the authorized evaluator initiates assessment after release approval |
 | D21 | Release rollback and owner approval | NOT STARTED | — | Existing backup test remains distinct from release approval | D20 | Owner reviews rollback rehearsal and approves release after independent assessment |
 | D22 | External synthetic trace publish | BLOCKED | dd021ce | Public sharing disabled | C10 | Obtain explicit approval, share only verified synthetic projection and check signed-out access |

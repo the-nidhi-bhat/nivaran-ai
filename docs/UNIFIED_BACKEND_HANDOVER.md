@@ -3,7 +3,8 @@
 ## Current backend acceptance on codex/portal-acceptance
 
 The [execution tracker](EXECUTION_TRACKER.md) is canonical. The older unified
-workspace results below are historical. Internal intake and retrieval checks passed. Private Langfuse receipt remains open.
+workspace results below are historical. **Functional backend engineering is complete and ready for frontend integration.**
+Internal intake, retrieval and private Langfuse receipt checks passed.
 Keep deterministic intake and BM25 as defaults.
 
 ### Startup and verification
@@ -113,11 +114,32 @@ both pairs with no misses or incorrect pairs, then returned BM25 in the same
 process (4249 MiB available, 1225.9 MB peak). Missing embeddings yield no
 semantic candidates. No individual submissions are merged.
 
-**Private receipt pending.** Follow [owner actions](../FINAL_BACKEND_OWNER_ACTIONS.md).
-Old authentication and flush were inconclusive. SDK 5.3.0 needs both core
-and basic to read names. Verify both prior IDs privately, fresh smoke receipt
-and all 12 application-derived events. The sanitized replay is separate from
-request-time export. No public sharing is authorized.
+### Private Langfuse verification passed
+
+The owner ran the three private gates on a clean `codex/portal-acceptance`
+checkout at `62e0f0c5ef17c9ae8ec2b13a0fecd2a74ef5567d`. Each exited with
+code 0. The saved readbacks all recorded `MATCHED`, `INGESTION_VERIFIED`
+and `independently_verified=true`.
+
+| Gate | Verified receipt | Polls |
+|---|---|---:|
+| Historical | Authenticated read-only lookup matched both prior traces, one smoke event and one SLA scan. Nothing was queued. | 1 each |
+| Smoke | Authenticated, queued and flushed. The fresh smoke observation matched by trace, name and observation ID. | 4 |
+| Replay | All 12 expected application events matched 12 distinct observation IDs on one fresh trace. | 4 |
+
+The replay covered intake recommendation, LLM inference, structured validation,
+retrieval, policy evaluation, graph transition, action plan, routine dispatch,
+tool retry, service verification, ProofLock verdict and SLA scan. The local
+workflow used provider `none`. The exported data was a sanitized synthetic
+projection. This verifies private replay delivery only. Ordinary request-time
+cloud export and public sharing are outside this evidence.
+
+The private report remains in ignored `test-results/backend-acceptance/acceptance.json`.
+Its SHA-256 is `45eb2e6b6022f333d4098cc29ed7a9e06c49adcaaf1413a1650a43bc26cc4627`.
+Prior benchmark evidence remains valid within its recorded scope. The independent
+relevance assessment, evaluator handoff, release approval and any public trace
+publication remain separate gates. No further private verification is required
+for frontend integration.
 
 ### Historical measurements before live acceptance
 
