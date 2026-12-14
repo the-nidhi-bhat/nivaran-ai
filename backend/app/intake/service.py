@@ -274,7 +274,7 @@ class IntakeService:
         # Step 8: Build the draft output — consistent keys regardless of path
         # -----------------------------------------------------------------
         from app.intake.classifier import (
-            _deterministic_multilingual_match, _load_category_master,
+            _deterministic_multilingual_match, _load_category_master, _local_intents,
         )
 
         master = _load_category_master(self._data_dir)
@@ -304,6 +304,14 @@ class IntakeService:
                     and resolution.get("candidate_category_id") in (None, routine)):
                 is_protected = False
                 resolution.update(candidate_category_id=routine, candidate_confidence=0.88, abstention_reason=None)
+        # A tap is common to both supply and contamination. Refine only the
+        # advisory label, preserving the original low-confidence hold and score.
+        if (not is_protected and not has_prompt_injection and source_mode == "lexical_fallback"
+                and resolution.get("candidate_category_id") == "C004"
+                and resolution.get("abstention_reason") == "LOW_CONFIDENCE"
+                and _local_intents(redacted) == {"C005"}
+                and "C005" in flags_by_id and "C005" not in protected_cat_ids):
+            resolution["candidate_category_id"] = "C005"
         # A waste noun alone cannot distinguish missed collection from open dumping.
         waste_ids = {row["subcategory"]: row["category_id"] for row in master
                      if row.get("subcategory") in {"Missed waste collection", "Open dumping / litter"}}

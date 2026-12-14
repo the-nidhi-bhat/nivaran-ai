@@ -47,8 +47,10 @@ def _semantic_pair_scores(
     try:
         from app.retrieval import embed
         texts = [embed.normalize_text(texts_by_id[i]) for i in ids]
-        query_vectors = embed.encode(texts, 'query')
-        passage_vectors = embed.encode(texts, 'passage')
+        import os
+        options = {"grouping": True} if os.getenv("NIVARAN_GROUPING_E5") == "1" else {}
+        query_vectors = embed.encode(texts, 'query', **options)
+        passage_vectors = embed.encode(texts, 'passage', **options)
         scores = {}
         for i in range(len(ids)):
             for j in range(i + 1, len(ids)):

@@ -60,10 +60,10 @@ def normalize_text(text: str) -> str:
     return text.strip()
 
 
-def get_encoder():
+def get_encoder(*, grouping=False):
     """Load (once) and return the sentence-transformers model, or raise ModelUnavailable."""
     global _encoder
-    if not enabled():
+    if not enabled() and not (grouping and os.getenv("NIVARAN_GROUPING_E5") == "1"):
         raise ModelUnavailable("E5 disabled by local configuration")
     if _encoder is not None:
         return _encoder
@@ -119,7 +119,7 @@ def model_cache_fingerprint() -> str:
     return _model_cache_fingerprint(MODEL_NAME, revision)
 
 
-def encode(texts: list[str], kind: str) -> Any:
+def encode(texts: list[str], kind: str, *, grouping=False) -> Any:
     """Encode texts as normalized float32 vectors. kind is 'query' or 'passage'."""
     if kind not in ("query", "passage"):
         raise ValueError(f"unknown encode kind: {kind!r}")
@@ -129,7 +129,7 @@ def encode(texts: list[str], kind: str) -> Any:
         return np.zeros((0, 0), dtype="float32")
     prefix = QUERY_PREFIX if kind == "query" else PASSAGE_PREFIX
     prepared = [prefix + normalize_text(t) for t in texts]
-    encoder = get_encoder()
+    encoder = get_encoder(grouping=True) if grouping else get_encoder()
     try:
         vectors = encoder.encode(
             prepared, normalize_embeddings=True, batch_size=min(64, max(1, int(os.getenv("NIVARAN_E5_BATCH_SIZE", "8")))), show_progress_bar=False

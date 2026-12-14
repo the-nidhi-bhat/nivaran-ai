@@ -448,6 +448,29 @@ _EXPANDED_ALIASES = {
     "C028": (*_MULTILINGUAL_CATEGORY_ALIASES["C028"], 'चुकीच्या विभाग', 'galat department', 'chukichya vibhag',),
 }
 
+def _local_intents(text: str) -> set[str]:
+    """Match separated concepts without stripping Indic combining marks."""
+    words = set(re.findall(r"[a-z\u0900-\u0963]+", text.casefold()))
+    intents = set()
+    # Require both topic and symptom where the noun alone has multiple meanings.
+    for cid, topic, symptom in (
+        ("C001", "khadde khadda", "rasta rastyavar road padle vadhle mothe"),
+        ("C003", "pipe pipes pipeline पाईप पाइप नळी", "leak leaks leaking leakage galti galati galte गळती रिसाव"),
+        ("C004", "tap taps supply", "intermittent alternate irregular"),
+        ("C005", "water pani paani पानी पाणी", "dirty muddy contaminated ganda gadhul गंदा गंदे गढूळ दूषित"),
+        ("C008", "naali naala gatar gataar", "jam jaam blocked bharun tumbale tumbla jama"),
+        ("C016", "park garden बाग पार्क", "swing swings झूले झोके jhule zhoke"),
+        ("C020", "school shala shaleche shalet शाळेची शाळेत", "roof chhat chhappar छत छप्पर दरवाजा dar भिंत"),
+        ("C021", "bus बस", "shelter thamba thambyavar थांबा थांब्यावर"),
+        ("C025", "रेशन रेशन्", "दुकान दुकानात धान्य कार्ड"),
+    ):
+        if words.intersection(topic.split()) and words.intersection(symptom.split()):
+            intents.add(cid)
+    if words.intersection({"tap","taps","supply"}) and "every other day" in text.casefold():
+        intents.add("C004")
+    return intents
+
+
 def _deterministic_multilingual_match(raw_description: str, master: list[dict]) -> str | None:
     """Match strong Devanagari, romanized, and English category phrases.
 
@@ -468,6 +491,10 @@ def _deterministic_multilingual_match(raw_description: str, master: list[dict]) 
         cat_id for cat_id, phrases in direct_category_phrases
         if cat_id in valid_ids and any(phrase in text for phrase in phrases)
     ]
+    concepts = _local_intents(text) & valid_ids
+    if concepts:
+        combined = concepts.union(direct_matches)
+        return next(iter(combined)) if len(combined) == 1 else None
     if "C008" in direct_matches:
         return "C008"
     if len(direct_matches) == 1:

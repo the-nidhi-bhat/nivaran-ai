@@ -15,7 +15,8 @@ def save(path, data):
         json.dump(data, stream, indent=2, allow_nan=False)
         stream.flush()
         os.fsync(stream.fileno())
-    os.replace(temp, path)
+    from complete_backend import replace_checkpoint
+    replace_checkpoint(temp, path)
 
 
 def summarize(events, model, offset):
@@ -29,6 +30,7 @@ def summarize(events, model, offset):
         return metrics([(e["lang"], e["expected"], e[field]) for e in group])
     return dict(model=model, fixture="validation_v1", offset=offset, requested=90,
                 attempted=len(rows), unattempted=90-len(rows), validated=len(valid),
+                retryable_503=[e["id"] for e in rows if e["mode"]=="http_503"],
                 rejected=len(real)-len(valid), failed=len(rows)-len(real),
                 inference_coverage=len(real)/90, validated_coverage=len(valid)/90,
                 actual_inferences=sum(e["inference"] for e in events),
@@ -45,13 +47,30 @@ def summarize(events, model, offset):
                 peak_process_mb=peak_mb(), retry_at_epoch=events[-1]["retry_at"] if events else 0)
 
 
-def resume(folder, offset=22, limit=90, pause=4, fill=False):
+def resume(folder, offset=22, limit=90, pause=4, fill=False, retry_503=None, report_only=False):
     if not 0 <= offset < 90 or not 1 <= limit <= 90:
         raise ValueError("Invalid range")
     folder.mkdir(parents=True, exist_ok=True)
     trial = SyntheticTrial("gemini")
     path = folder / (trial.model+"-v1.json")
     events = json.loads(path.read_text()) if path.exists() else []
+    samples = fixtures()[:90]
+    approved = {f"v1-{i:03d}":(lang,label) for i,(lang,_,label) in enumerate(samples)}
+    if any(approved.get(e["id"]) != (e["lang"],e["expected"]) for e in events):
+        raise ValueError("Checkpoint fixture mismatch")
+    latest = {e["id"]:e for e in events}
+    if retry_503 and latest.get(retry_503,{}).get("mode") != "http_503":
+        raise ValueError("Only a currently failed HTTP 503 fixture may be retried")
+    if report_only:
+        report = dict(summarize(events,trial.model,offset),stop="checkpoint")
+        original = folder/"gemini-summary.json"
+        report["peak_process_mb"] = None
+        if original.exists():
+            report["recorded_peak_mb"] = json.loads(original.read_text()).get("peak_process_mb")
+        return report
+    if len(latest)==90 and not retry_503 and all(
+            e["inference"] or e["mode"]=="http_503" for e in latest.values()):
+        return resume(folder,offset,report_only=True)
     service = IntakeService()
     done = {e["id"] for e in events if e["inference"] or e["mode"] in
             ("invalid_schema","ungrounded","invalid_category")}
@@ -61,13 +80,16 @@ def resume(folder, offset=22, limit=90, pause=4, fill=False):
         reason = "cooldown" if pending else "missing_key"
     else:
         calls = 0
-        samples = fixtures()[:90]
         order = list(range(offset,90))
-        if fill:
+        if fill or retry_503:
             order.extend(range(offset))
         for i in order:
             lang,text,label = samples[i]
             uid = f"v1-{i:03d}"
+            if retry_503 and uid != retry_503:
+                continue
+            if not retry_503 and latest.get(uid,{}).get("mode")=="http_503":
+                continue
             if uid in done:
                 continue
             if calls >= limit:
@@ -87,6 +109,13 @@ def resume(folder, offset=22, limit=90, pause=4, fill=False):
                                offline=offline, final=prediction if result.ok else offline,
                                inference=result.real_call, mode=result.mode, ms=result.latency_ms,
                                requests=trial.attempts-before, retry_at=trial.retry_at, epoch=time.time()))
+            if retry_503:
+                original = path.with_suffix(".original.json")
+                if not original.exists():
+                    import shutil
+                    for source in (path,folder/"gemini-summary.json",folder/"gemini.md"):
+                        if source.exists():
+                            shutil.copyfile(source,source.with_suffix(".original"+source.suffix))
             save(path, events)
             if result.mode.startswith("http_4") or trial.failures >= 3:
                 reason = result.mode
@@ -102,7 +131,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--offset",type=int,default=22)
     parser.add_argument("--limit",type=int,default=90)
+    parser.add_argument("--report-only",action="store_true")
+    parser.add_argument("--retry-503")
     parser.add_argument("--fill",action="store_true")
     args = parser.parse_args()
     os.environ["NIVARAN_USE_E5"] = "0"
-    print(json.dumps(resume(Path("test-results/backend-acceptance"), args.offset, args.limit, fill=args.fill)))
+    print(json.dumps(resume(Path("test-results/backend-acceptance"), args.offset, args.limit, fill=args.fill, retry_503=args.retry_503,
+                            report_only=args.report_only)))

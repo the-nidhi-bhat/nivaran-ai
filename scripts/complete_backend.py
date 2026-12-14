@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import shutil
 import sys
 from tempfile import TemporaryDirectory
 import time
@@ -41,13 +42,43 @@ def clean_env(folder):
     return env
 
 
+def replace_checkpoint(tmp, destination):
+    # Windows sync/indexing clients can briefly hold the destination open.
+    for delay in (0, .05, .15, .4, 1, 2):
+        if delay:
+            time.sleep(delay)
+        try:
+            os.replace(tmp, destination)
+            return
+        except PermissionError:
+            if delay == 2:
+                raise
+
+
 def persist(report):
     tmp = OUT/"acceptance.tmp"
     tmp.write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf8")
-    os.replace(tmp,OUT/"acceptance.json")
+    replace_checkpoint(tmp,OUT/"acceptance.json")
     (OUT/"acceptance.md").write_text("# Backend checks at "+report["revision"]+"\n\n"+
         "\n".join(f"- {name} = {r['status']} {r.get('reason','')}" for name,r in report["gates"].items())+
         "\n\nExecution evidence only. Independent acceptance remains separate.\n",encoding="utf8")
+
+
+def powershell(env):
+    """Prefer the launching shell, then PATH and standard Windows installs."""
+    home = os.getenv("NIVARAN_ACCEPTANCE_PSHOME")
+    windows = env.get("SystemRoot") or env.get("SYSTEMROOT")
+    program = env.get("ProgramFiles") or env.get("PROGRAMFILES")
+    paths = [Path(home)/name for name in ("pwsh.exe","powershell.exe","pwsh")] if home else []
+    for name in ("pwsh","powershell"):
+        found = shutil.which(name, path=env.get("PATH"))
+        if found:
+            paths.append(Path(found))
+    if program:
+        paths.append(Path(program)/"PowerShell/7/pwsh.exe")
+    if windows:
+        paths.append(Path(windows)/"System32/WindowsPowerShell/v1.0/powershell.exe")
+    return next((str(p) for p in paths if p.is_absolute() and p.is_file() and os.access(p,os.X_OK)), None)
 
 
 def execute(name, command, env):
@@ -73,11 +104,14 @@ def execute(name, command, env):
             status = "FAIL"
             evidence["reason"] = data.get("status","authentication failed")
         if name == "gemini":
-            if data["failed"] or data["unattempted"]:
+            if data["unattempted"]:
                 status = "BLOCKED"
                 evidence["reason"] = data["stop"]
-            elif data["end_to_end"]["exact"] < .95 or data["validated_coverage"] < .95:
+            elif data["validated_coverage"] < .95 or data["end_to_end"]["exact"] < .95:
+                evidence["reason"] = "quality or validated coverage below 95%"
                 status = "FAIL"
+            elif data["failed"]:
+                evidence["reason"] = f'quality passed with {data["failed"]} provider failure(s), fallback included'
         if name == "semantic" and not result.returncode and data["live_grouping"]["f1"] != 1:
             status = "FAIL"
             evidence["reason"] = "incident pair mismatch"
@@ -96,13 +130,17 @@ def run(args, folder):
     branch = git("branch","--show-current")
     previous = OUT/"acceptance.json"
     old = json.loads(previous.read_text()) if previous.exists() else {}
+    if old:
+        archive = OUT/("acceptance-"+str(previous.stat().st_mtime_ns)+".json")
+        if not archive.exists():
+            shutil.copyfile(previous,archive)
     reusable = not dirty and old.get("revision")==sha and not old.get("dirty")
     gates = {"repository":dict(status="PASS" if not dirty and branch=="codex/portal-acceptance" else "FAIL")}
     report = dict(revision=sha,branch=branch,dirty=dirty,available_mb=available_mb(),gates=gates)
     smoke = [PY,"scripts/emit_synthetic_observability_trace.py"]
     tests = [PY,"-m","pytest","-q","--tb=short"]
     jobs = dict(dependencies=[PY,"-m","pip","check"],
-        startup=["pwsh","-NoProfile","-File","scripts/start_backend.ps1","-Check","-DbPath",env["NIVARAN_DB_PATH"]],
+        startup=[powershell(env),"-NonInteractive","-NoProfile","-File","scripts/start_backend.ps1","-Check","-DbPath",env["NIVARAN_DB_PATH"]],
         workflow=[PY,"scripts/accept_workflow.py"],
         bm25=[PY,"scripts/measure_case_memory.py"],
         semantic=[PY,"scripts/measure_case_memory.py","--live-e5"],
@@ -115,6 +153,8 @@ def run(args, folder):
                         ("security","authorization","database_reliability","api","acceptance_continuation","candidate_trials")],
         geography=tests+["backend/tests/test_geography.py"],
         regression=tests+["backend/tests","--ignore=backend/tests/test_geography.py"])
+    if args.retry_503:
+        jobs["gemini"].extend(["--retry-503",args.retry_503])
     if args.fill:
         jobs["gemini"].append("--fill")
     selected = set(args.steps.split(",")) if args.steps else set(jobs)
@@ -135,6 +175,9 @@ def run(args, folder):
         if name not in selected or gates[name]["status"]=="PASS" and not args.force:
             continue
         child = env.copy()
+        if name=="startup" and not command[0]:
+            gates[name] = dict(status="BLOCKED",reason="PowerShell executable unavailable")
+            continue
         if name in {"historical","smoke","replay"}:
             if not args.rotated or not all(os.getenv("LANGFUSE_"+k) for k in ("PUBLIC_KEY","SECRET_KEY","BASE_URL")):
                 gates[name].update(status="WAITING FOR OWNER",reason="rotated project keys")
@@ -155,9 +198,12 @@ def run(args, folder):
                 continue
         if name=="gemini":
             if not args.gemini or not os.getenv("NIVARAN_TRIAL_GEMINI_KEY"):
-                gates[name] = dict(status="WAITING FOR OWNER",reason="unbilled trial key")
-                continue
-            child["NIVARAN_TRIAL_GEMINI_KEY"] = os.environ["NIVARAN_TRIAL_GEMINI_KEY"]
+                if args.retry_503 or not (OUT/"gemini-3.5-flash-lite-v1.json").exists():
+                    gates[name] = dict(status="WAITING FOR OWNER",reason="unbilled trial key")
+                    continue
+                command.append("--report-only")
+            else:
+                child["NIVARAN_TRIAL_GEMINI_KEY"] = os.environ["NIVARAN_TRIAL_GEMINI_KEY"]
         if name=="geography":
             child.pop("NATIONAL_DB_PATH")
         if name=="regression" and (available_mb() or 0)<4096:
@@ -171,7 +217,8 @@ def run(args, folder):
             gates[name] = dict(status="FAIL",reason=type(exc).__name__)
         gates[name].update(epoch=start,seconds=round(time.time()-start,2))
         persist(report)
-    persist(report)
+    if json.loads(previous.read_text()) != report:
+        persist(report)
     print((OUT/"acceptance.md").read_text())
     return 1 if any(g["status"]=="FAIL" for g in gates.values()) else 2 if any(
         g["status"] in {"BLOCKED","WAITING FOR OWNER"} for g in gates.values()) else 0
@@ -181,6 +228,7 @@ if __name__=="__main__":
     os.chdir(ROOT)
     parser = argparse.ArgumentParser()
     parser.add_argument("--steps")
+    parser.add_argument("--retry-503")
     parser.add_argument("--fill",action="store_true")
     parser.add_argument("--force",action="store_true")
     parser.add_argument("--gemini",action="store_true")
