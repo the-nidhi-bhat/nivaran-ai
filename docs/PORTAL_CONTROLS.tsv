@@ -331,18 +331,18 @@ control	components/citizen/SaathiPanel.tsx	98	Button	/citizen	{t('Cancel assista
 api	components/citizen/SaathiPanel.tsx	11	/api/saathi/consent-text	/citizen	literal or prefix
 api	components/citizen/SaathiPanel.tsx	13	/api/saathi/consents/	/citizen	literal or prefix
 api	components/citizen/SaathiPanel.tsx	54	/api/saathi/consents	/citizen	literal or prefix
-control	components/citizen/SetuOffline.tsx	306	form	/citizen/setu	<Field label={t('Description')}> <textarea rows={5} maxLength={4000} disabled={readOnly} value={description} onChange={event => s
-control	components/citizen/SetuOffline.tsx	308	textarea	/citizen/setu	<textarea rows={5} maxLength={4000} disabled={readOnly} value={description} onChange={event => setDescription(event.target.value)
-control	components/citizen/SetuOffline.tsx	311	select	/citizen/setu	<option value="">{t('Select a category')}</option> {categories?.data?.map(row => <option key={row.category_id} value={row.categor
-control	components/citizen/SetuOffline.tsx	317	input	/citizen/setu	<input maxLength={120} disabled={readOnly} value={broad} onChange={event => setBroad(event.target.value)}/>
-control	components/citizen/SetuOffline.tsx	327	Button	/citizen/setu	{busy === 'draft' ? t('Synchronizing') : t('Synchronize draft (creates a server draft)')}
-control	components/citizen/SetuOffline.tsx	331	Button	/citizen/setu	{busy === 'draft' ? t('Synchronizing') : t('Synchronize changes')}
-control	components/citizen/SetuOffline.tsx	335	input	/citizen/setu	type="checkbox"
-control	components/citizen/SetuOffline.tsx	338	Button	/citizen/setu	{busy === 'confirm' ? t('Synchronizing') : t('Confirm synchronized draft')}
-control	components/citizen/SetuOffline.tsx	342	Button	/citizen/setu	{t('New draft')}
-control	components/citizen/SetuOffline.tsx	356	Button	/citizen/setu	{t('Edit')}
-control	components/citizen/SetuOffline.tsx	357	Button	/citizen/setu	{t('Delete')}
-control	components/citizen/SetuOffline.tsx	358	a	/citizen/setu	href={`/track?case=${encodeURIComponent(draft.setu_gid)}`}
+control	components/citizen/SetuOffline.tsx	310	form	/citizen/setu	<Field label={t('Description')}> <textarea rows={5} maxLength={4000} disabled={readOnly} value={description} onChange={event => s
+control	components/citizen/SetuOffline.tsx	312	textarea	/citizen/setu	<textarea rows={5} maxLength={4000} disabled={readOnly} value={description} onChange={event => setDescription(event.target.value)
+control	components/citizen/SetuOffline.tsx	315	select	/citizen/setu	<option value="">{t('Select a category')}</option> {categories?.data?.map(row => <option key={row.category_id} value={row.categor
+control	components/citizen/SetuOffline.tsx	321	input	/citizen/setu	<input maxLength={120} disabled={readOnly} value={broad} onChange={event => setBroad(event.target.value)}/>
+control	components/citizen/SetuOffline.tsx	331	Button	/citizen/setu	{busy === 'draft' ? t('Synchronizing') : t('Synchronize draft (creates a server draft)')}
+control	components/citizen/SetuOffline.tsx	335	Button	/citizen/setu	{busy === 'draft' ? t('Synchronizing') : t('Synchronize changes')}
+control	components/citizen/SetuOffline.tsx	339	input	/citizen/setu	type="checkbox"
+control	components/citizen/SetuOffline.tsx	342	Button	/citizen/setu	{busy === 'confirm' ? t('Synchronizing') : t('Confirm synchronized draft')}
+control	components/citizen/SetuOffline.tsx	346	Button	/citizen/setu	{t('New draft')}
+control	components/citizen/SetuOffline.tsx	360	Button	/citizen/setu	{t('Edit')}
+control	components/citizen/SetuOffline.tsx	361	Button	/citizen/setu	{t('Delete')}
+control	components/citizen/SetuOffline.tsx	362	a	/citizen/setu	href={`/track?case=${encodeURIComponent(draft.setu_gid)}`}
 api	components/citizen/SetuOffline.tsx	21	/api/categories	/citizen/setu	literal or prefix
 api	components/citizen/SetuOffline.tsx	201	/api/setu/drafts/	/citizen/setu	literal or prefix
 api	components/citizen/SetuOffline.tsx	235	/api/setu/sync	/citizen/setu	literal or prefix
@@ -456,9 +456,9 @@ control	components/officer/OfficerCommandCenter.tsx	215	button	/officer	type="bu
 control	components/officer/OfficerCommandCenter.tsx	219	button	/officer	type="button" aria-label={t('Account profile')}
 control	components/officer/OfficerCommandCenter.tsx	235	summary	/officer	{t(group.label)} <ChevronDown size={14} aria-hidden="true"/>
 control	components/officer/OfficerCommandCenter.tsx	239	button	/officer	type="button" aria-label={`${t('Account profile')} · ${identity}`}
-control	components/officer/OfficerCommandCenter.tsx	246	Link	/officer	href="/login"
+control	components/officer/OfficerCommandCenter.tsx	246	Link	/officer	href="/login?portal=officer"
 control	components/officer/OfficerCommandCenter.tsx	248	Button	/officer	{t('Retry')}
-control	components/officer/OfficerCommandCenter.tsx	249	Link	/officer	href="/login"
+control	components/officer/OfficerCommandCenter.tsx	249	Link	/officer	href="/login?portal=officer"
 control	components/officer/OfficerCommandCenter.tsx	256	a	/officer	href={`#${id}`}
 control	components/officer/OfficerCommandCenter.tsx	262	button	/officer	type="button"
 control	components/officer/OfficerCommandCenter.tsx	268	a	/officer	href="https://commons.wikimedia.org/wiki/File:Vidhana_Soudha_(Bengaluru)_-_Panoramic_view.jpg"

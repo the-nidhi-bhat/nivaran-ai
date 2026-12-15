@@ -7,10 +7,10 @@
     "files": "frontend/app/page.tsx + components/shared/SiteHeader.tsx + components/shared/ServiceGuide.tsx",
     "mechanism": "Next Image",
     "implementation": "Implemented",
-    "verification": "IMPLEMENTED BUT UNVERIFIED",
-    "procedure": "Check hero contrast, photograph loading, responsive actions and all four shortcuts",
-    "evidence": "reports/product-completion/resume-local.log + reports/product-completion/civic-final.log + resume-local.log",
-    "blocker": "Layout, navigation and contrast checked. Final visual judgement remains with the owner."
+    "verification": "VERIFIED",
+    "procedure": "Review Parliament hero, credits, services, responsive crops and contrast. Owner sign-off remains separate.",
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/enrich/civic5.log",
+    "blocker": "None for tested scope"
   },
   {
     "ID": "P2",
@@ -22,7 +22,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Follow six anchors by keyboard, open mobile menu and use footer privacy and accessibility",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/accessibility + reports/product-completion/civic-final.log + resume-local.log",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/enrich/civic5.log + reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log",
     "blocker": "None for tested scope"
   },
   {
@@ -35,7 +35,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Open About and inspect the independent team statement",
-    "evidence": "reports/product-completion/resume-local.log + reports/product-completion/civic-final.log + resume-local.log",
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/enrich/civic5.log",
     "blocker": "None for tested scope"
   },
   {
@@ -48,7 +48,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Expand technical details then open filing",
-    "evidence": "reports/product-completion/resume-local.log + reports/product-completion/civic-final.log + resume-local.log",
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/enrich/civic5.log",
     "blocker": "None for tested scope"
   },
   {
@@ -61,7 +61,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Expand the four operational explanations. Verify visible ProofLock and Trust Trail and the Setu and Saathi entry points.",
-    "evidence": "reports/product-completion/resume-local.log + reports/product-completion/civic-final.log + resume-local.log",
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/enrich/civic5.log",
     "blocker": "None for tested scope"
   },
   {
@@ -69,12 +69,12 @@
     "module": "Public",
     "requirement": "Learning centre with relevant Indian civic institution imagery.",
     "route": "/#learn",
-    "files": "frontend/app/page.tsx + components/shared/SiteHeader.tsx + components/shared/ServiceGuide.tsx",
+    "files": "frontend/app/page.tsx + components/shared/SiteHeader.tsx + components/shared/ServiceGuide.tsx + frontend/components/shared/CivicResources.tsx",
     "mechanism": "details and local WebP",
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Open each keyboard disclosure and verify answers. Tracking covered by the public shortcuts.",
-    "evidence": "reports/product-completion/resume-local.log + reports/product-completion/civic-final.log + resume-local.log",
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/enrich/civic5.log + reports/product-completion/enrich/links.log + reports/product-completion/enrich/extra.log",
     "blocker": "None for tested scope"
   },
   {
@@ -87,7 +87,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Open and close three FAQ answers",
-    "evidence": "reports/product-completion/resume-local.log + reports/product-completion/civic-final.log + resume-local.log",
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/enrich/civic5.log",
     "blocker": "None for tested scope"
   },
   {
@@ -100,7 +100,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Use local support, privacy guidance and the report link. No email or support submission service",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/accessibility + reports/product-completion/civic-final.log + resume-local.log",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/enrich/civic5.log + reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log",
     "blocker": "None for tested scope"
   },
   {
@@ -113,7 +113,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Follow privacy link and inspect prototype disclaimer",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/accessibility + reports/product-completion/civic-final.log + resume-local.log",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/enrich/civic5.log + reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log",
     "blocker": "None for tested scope"
   },
   {
@@ -126,7 +126,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Switch three languages at five widths and reload Easy Mode",
-    "evidence": "reports/product-completion/resume-local.log + reports/product-completion/civic-final.log + resume-local.log",
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/enrich/civic5.log",
     "blocker": "None for tested scope"
   },
   {
@@ -139,7 +139,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Register and open citizen dashboard",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/phase1",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/phase1 + reports/product-completion/enrich/extra.log",
     "blocker": "None for tested scope"
   },
   {
@@ -147,12 +147,12 @@
     "module": "Authentication",
     "requirement": "Role-specific sign-in experience.",
     "route": "/portals /login?portal={citizen,officer,admin,auditor}",
-    "files": "frontend/app/login/page.tsx + app/register/page.tsx + components/account/AccountGate.tsx",
+    "files": "frontend/app/login/page.tsx + app/register/page.tsx + components/account/AccountGate.tsx + frontend/lib/use-demo.ts + scripts/Show-DemoAccess.ps1",
     "mechanism": "/api/auth/login and role validation",
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Choose each portal, authenticate, reload and sign out. Reject mismatched role",
-    "evidence": "reports/product-completion/resume-local.log",
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log",
     "blocker": "None for tested scope"
   },
   {
@@ -165,7 +165,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Provision a scoped staff account, sign in, check unauthorized users cannot provision",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/phase1",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/phase1",
     "blocker": "None for tested scope"
   },
   {
@@ -178,7 +178,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Create a recovery code, reset and verify the new password",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/phase1",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/phase1",
     "blocker": "None for tested scope"
   },
   {
@@ -191,7 +191,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Reject mismatched passwords and incomplete locations",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/phase1",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/phase1",
     "blocker": "None for tested scope"
   },
   {
@@ -204,7 +204,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Revoke a session and expire client storage. Verify return to login",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/phase1 + reports/product-completion/expiry.log",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/phase1 + reports/product-completion/enrich/final-suite.log + reports/product-completion/enrich/key.log",
     "blocker": "None for tested scope"
   },
   {
@@ -217,7 +217,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Check all regions and parent identifiers. Choose two states and one UT in registration",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/phase1 + reports/product-completion/geography.json + geo-browser.log",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/phase1 + reports/product-completion/geography.json + reports/product-completion/enrich/national-web.log",
     "blocker": "None for tested scope"
   },
   {
@@ -230,7 +230,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Compare signed-in account and dashboard API after refresh",
-    "evidence": "reports/product-completion/resume-local.log + citizen-preview",
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/acceptance-run/run-20261216-041202-49410655/citizen-preview",
     "blocker": "None for tested scope"
   },
   {
@@ -243,7 +243,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Guide report through typed input and review",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/citizen-preview",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/citizen-preview + reports/product-completion/enrich/key.log",
     "blocker": "None for tested scope"
   },
   {
@@ -256,8 +256,8 @@
     "implementation": "PARTIALLY IMPLEMENTED",
     "verification": "PARTIALLY IMPLEMENTED",
     "procedure": "Record, stop and recover manual input",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/citizen-preview",
-    "blocker": "Recording with a synthetic input and fallback passed. Actual microphone permission, speech service and editable transcription were not confirmed."
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/citizen-preview + reports/product-completion/enrich/scope.log",
+    "blocker": "Recording with a synthetic input and fallback passed. The local health endpoint reports manual_text_fallback and dependency_available=false. Physical input and editable speech output are unverified."
   },
   {
     "ID": "C4",
@@ -269,7 +269,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Analyze, clarify and update editable draft via deterministic fallback",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/lifecycle",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/lifecycle",
     "blocker": "None for tested scope"
   },
   {
@@ -282,7 +282,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Require explicit confirmation, double-click and check one receipt",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/lifecycle",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/lifecycle",
     "blocker": "None for tested scope"
   },
   {
@@ -295,7 +295,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Filter history and follow receipt",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/citizen-phase2",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/citizen-phase2",
     "blocker": "None for tested scope"
   },
   {
@@ -308,7 +308,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Reject oversized sample, accept private PDF and check 201 against same grievance. Deny other-owner evidence access",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/lifecycle",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/lifecycle",
     "blocker": "None for tested scope"
   },
   {
@@ -321,7 +321,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Test partial, dispute and correction under same ID before acceptance",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/lifecycle + citizen-phase2",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/lifecycle + reports/acceptance-run/run-20261216-041202-49410655/citizen-phase2",
     "blocker": "None for tested scope"
   },
   {
@@ -329,12 +329,12 @@
     "module": "Citizen",
     "requirement": "Setu offline drafts.",
     "route": "/citizen/setu",
-    "files": "frontend/app/citizen/page.tsx + app/citizen/dashboard/page.tsx + app/track/page.tsx + frontend/app/citizen/setu/page.tsx",
+    "files": "frontend/app/citizen/page.tsx + app/citizen/dashboard/page.tsx + app/track/page.tsx + frontend/app/citizen/setu/page.tsx + frontend/components/citizen/SetuOffline.tsx",
     "mechanism": "local draft and server sync",
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Go offline, save, reconnect and replay sync without duplicate",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/citizen-phase2",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/citizen-phase2 + reports/acceptance-run/run-20261216-042841-1b26bf31/citizen-phase2",
     "blocker": "None for tested scope"
   },
   {
@@ -347,7 +347,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Grant helper consent, save for owner and reject helper confirmation",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/citizen-preview",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/citizen-preview",
     "blocker": "None for tested scope"
   },
   {
@@ -360,7 +360,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Acknowledge notification and save profile",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/citizen-phase2",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/citizen-phase2",
     "blocker": "None for tested scope"
   },
   {
@@ -373,7 +373,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Toggle Easy Mode and language without losing description",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/accessibility",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/enrich/key.log",
     "blocker": "None for tested scope"
   },
   {
@@ -386,7 +386,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Compare authenticated metrics",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/officer",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/officer + reports/acceptance-run/run-20261216-042841-1b26bf31/officer",
     "blocker": "None for tested scope"
   },
   {
@@ -399,7 +399,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Search and sort by deadline",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/officer",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/officer + reports/acceptance-run/run-20261216-042841-1b26bf31/officer",
     "blocker": "None for tested scope"
   },
   {
@@ -412,7 +412,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Select authorized case and open workbench",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/officer",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/officer + reports/acceptance-run/run-20261216-042841-1b26bf31/officer",
     "blocker": "None for tested scope"
   },
   {
@@ -425,7 +425,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Check real policy version and grievance",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/officer",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/officer + reports/acceptance-run/run-20261216-042841-1b26bf31/officer",
     "blocker": "None for tested scope"
   },
   {
@@ -438,7 +438,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Check reviewer-only handling",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/officer",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/officer + reports/acceptance-run/run-20261216-042841-1b26bf31/officer",
     "blocker": "None for tested scope"
   },
   {
@@ -451,7 +451,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Issue corrective order and update work",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/officer",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/officer + reports/acceptance-run/run-20261216-042841-1b26bf31/officer",
     "blocker": "None for tested scope"
   },
   {
@@ -464,7 +464,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Require evidence and check verification outcome",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/officer",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/officer + reports/acceptance-run/run-20261216-042841-1b26bf31/officer",
     "blocker": "None for tested scope"
   },
   {
@@ -477,7 +477,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Inspect real retrieval and fallback mode",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/officer",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/officer + reports/acceptance-run/run-20261216-042841-1b26bf31/officer",
     "blocker": "None for tested scope"
   },
   {
@@ -490,7 +490,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Compare analysis mode against insights API",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/officer",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/officer + reports/acceptance-run/run-20261216-042841-1b26bf31/officer",
     "blocker": "None for tested scope"
   },
   {
@@ -503,7 +503,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Check incident identity and reject invalid change",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/officer",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/officer + reports/acceptance-run/run-20261216-042841-1b26bf31/officer",
     "blocker": "None for tested scope"
   },
   {
@@ -516,7 +516,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Compare simulated and actual deadline and prevent duplicate escalation",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/officer",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/officer + reports/acceptance-run/run-20261216-042841-1b26bf31/officer",
     "blocker": "None for tested scope"
   },
   {
@@ -529,7 +529,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Inspect recorded events and notification acknowledgement",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/officer",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/officer + reports/acceptance-run/run-20261216-042841-1b26bf31/officer",
     "blocker": "None for tested scope"
   },
   {
@@ -542,7 +542,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Inspect regional dashboard and deny citizen or officer access",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/regional",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/regional",
     "blocker": "None for tested scope"
   },
   {
@@ -555,7 +555,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Create scoped staff and inspect managed records",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/regional",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/regional",
     "blocker": "None for tested scope"
   },
   {
@@ -568,7 +568,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Add and revoke permitted service area",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/regional",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/regional",
     "blocker": "None for tested scope"
   },
   {
@@ -581,7 +581,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Reject D002 and permit D001 in isolated fixture. No authority expansion",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/regional",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/regional",
     "blocker": "None for tested scope"
   },
   {
@@ -594,7 +594,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Inspect Category Master and create authorized version",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/regional",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/regional",
     "blocker": "None for tested scope"
   },
   {
@@ -607,7 +607,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Review incident and verify dismissal",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/regional",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/regional",
     "blocker": "None for tested scope"
   },
   {
@@ -620,7 +620,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Distinguish simulated clock and persist authorized escalation",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/regional",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/regional",
     "blocker": "None for tested scope"
   },
   {
@@ -633,7 +633,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Check category and month charts",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/regional",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/regional",
     "blocker": "None for tested scope"
   },
   {
@@ -646,7 +646,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Inspect scoped audit and service health",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/regional",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/regional",
     "blocker": "None for tested scope"
   },
   {
@@ -659,7 +659,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Inspect read-only metrics with auditor session",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/auditor",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/auditor",
     "blocker": "None for tested scope"
   },
   {
@@ -672,7 +672,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Inspect allowed case, deny outside scope",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/auditor",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/auditor",
     "blocker": "None for tested scope"
   },
   {
@@ -685,7 +685,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Filter audit explorer and view Trust Trail",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/auditor",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/auditor",
     "blocker": "None for tested scope"
   },
   {
@@ -698,7 +698,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Verify policy decision against case",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/auditor",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/auditor",
     "blocker": "None for tested scope"
   },
   {
@@ -711,7 +711,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Check evidence references, protected redaction and current work verification. No cryptographic claim",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/auditor",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/auditor",
     "blocker": "None for tested scope"
   },
   {
@@ -724,7 +724,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Inspect sanitized health table",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/auditor",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/auditor",
     "blocker": "None for tested scope"
   },
   {
@@ -737,7 +737,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Expect server 403 on mutations and wrong-role reads",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/auditor",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/auditor",
     "blocker": "None for tested scope"
   },
   {
@@ -750,8 +750,8 @@
     "implementation": "PARTIALLY IMPLEMENTED",
     "verification": "PARTIALLY IMPLEMENTED",
     "procedure": "Compare heading styles after navigation and refresh",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/accessibility",
-    "blocker": "Shared styling and import order fixed. No comprehensive comparison of all workspace states."
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet",
+    "blocker": "Common palette and hierarchy inspected across routes. Complete comparison of every role-specific and conditional state is outstanding."
   },
   {
     "ID": "G2",
@@ -763,8 +763,8 @@
     "implementation": "PARTIALLY IMPLEMENTED",
     "verification": "PARTIALLY IMPLEMENTED",
     "procedure": "Inspect three dashboard languages",
-    "evidence": "reports/product-completion/resume-local.log + reports/product-completion/resume-local.log",
-    "blocker": "Three languages rendered on every dashboard. Complete translation and glyph review remain outstanding."
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet",
+    "blocker": "Main headings passed the three-language sweep. Independent translation review and all dynamic messages remain unverified."
   },
   {
     "ID": "G3",
@@ -776,7 +776,7 @@
     "implementation": "Implemented",
     "verification": "IMPLEMENTED BUT UNVERIFIED",
     "procedure": "Compare image animation with motion preferences",
-    "evidence": "reports/product-completion/resume-local.log",
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log",
     "blocker": "Motion preference tested. Hover, pressed and transition quality not verified for every component."
   },
   {
@@ -789,7 +789,7 @@
     "implementation": "Implemented",
     "verification": "IMPLEMENTED BUT UNVERIFIED",
     "procedure": "Check cascading geography, pagination and reset",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/phase1",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/phase1",
     "blocker": "Geography, queue filters and staff selectors exercised. Coverage of every dependent option is incomplete."
   },
   {
@@ -802,7 +802,7 @@
     "implementation": "Implemented",
     "verification": "IMPLEMENTED BUT UNVERIFIED",
     "procedure": "Operate menus, Escape and toggles",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/accessibility",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility",
     "blocker": "Menus, consent and Easy Mode tested. Not all combinations across every portal."
   },
   {
@@ -815,7 +815,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Pause a real region request, verify skeleton then release it and select a result",
-    "evidence": "reports/product-completion/interaction-verified.log",
+    "evidence": "reports/product-completion/enrich/interact.log",
     "blocker": "None for tested scope"
   },
   {
@@ -828,7 +828,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Search unmatched text then recover using the selected district code",
-    "evidence": "reports/product-completion/interaction-verified.log",
+    "evidence": "reports/product-completion/enrich/interact.log",
     "blocker": "None for tested scope"
   },
   {
@@ -841,21 +841,21 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Check validation, wrong roles, denied mutations and geography retry",
-    "evidence": "reports/product-completion/accept.log + resume-local.log",
+    "evidence": "reports/product-completion/enrich/final-suite.log + reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log",
     "blocker": "None for tested scope"
   },
   {
     "ID": "G9",
     "module": "Global",
     "requirement": "Responsive mobile and tablet layouts.",
-    "route": "/",
+    "route": "21 routes in enrich/sweep-combined.log",
     "files": "frontend/app/layout.tsx + app/civic.css + components/shared/SiteHeader.tsx",
     "mechanism": "CSS media queries",
     "implementation": "Implemented",
-    "verification": "IMPLEMENTED BUT UNVERIFIED",
-    "procedure": "Inspect phone, tablet, desktop and wide screens",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/accessibility",
-    "blocker": "Responsive screens sampled at 320–1920px. Some subpages lack tablet or wide-screen verification."
+    "verification": "VERIFIED",
+    "procedure": "Check heading and document widths on 21 routes at 390, 768 and 1440 pixels in three languages. View Marathi tablet captures.",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet",
+    "blocker": "None for tested scope"
   },
   {
     "ID": "G10",
@@ -867,7 +867,7 @@
     "implementation": "Implemented",
     "verification": "IMPLEMENTED BUT UNVERIFIED",
     "procedure": "Use Enter, Escape and focus restoration with axe checks",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/accessibility",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet + reports/product-completion/enrich/key.log",
     "blocker": "Keyboard journeys, Escape and axe checks passed. Full keyboard-only coverage remains outstanding."
   },
   {
@@ -880,7 +880,7 @@
     "implementation": "Implemented",
     "verification": "VERIFIED",
     "procedure": "Switch reduced motion and check computed animation name",
-    "evidence": "reports/product-completion/interaction-verified.log",
+    "evidence": "reports/product-completion/enrich/interact.log",
     "blocker": "None for tested scope"
   },
   {
@@ -893,7 +893,7 @@
     "implementation": "Implemented",
     "verification": "IMPLEMENTED BUT UNVERIFIED",
     "procedure": "Compare available metrics to real API and inspect source inventory",
-    "evidence": "reports/acceptance-run/run-20261215-213752-37dd3575/accessibility",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility",
     "blocker": "No invented statistics were added. The static inventory is not proof of every control state."
   }
 ]

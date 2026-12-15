@@ -426,3 +426,15 @@ The review resumed from 8caac2615f330ee27c7cdb3a4a9a81583efa6de9. The [69-row ma
 * civic-final.log records public keyboard navigation, history, local help, responsive checks and navigation timing. Four local development navigations took 1029–1745 ms in this sample. No production speed claim. interaction-verified.log covers loading, no results, successful retry, reduced motion and retained fields. Initial search checks used the fixture identifier on the host. The corrected check reads the actual district code from the selected option.
 * geography.json records parent checks across 36 regions with a subdistrict/locality sample in 35. geo-browser.log confirms the Chandigarh municipal path plus Andhra Pradesh and Goa village selection. The national route checks use the existing FastAPI geography router. No geographic database is bundled.
 * Remaining scope includes actual microphone transcription, full translation review, all control permutations and final visual approval. No independent evaluation or release decision.
+
+## Windows review, 16 December 2026
+
+The implementation checkpoint is 8c4502ea5c250c2358c90c5bd16cc141c50f4e55. The owner review remains open. The accepted backend did not change.
+
+The full rerun in reports/acceptance-run/run-20261216-041202-49410655 passed 19 Playwright tests without failures or skips and passed the separate officer workflow. The 19 tests covered two lifecycle, five account and geography, three citizen operations, three citizen preview, two regional, two auditor and two accessibility scenarios. Axe reported no violations in the sampled authenticated dashboards. No independent evaluation was performed. The earlier connection failure and later code changes are detailed in the [review](../reports/product-completion/enrich/REVIEW.md).
+
+The live Windows demo used real synthetic sign-ins for all four roles. The final route sweep checked 21 routes across three languages and three viewport widths. The [inventory](PORTAL_CONTROLS.tsv) identifies 426 control references and 125 API references. These are static counts. The [69-item acceptance matrix](../reports/product-completion/acceptance-matrix.md) distinguishes the verified exercises from outstanding combinations and manual review.
+
+No genuine speech transcription was observed. The configured API reports manual_text_fallback. Staff onboarding uses authorized provisioning. The Windows helper reads the existing local vault only. Reference geography does not grant nationwide operational access.
+
+The final Setu and officer changes were followed by a successful TypeScript check, production build, three citizen operations tests and the officer regression at four widths. These targeted checks in reports/acceptance-run/run-20261216-042841-1b26bf31 are separate from the 19-test count. The [evidence index](../reports/product-completion/enrich/evidence.json) records 368 reviewed PNG paths including repeated runs. All 69 requirements are mapped, with 61 verified, 3 partial and 5 unverified.
