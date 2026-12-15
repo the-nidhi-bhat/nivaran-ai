@@ -1,0 +1,53 @@
+const {chromium,expect}=require('@playwright/test');
+(async()=>{
+ const b=await chromium.launch({args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1']});
+ try{
+ const p=await b.newPage({baseURL:'http://127.0.0.1:3320',viewport:{width:390,height:844},reducedMotion:'reduce'});
+ const capture=name=>p.screenshot({path:'../reports/product-completion/'+name+'.png'});
+ await p.goto('/');
+ const menu=p.locator('.service-menu');
+ await menu.press('Enter');await expect(menu).toHaveAttribute('aria-expanded','true');
+ await menu.press('Escape');await expect(menu).toBeFocused();
+ await expect(menu).toHaveAttribute('aria-expanded','false');
+ await expect(p.locator('.public-hero img')).toHaveCSS('animation-name','none');
+ await p.emulateMedia({reducedMotion:'no-preference'});
+ await expect(p.locator('.public-hero img')).toHaveCSS('animation-name','civicReveal');
+ await p.emulateMedia({reducedMotion:'reduce'});
+ await expect(p.locator('.public-hero img')).toHaveCSS('animation-name','none');
+ console.log('menu, Escape, focus return and motion preference passed');
+ await p.goto('/register');
+ let release;
+ const wait=new Promise(r=>release=r);
+ await p.route('**/geography/regions?*',async route=>{await wait;await route.continue()});
+ await p.locator('.geo-selector summary').first().press('Enter');
+ await expect(p.locator('.geo-selector .v4-skeleton')).toBeVisible();
+ await capture('reference-loading');release();
+ const states=p.getByRole('combobox',{name:'State or union territory'});
+ await expect(states).toBeEnabled();
+ await states.selectOption({index:1});
+ const districts=p.getByRole('combobox',{name:'District',exact:true});
+ await expect(districts).toBeEnabled();await districts.selectOption({index:1});
+ const before=await districts.inputValue();
+ const user=p.locator('input[name="username"]');
+ await user.fill('sample-owner-review');
+ const easy=p.locator('.account-utility button');
+ await easy.click();
+ for(const locale of ['hi','mr','en']){
+    await p.locator('.account-utility select').selectOption(locale);
+    await expect(p.locator('html')).toHaveAttribute('lang',locale);
+    await expect(user).toHaveValue('sample-owner-review');
+    await expect(p.locator('.geo-level select').nth(1)).toHaveValue(before);
+    await expect(p.locator('.account-heading h1')).toBeVisible();
+    await capture('onboard-'+locale);
+ }
+ console.log('real reference loading, district and username persistence passed');
+ await p.getByText('Find a location across India',{exact:true}).press('Enter');
+ const search=p.getByRole('searchbox');
+ await search.fill('zzzznomatchinglocality');
+ await expect(p.locator('.geo-selector details').nth(1).locator('.v4-empty')).toBeVisible();
+ await capture('reference-empty');
+ const code=(await districts.locator('option:checked').innerText()).split('·')[1].trim();await search.fill(code);
+ await expect(p.locator('.geo-results button').filter({hasText:code}).first()).toBeVisible();
+ console.log('no results and successful retry passed');
+ }finally{await b.close()}
+})().catch(e=>{console.error(e.message.slice(0,400),e.stack.split('\n').at(-1));process.exitCode=1});

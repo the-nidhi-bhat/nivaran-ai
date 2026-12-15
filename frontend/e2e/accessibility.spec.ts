@@ -96,6 +96,18 @@ test('all four role portals have no critical or serious axe violations', async (
         targets: violation.nodes.map(node => JSON.stringify(node.target)),
       })),
     });
+    // Expire only this isolated synthetic session, after recording dashboard accessibility.
+    const revoked=await portalPage.evaluate(async endpoint=>{
+      const token=sessionStorage.getItem('nivaran_access_token');
+      const response=await fetch(endpoint+'/api/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+token}});
+      sessionStorage.setItem('nivaran_access_token_expiry',String(Date.now()-1000));
+      return response.ok;
+    },api);
+    expect(revoked).toBe(true);
+    await portalPage.reload();
+    await expect.poll(()=>portalPage.evaluate(()=>sessionStorage.getItem('nivaran_access_token')===null)).toBe(true);
+    await expect(portalPage.getByRole('button',{name:/^(Sign out|Logout)$/i}).first()).toBeHidden();
+    console.log(portal.name,'revocation and local expiry passed');
     if (portalPage !== page) await portalPage.close();
   }
 
@@ -120,6 +132,11 @@ test('public routes, keyboard shortcuts and localized Easy Mode', async ({page})
     for (const width of [1280,768,390]) {
       await page.setViewportSize({width,height:844});
       expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), route).toBeLessThanOrEqual(width);
+      for (const img of await page.locator('img[loading="lazy"]').all()) {
+        await img.scrollIntoViewIfNeeded();
+        await img.evaluate(node=>(node as HTMLImageElement).decode());
+      }
+      await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
       expect(await page.evaluate(() => [...document.images].every(img => img.naturalWidth > 0))).toBe(true);
     }
     await page.screenshot({path:test.info().outputPath((route.slice(1).replace('/','-') || 'home')+'-mobile.png')});

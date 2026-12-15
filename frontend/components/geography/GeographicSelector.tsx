@@ -7,6 +7,7 @@ import {useResource} from '@/components/account/use-resource';
 import {browseGeography, geoKinds, pageFor, resolveGeography, searchGeography, type GeoItem, type GeoKind, type GeographicSelection, type Pagination} from '@/lib/geography';
 import {ApiError, request} from '@/lib/api';
 
+const readScope = (signal:AbortSignal) => request<{geography?:{scope?:string}}>('/health',{signal});
 const label = {region: 'State or union territory', district: 'District', subdistrict: 'Subdistrict', locality: 'Locality'};
 const display = (item: GeoItem, locale: string) => locale !== 'en' && item.localName ? item.localName : item.name;
 
@@ -139,6 +140,12 @@ export default function GeographicSelector({value, onChange, legend, disabled = 
 }) {
   const {t, locale} = useAccountCopy();
   const country = useId();
+  const scope = useResource(readScope)?.data?.geography?.scope;
+  const scopeNote = scope==='operator_supplied'
+    ? {en:'Reference locations only. Officer coverage depends on local assignments.',hi:'यह सूची स्थानों के लिए है। अधिकारी की उपलब्धता स्थानीय नियुक्ति पर निर्भर है।',mr:'ही ठिकाणांची संदर्भ सूची आहे. अधिकारी उपलब्धता स्थानिक नेमणुकीवर अवलंबून आहे.'}
+    : scope==='synthetic_nanded_district_demonstration'
+    ? {en:'This demo uses sample locations in Nanded district.',hi:'इस डेमो में नांदेड़ जिले के नमूना स्थान हैं।',mr:'या प्रात्यक्षिकात नांदेड जिल्ह्यातील नमुना ठिकाणे आहेत.'}
+    : null;
   const [browseOpen, setBrowseOpen] = useState(false);
   function select(kind: GeoKind, item?: GeoItem) {
     const index = geoKinds.indexOf(kind);
@@ -149,6 +156,7 @@ export default function GeographicSelector({value, onChange, legend, disabled = 
   return <fieldset className="geo-selector" disabled={disabled}>
     <legend>{legend}</legend>
     <div className="geo-country" id={country}>{t('Country')} · {t('India')}</div>
+    {scopeNote && <small>{scopeNote[locale]}</small>}
     {summary.length > 0 && <div className="geo-selected">
       <span role="status">{t('Location selected')} · {summary.join(' / ')}</span>
       <Button onClick={() => onChange({})}>{t('Clear location')}</Button>

@@ -78,9 +78,9 @@
 @media(max-width:50rem){
 .portal-picker,.editorial{grid-template-columns:1fr;gap:1.3rem}
 .public-steps{grid-template-columns:1fr 1fr;gap:1.3rem}
-.public-hero{padding:2.4rem 0 11rem}
+.public-hero{padding:2.4rem 0 13.5rem}
 .public-hero img{height:17rem!important;top:auto!important;object-position:center 70%}
-.public-hero:after{background:linear-gradient(0deg,transparent 7rem,#092544 17rem)}
+.public-hero:after{background:linear-gradient(0deg,transparent 6rem,#092544 13.5rem)}
 .public-intro{max-width:34rem}
 .public-hero h1{font-size:clamp(2.4rem,9vw,4rem)}
 .photo-credit{bottom:.6rem}
@@ -98,4 +98,3 @@ html[data-easy=true] .public-hero :is(img,.photo-credit){display:none}
 html[data-easy=true] .public-hero h1{font-size:2.4rem}
 html[data-easy=true] .public-hero h1 em{display:inline}
 html[data-easy=true] .public-hero .public-intro{max-width:48rem}
-

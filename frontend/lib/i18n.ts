@@ -7,13 +7,14 @@ export const localeStorageKey='nivaran.locale';
 
 export function getInitialLocale():Locale{
   if(typeof window==='undefined') return 'en';
-  const saved=window.localStorage.getItem(localeStorageKey);
+  let saved:string|null;
+  try { saved=window.localStorage.getItem(localeStorageKey); } catch { return 'en'; }
   return saved==='hi'||saved==='mr'||saved==='en'?saved:'en';
 }
 
 export function setLocale(locale:Locale){
   if(typeof window==='undefined') return;
-  window.localStorage.setItem(localeStorageKey,locale);
+  try { window.localStorage.setItem(localeStorageKey,locale); } catch { /* In-memory selection remains usable. */ }
   document.documentElement.lang=locale;
   window.dispatchEvent(new CustomEvent<Locale>('nivaran:locale-change',{detail:locale}));
 }

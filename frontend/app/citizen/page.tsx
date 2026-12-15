@@ -170,7 +170,13 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
         error instanceof Error && error.name==='AbortError'?'cancelled':'intakeFailed'));
     } finally {analysisAbort.current=undefined;setAnalysis(false);}
   }
+  const invalidFile = evidence && (!evidence.size || evidence.size>2*1024*1024 ||
+    !['image/png','image/jpeg','application/pdf','audio/wav','audio/x-wav'].includes(evidence.type));
+  const fileHelp = ['Choose a non-empty PNG, JPEG, PDF or WAV file up to 2 MiB.',
+    'PNG, JPEG, PDF या WAV फ़ाइल चुनें। फ़ाइल खाली या 2 MiB से बड़ी नहीं होनी चाहिए।',
+    'रिकामी नसलेली 2 MiB पर्यंतची PNG, JPEG, PDF किंवा WAV फाइल निवडा.'][languageIndex];
   function review() {
+    if (invalidFile) {setError(fileHelp);return;}
     if (!valid) {
       setError(c(description.trim().length<12?'needDescription':!chosen?'needCategory':'needLocation'));
       return;
@@ -294,8 +300,10 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
             {!canonical.district_code && <p>{t('Without a verified district, the report may require human review before assignment.')}</p>}
             <Field label={t('Incident landmark or description')}><input id="complaint-location" maxLength={120} value={landmark} onChange={event=>setLandmark(event.target.value)}/></Field>
             {!helperConsent && !uploaded && <Field label={t('Optional private evidence (PNG, JPEG, PDF or WAV)')}>
-              <input type="file" accept="image/png,image/jpeg,application/pdf,audio/wav" onChange={event=>setEvidence(event.target.files?.[0])}/>
+              <input type="file" aria-describedby="evidence-help" aria-invalid={!!invalidFile}
+                accept="image/png,image/jpeg,application/pdf,audio/wav,audio/x-wav" onChange={event=>{setEvidence(event.target.files?.[0]);setError('');}}/>
             </Field>}
+              {!helperConsent && !uploaded && <p id="evidence-help" role={invalidFile?'alert':undefined}>{fileHelp}</p>}
             <div className="citizen-actions"><Button type="submit" variant="primary">{c('proceed')}</Button>{helperConsent && <Button disabled={busy || description.trim().length<12 || !online} onClick={clarifyAssisted}>{t('Update assisted description')}</Button>}</div>
           </fieldset>
         </form>

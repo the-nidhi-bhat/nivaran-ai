@@ -41,6 +41,13 @@ export async function verifyRepair({page, request, browser}: Pick<PlaywrightTest
   await page.getByRole('button',{name:/Nanded.*D001/}).click();
   await page.getByRole('combobox',{name:'Suggested category',exact:true}).selectOption('C003');
   await page.getByLabel('Incident landmark or description').fill('Public tap by the school entrance');
+  if (regionalReview) {
+    const file=page.getByLabel(/Optional private evidence/);
+    await file.setInputFiles({name:'oversized.pdf',mimeType:'application/pdf',buffer:Buffer.alloc(2097153)});
+    await expect(file).toHaveAttribute('aria-invalid','true');
+    await file.setInputFiles({name:'sample.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF')});
+    await expect(file).toHaveAttribute('aria-invalid','false');
+  }
   await page.getByRole('button',{name:'Normal Mode',exact:true}).click();
   await expect(complaint).toHaveValue('The public water tap has been dry for 3 days.');
   await page.locator('.citizen-tools select').selectOption('hi');
@@ -51,12 +58,19 @@ export async function verifyRepair({page, request, browser}: Pick<PlaywrightTest
   await page.getByRole('button',{name:'Edit details',exact:true}).click();
   await complaint.fill('The public water tap beside the school has been dry since Tuesday.');
   await page.getByRole('button',{name:'Continue',exact:true}).click();
+  const attachmentSaved=regionalReview ? page.waitForResponse(r=>r.url().includes('/api/private-evidence/cases/') && r.request().method()==='POST') : undefined;
   const created=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/grievances' && response.request().method()==='POST');
   await page.getByRole('button',{name:'Save draft and continue',exact:true}).click();
   const draft=await created;
   expect(draft.status()).toBe(201);
   expect(draft.request().postDataJSON().district_code).toBe('D001');
   const ref=(await draft.json()).grievance_id;
+  if(attachmentSaved){
+    const saved=await attachmentSaved;
+    expect(saved.status()).toBe(201);
+    expect(new URL(saved.url()).pathname).toBe('/api/private-evidence/cases/'+ref);
+    await expect(page.getByText('Private evidence saved.',{exact:true})).toBeVisible();
+  }
   const submit=page.getByRole('button',{name:'Confirm and submit',exact:true});
   await expect(submit).toBeDisabled();
   let confirmCount=0;

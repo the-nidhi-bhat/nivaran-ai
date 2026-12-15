@@ -103,3 +103,17 @@ $env:NIVARAN_PRIVATE_EVIDENCE_DIR = "$PWD/.acceptance-private/rc-evidence"
 ```
 
 Open [the local portal](http://127.0.0.1:3302) after startup. The production build uses the same ports. For a private local password lookup use `./scripts/Get-DemoCredentials.ps1 -ShowPasswords` under the provisioning Windows account. Keep that terminal off screen during the demo. Sign in using separate profiles and follow the receipt workflow above. Use synthetic content only. See the [acceptance matrix](TEST_REPORT.md#portal-acceptance-matrix-15-december-2026).
+
+## Windows owner review on 15 December 2026
+
+For the existing provisioned Windows checkout, use PowerShell from the repository root. Run only when the development ports are free.
+
+```powershell
+powershell -NoProfile -File .\scripts\Start-LocalReview.ps1
+```
+
+Keep that terminal open. The launcher uses Next.js development mode on http://127.0.0.1:3320 and FastAPI on http://127.0.0.1:8320. Select **Explore the four-role demo**, choose a role, press **Use demo username** and supply the host-issued password. Sign out between roles. Never share the credential output. The login endpoint enforces throttling. Wait if it returns 429. No passwords are shipped with the application.
+
+The Windows host also has a separate geographic review copy at http://127.0.0.1:3321/register with API port 8321. Its source is a snapshot of the main frontend and its geography comes from the read-only handoff. Both configurations use the existing synthetic account database. Do not enter real information. For a single-server restart using that geography instead, append `-National` to the command above. The switch checks the approved hash before startup. The new combined launcher was syntax checked. The two running configurations were started separately using the local review scripts.
+
+The approved sibling resource is `../nivaran-ai-v4-preparation/data/handoff/nivaran_geographic_handoff_v2.db`. Its SHA-256 is `c09502915ec2c572b2f6e56b374778cc9fc78090d23a6bbda12fc5c7afdf197e`. The project source register describes an LGD mirror snapshot. Keep it outside Git. The 28 states, 8 Union Territories and 790 districts are reference coverage only. No operational assignments were added. District-level municipalities can be selected without a subdistrict where the records have no subdistrict parent.

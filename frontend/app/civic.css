@@ -1,5 +1,6 @@
 /* Public shell and cross-portal interaction tokens */
 :root{
+ color-scheme:light;
  --civic-ink:#102a43;--civic-primary:#124e91;--civic-secondary:#176482;
  --civic-success:#11664e;--civic-warning:#8b4b13;--civic-error:#9d291f;
  --civic-border:#d5e0eb;--civic-canvas:#f3f6fa;--civic-focus:#1370d1;
@@ -49,8 +50,8 @@ body .account-shell{background:linear-gradient(125deg,#eef4fa,#f9fafb 60%,#f2ece
 .account-shell .account-heading{background:transparent;padding:0;border:none;margin:0 0 1.2rem}
 .account-shell .account-heading h1{color:var(--civic-ink);font-size:clamp(2rem,4vw,2.6rem);line-height:1.25;letter-spacing:-.03em}
 .account-shell .account-heading small{color:#72502c;font-weight:650}
-.account-shell .account-main:not(.account-wide){max-width:36rem}
-.account-shell .account-main.account-wide{max-width:49rem}
+.account-shell .account-main:where(:not(.account-wide)){max-width:36rem}
+.account-shell .account-main:where(.account-wide){max-width:49rem}
 .account-shell .account-stack.v4-card{padding:clamp(1rem,3vw,2rem);box-shadow:0 14px 35px #0e335011;border-radius:14px}
 .account-shell .account-stack p{margin:.3rem 0;color:#465e76;line-height:1.55;font-size:.94rem}
 .account-shell .account-form{gap:1rem}
@@ -79,7 +80,7 @@ body .v4 :is(.command-sidebar,.admin-sidebar){background:#0b2642}
 body .admin-shell .admin-heading{border-radius:10px}
 body .admin-shell .admin-content{gap:1rem}
 body .admin-shell .admin-metric{border-top:3px solid #2668a0;padding:1rem;color:#3c556e}
-body .admin-shell .admin-metric strong{font-variant-numeric:tabular-nums;font-size:1.85rem;color:#0b3155}
+body .admin-shell .admin-metric strong:not(.admin-unknown){font-variant-numeric:tabular-nums;font-size:1.85rem;color:#0b3155}
 body .auditor-shell{--v4-blue:#145666;--v4-navy:#0b303e;--v4-amber:#a2e5dc}
 body .auditor-shell .admin-sidebar{background:#0b303e}
 body .auditor-shell .admin-metric{border-top-color:#1c7b77}
@@ -128,3 +129,20 @@ body .citizen-heading :is(h1,p),.v4 .public-hero h1{color:white}
 .case-totals div{display:flex;gap:.75rem;align-items:center;color:#385571}
 .case-totals dd{order:-1;margin:0;font-weight:700;font-size:1.8rem;color:#154775}
 @media(min-width:76rem) and (max-width:88rem){.service-header .service-links{gap:.75rem}}
+
+.admin-shell .admin-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr))}
+.admin-shell .admin-metric .admin-unknown{color:#52667b;font-size:.95rem;line-height:1.55}
+.admin-shell .admin-metric{grid-template-rows:1fr auto}
+.v4 :is(.admin-metric,.command-metric,.case-totals) :lang(hi),
+.v4 :is(.admin-metric,.command-metric,.case-totals) :lang(mr){line-height:1.6;letter-spacing:normal}
+.account-entry .account-heading img{display:none}
+.account-entry .account-heading p{color:#405b74;line-height:1.65;max-width:44ch}
+@media(min-width:64rem){
+ .account-shell .account-entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.22fr);max-width:70rem;gap:clamp(2rem,5vw,5rem);align-items:start;padding-inline:2rem}
+ .account-entry.account-wide{max-width:82rem;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
+ .account-entry .account-heading{padding-top:2.5rem}
+ .account-entry .account-heading h1{font-size:clamp(2.5rem,3.5vw,3.6rem);line-height:1.2;margin:.65rem 0}
+ .account-entry .account-heading img{display:block;width:100%;height:auto;aspect-ratio:1.55;object-fit:cover;border-radius:12px;margin-top:2rem}
+ .account-entry>.account-stack{padding:clamp(1.35rem,2.5vw,2.2rem)}
+}
+html[data-easy=true] .account-entry .account-heading img{display:none}
