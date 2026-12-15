@@ -8,7 +8,7 @@ const api='http://127.0.0.1:8320';
  try{
  const p=await browser.newPage({baseURL,viewport:{width:1440,height:940},reducedMotion:'reduce'});
  p.setDefaultTimeout(60000);
- const shot=name=>p.screenshot({path:'../reports/product-completion/'+name+'.png'});
+ const shot=name=>p.screenshot({path:'../reports/product-completion/enrich/'+name+'.png'});
  p.on('pageerror',e=>console.log('browser error',e.name));
  p.on('response',r=>{if(r.status()>=400)console.log('HTTP',r.status(),r.request().resourceType())});
  for(const [role,dest] of Object.entries({auditor:'/auditor',regional_admin:'/admin',citizen:'/citizen/dashboard',officer:'/officer'})){
@@ -28,6 +28,12 @@ const api='http://127.0.0.1:8320';
    console.log(role,'dashboard and refresh 200');
    const logout=p.getByRole('button',{name:/^(Sign out|Logout)$/i}).first();
    await logout.waitFor();await shot(role);
+   if(role==='citizen'){
+     for(const path of ['citizen/grievances','citizen/notifications','citizen/profile','citizen/setu','account/security','track']){
+       await p.goto('/'+path);await p.waitForLoadState('networkidle');await shot(path.replace('/','-'));
+     }
+     await p.goto(dest);await logout.waitFor();
+   }
    const picker=p.locator('.language-select select:visible').first();
    for(const lang of ['hi','mr','en']){
      await picker.selectOption(lang);
@@ -86,9 +92,9 @@ const api='http://127.0.0.1:8320';
  await easy.click();await p.reload();await expect(easy).toHaveAttribute('aria-pressed','true');
  await shot('easy');await easy.click();
  await p.setViewportSize({width:1440,height:940});
- for(const route of ['about','how-it-works','help','register','portals']){
+ for(const route of ['about','how-it-works','help','register','portals','setu','account/recovery','account/staff']){
    await p.goto('/'+route);await expect(p.locator('h1').first()).toBeVisible();
-   await shot(route);
+   await shot(route.replace('/','-'));
  }
  } finally {await browser.close()}
 })().catch(e=>{console.error(e.name,e.message.match(/net::[A-Z_]+/)?.[0] || '',e.stack.split('\n').filter(x=>x.includes('demo-review.cjs')).join(' '));process.exitCode=1});

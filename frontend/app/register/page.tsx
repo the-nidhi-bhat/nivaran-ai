@@ -1,5 +1,6 @@
 'use client';
 
+import {useDemo,citizenReturn} from '@/lib/use-demo';
 import {useState} from 'react';
 import Link from 'next/link';
 import AuthFrame, {AccountError, NewPasswordFields, useAccountAction} from '@/components/account/AuthFrame';
@@ -11,11 +12,12 @@ import {locationFields, type GeographicSelection} from '@/lib/geography';
 
 export default function RegisterPage() {
   const {t, locale} = useAccountCopy();
+  const demo=useDemo();
   const action = useAccountAction();
   const [residence, setResidence] = useState<GeographicSelection>({});
   return <AuthFrame title="Create citizen account" wide>
     <div className="v4-card account-stack">
-      <Link href="/login?portal=citizen">{t('Sign in')}</Link>
+
       <p>{t('Citizen accounts are self-service. Staff accounts are provisioned by authorized administrators.')}</p>
       <form method="post" className="account-form" onSubmit={event => {
         event.preventDefault();
@@ -29,9 +31,22 @@ export default function RegisterPage() {
             display_name: String(fields.get('display_name')).trim() || undefined,
             preferred_language: locale, ...locationFields(residence),
           });
-          window.location.replace(startSession(result, 'citizen'));
+          window.location.replace(citizenReturn(startSession(result, 'citizen')));
         });
       }}>
+        {demo && <aside className="demo-box">
+          <Button type="button" disabled={action.busy} onClick={event=>{
+            const form=event.currentTarget.form;
+            if(!form)return;
+            const id='visitor-'+crypto.randomUUID().slice(0,10);
+            for(const [name,value] of Object.entries({username:id,email:id+'@example.test',display_name:'Demo Citizen'})){
+              const input=form.elements.namedItem(name);
+              if(input instanceof HTMLInputElement && !input.value)input.value=value;
+            }
+            form.querySelector<HTMLInputElement>('input[name=new_password]')?.focus();
+          }}>{{en:'Fill sample details',hi:'नमूना जानकारी भरें',mr:'नमुना माहिती भरा'}[locale]}</Button>
+          <p>{{en:'Choose a new password. Create account saves a real demo account on this device’s local server.',hi:'नया पासवर्ड चुनें। खाता बनाने पर स्थानीय सर्वर पर डेमो खाता सहेजा जाएगा।',mr:'नवीन पासवर्ड निवडा. खाते तयार केल्यावर स्थानिक सर्व्हरवर प्रात्यक्षिक खाते जतन होईल.'}[locale]}</p>
+        </aside>}
         <div className="account-grid">
           <Field label={t('Username')}><input name="username" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,63}" autoComplete="username" minLength={3} maxLength={64}/></Field>
           <Field label={t('Email')}><input name="email" required type="email" autoComplete="email" minLength={5} maxLength={128}/></Field>

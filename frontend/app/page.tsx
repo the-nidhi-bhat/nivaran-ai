@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import {CivicPhoto,CivicResources} from '@/components/shared/CivicResources';
 import Image from 'next/image';
 import {ArrowRight,ArrowUpRight,FilePenLine,FolderSearch,ShieldCheck,HandHelping,MapPin,Languages,WifiOff} from 'lucide-react';
 import EasyModeHome from '@/components/citizen/EasyModeHome';
@@ -47,7 +48,7 @@ export default function Home() {
     <section className="public-wrap public-section editorial" id="about">
       <div><div className="eyeline">NIVARAN AI</div><h2>{local(words.privacy)}</h2>
       <p>{local(words.privacyText)}</p>
-      <p>{local(words.trust)}</p>
+      <p>{local(words.trust)}</p><CivicPhoto name="south"/>
       <details className="case-tools"><summary>{l('How officers review your case','अधिकारी शिकायत की समीक्षा कैसे करते हैं','अधिकारी तक्रार कशी तपासतात')}</summary>
         {[1,2,3,4].map(i=><p key={i}><strong>{local(capabilities[i][0])}</strong> · {local(capabilities[i][1])}</p>)}
       </details><Link href="/about">{l('About the project','परियोजना के बारे में','प्रकल्पाबद्दल')} <ArrowRight size={16}/></Link></div>
@@ -72,8 +73,9 @@ export default function Home() {
         </details>
       </div>
     </section>
+    <CivicResources/>
     <section id="help" className="support-band"><div className="public-wrap public-section editorial">
-      <div><Languages size={32}/><h2>{local(words.inclusion)}</h2><p>{local(words.inclusionText)}</p>
+      <div><Languages size={32}/><h2>{local(words.inclusion)}</h2><p>{local(words.inclusionText)}</p><CivicPhoto name="service"/>
       <Link href="/help"><HandHelping size={18}/>{local(capabilities[7][0])}</Link><br/>
       <Link href="/setu"><WifiOff size={18}/>{local(capabilities[6][0])}</Link></div>
       <div><h2>{t('Help and Support')}</h2>

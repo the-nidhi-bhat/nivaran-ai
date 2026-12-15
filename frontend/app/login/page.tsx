@@ -6,25 +6,19 @@ import Link from 'next/link';
 import AuthFrame, {AccountError, PasswordField, useAccountAction} from '@/components/account/AuthFrame';
 import {useAccountCopy} from '@/components/account/copy';
 import {Button, Field} from '@/components/design-system/Primitives';
+import {useDemo,citizenReturn} from '@/lib/use-demo';
 import {API} from '@/lib/api';
 import {signIn, startSession, type AccountRole} from '@/lib/account';
 
 export default function LoginPage() {
   const {t, locale} = useAccountCopy();
   const [key,setKey] = useState<string|null>(null);
-  const [demo,setDemo] = useState(false);
+  const demo=useDemo();
   const [identifier,setIdentifier] = useState('');
   const names: Record<string,string> = {citizen:'demo-citizen',officer:'demo-officer',admin:'demo-regional-admin',auditor:'demo-auditor'};
   const l=(en:string,hi:string,mr:string)=>localized(locale,[en,hi,mr]);
   useEffect(() => {
     setKey(new URLSearchParams(window.location.search).get('portal'));
-    const local = (host:string)=>['127.0.0.1','localhost','[::1]'].includes(host);
-    if(!local(location.hostname) || !local(new URL(API,location.href).hostname)) return;
-    const controller=new AbortController();
-    fetch(API+'/health',{cache:'no-store',signal:controller.signal})
-      .then(r=>r.ok?r.json():null).then(data=>setDemo(data?.mock_only===true && data?.dataset_scope==='SYNTHETIC_NANDED_DISTRICT'))
-      .catch(()=>{});
-    return ()=>controller.abort();
   }, []);
   const portal = portals.find(([id]) => id === key);
   const action = useAccountAction();
@@ -37,6 +31,7 @@ export default function LoginPage() {
       {portal && key !== 'citizen' ? <p>{t('Citizen accounts are self-service. Staff accounts are provisioned by authorized administrators.')}</p> :
       <p>{t('Use your citizen account or credentials issued by your organization.')}</p>}
       {demo && portal && <aside className="demo-box">
+        <p>{l('On the demo laptop, open Demo-Access.cmd and select this role.','डेमो लैपटॉप पर Demo-Access.cmd खोलें और यह भूमिका चुनें।','डेमो लॅपटॉपवर Demo-Access.cmd उघडा आणि ही भूमिका निवडा.')}</p>
         <strong>{l('Nanded demo','नांदेड डेमो','नांदेड डेमो')} · {names[portal[0]]}</strong>
         <p>{l('Use the password provided by your demo host. Only enter synthetic details.','प्रदर्शक से मिला पासवर्ड डालें। केवल काल्पनिक विवरण भरें।','प्रात्यक्षिक देणाऱ्याकडून मिळालेला पासवर्ड वापरा. फक्त काल्पनिक माहिती भरा.')}</p>
         <Button type="button" disabled={action.busy} onClick={event=>{
@@ -57,9 +52,7 @@ export default function LoginPage() {
             return;
           }
           const destination = startSession(response,expected);
-          const next=new URLSearchParams(window.location.search).get('next');
-          const citizenRoutes=['/citizen','/citizen/grievances','/citizen/notifications','/citizen/profile','/citizen/setu'];
-          window.location.replace(response.user.role==='citizen' && next && citizenRoutes.includes(next) ? next : destination);
+          window.location.replace(response.user.role==='citizen'?citizenReturn(destination):destination);
         });
       }}>
         <Field label={t('Username or email')}><input name="identifier" value={identifier} onChange={event=>setIdentifier(event.target.value)} autoComplete="username" required minLength={3} maxLength={128}/></Field>
@@ -67,7 +60,7 @@ export default function LoginPage() {
         <AccountError message={action.error}/>
         <Button type="submit" variant="primary" disabled={action.busy}>{t(action.busy ? 'Processing…' : 'Sign in')}</Button>
       </form>
-      <div className="account-links">{(!portal || key === 'citizen') && <Link href="/register">{t('Create citizen account')}</Link>}<Link href="/account/recovery">{t('Forgot password?')}</Link><Link href="/account/security">{t('Account security')}</Link></div>
+      <div className="account-links">{(!portal || key === 'citizen') && <Link href={key==='citizen'?'/register?next='+encodeURIComponent(citizenReturn('/citizen/dashboard')):'/register'}>{t('Create citizen account')}</Link>}<Link href="/account/recovery">{t('Forgot password?')}</Link><Link href="/account/security">{t('Account security')}</Link></div>
     </div>
   </AuthFrame>;
 }

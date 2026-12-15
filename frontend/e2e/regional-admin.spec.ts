@@ -24,6 +24,8 @@ async function navigate(page: Page, name: string) {
   const mobile = nav.getByRole('button', {name: 'Menu', exact: true});
   if (await mobile.isVisible() && (await mobile.getAttribute('aria-expanded')) !== 'true') await mobile.click();
   await nav.getByRole('button', {name, exact: true}).click();
+  await page.waitForLoadState('networkidle');
+  await page.screenshot({path:test.info().outputPath('section-'+name.replace(/[^a-z0-9]+/gi,'-')+'.png'),fullPage:true});
   await expect(page.getByRole('heading', {name, level: 1, exact: true})).toBeVisible();
 }
 

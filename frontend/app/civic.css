@@ -146,3 +146,32 @@ body .citizen-heading :is(h1,p),.v4 .public-hero h1{color:white}
  .account-entry>.account-stack{padding:clamp(1.35rem,2.5vw,2.2rem)}
 }
 html[data-easy=true] .account-entry .account-heading img{display:none}
+
+.citizen-entry{display:grid;grid-template-columns:1.25fr 1fr;background:white;border-radius:16px;overflow:hidden;box-shadow:var(--civic-shadow);max-width:63rem;margin:6vh auto}
+.citizen-entry>div{padding:clamp(1.4rem,4vw,3rem);display:grid;gap:1rem;align-content:center}
+.citizen-entry>div:first-child{background:linear-gradient(100deg,#071f3afd,#0b3257de),url('/civic/parliament.webp') center/cover;color:white}
+.citizen-entry :is(h1,p){margin:0;color:inherit}
+.citizen-entry small{color:#ffd199;font-weight:700}
+.citizen-entry h1{font-size:clamp(2rem,4vw,3.3rem);line-height:1.2}
+.citizen-entry a{justify-content:center;min-height:44px}
+@media(max-width:46rem){.citizen-entry{grid-template-columns:1fr;margin:1rem auto}}
+
+.field-photo{position:relative;margin:1.25rem 0;overflow:hidden;border-radius:12px;background:#153652}
+.field-photo img{display:block;width:100%;height:clamp(12rem,18vw,19rem);object-fit:cover}
+body .public-page .field-photo a{position:absolute;bottom:0;right:0;color:white;background:#0b233ee8;padding:.45rem .8rem;font-size:.82rem;border-radius:8px 0 0}
+.field-photo a:focus-visible{outline:3px solid white;outline-offset:-4px}
+.directory{padding-block:2rem 5rem;border-top:1px solid #cfdae4}
+.directory>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:2rem}
+.directory .field-photo img{height:12rem;object-position:center 40%}
+.directory article>a{display:grid;padding:.9rem 0;gap:.25rem;border-top:1px solid #cedae5}
+.directory article>a span{color:#405773;line-height:1.55;font-weight:400}
+.demo-label{display:block;color:#105794;font-weight:700;margin-top:.5rem}
+body .admin-shell .admin-metrics{gap:0;overflow:hidden;border-radius:12px;border:1px solid #cad8e5;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))}
+body .admin-shell .admin-metrics .admin-metric{display:flex;align-items:center;justify-content:space-between;gap:.75rem;border-radius:0;box-shadow:none;border:0;border-bottom:1px solid #d3dee8;padding:.9rem 1.2rem;background:white}
+body .admin-shell .admin-metrics .admin-metric:nth-child(odd){background:#f1f7fc}
+body .auditor-shell .admin-metrics .admin-metric:nth-child(odd){background:#edf8f6}
+body .auditor-shell .admin-metrics .admin-metric strong:not(.admin-unknown){color:#075857}
+body .admin-shell .admin-metrics .admin-metric strong{font-size:1.45rem}
+body .v4 .command-metrics .command-metric{display:flex;justify-content:space-between;align-items:center;gap:.5rem;text-align:start;border-inline-start:4px solid #27669d}
+body .v4 .command-metrics .command-metric:focus-visible{outline-offset:-4px}
+body .v4 .action-desk{background:linear-gradient(110deg,#edf6ff,#fff);border-inline-start:5px solid #246ba9}

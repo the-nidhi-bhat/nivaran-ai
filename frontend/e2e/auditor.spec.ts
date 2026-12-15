@@ -33,6 +33,8 @@ async function go(page: Page, name: string) {
   const menu = nav.getByRole('button', {name: 'Menu', exact: true});
   if (await menu.isVisible() && (await menu.getAttribute('aria-expanded')) !== 'true') await menu.press('Enter');
   await nav.getByRole('button', {name, exact: true}).click();
+  await page.waitForLoadState('networkidle');
+  await page.screenshot({path:test.info().outputPath('section-'+name.replace(/[^a-z0-9]+/gi,'-')+'.png'),fullPage:true});
   await expect(page.getByRole('heading', {name: name === 'Auditor Dashboard' ? 'Auditor workspace' : name, exact: true, level: 1})).toBeVisible();
 }
 

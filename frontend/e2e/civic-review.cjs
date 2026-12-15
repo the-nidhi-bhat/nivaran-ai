@@ -8,7 +8,7 @@ const AxeBuilder=require('@axe-core/playwright').default;
  p.on('pageerror',e=>errors.push(e.name));
  p.on('console',m=>{if(m.type()==='error')errors.push('console error')});
  p.on('response',r=>{if(r.status()>=400)errors.push(r.status())});
- const shot=name=>p.screenshot({path:'../reports/product-completion/'+name+'.png'});
+ const shot=name=>p.screenshot({path:'../reports/product-completion/enrich/'+name+'.png'});
  await p.goto('/');
  const heading=p.locator('.public-hero h1');
  await expect(heading).toHaveCSS('color','rgb(255, 255, 255)');
