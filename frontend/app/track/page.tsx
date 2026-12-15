@@ -13,8 +13,6 @@ import {categoryName} from '@/lib/category-name';
 import {trackingText} from './tracking-copy';
 import styles from '../citizen/service.module.css';
 import track from './tracking.module.css';
-import '@/components/design-system/v4.css';
-import '../public.css';
 
 type CaseRecord = CitizenTracking;
 const events: typeof stages = {

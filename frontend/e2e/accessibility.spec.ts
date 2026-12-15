@@ -15,6 +15,8 @@ test.use({trace: 'off', screenshot: 'off', video: 'off', actionTimeout: 15000});
 async function login(page: Page, username: string, password: string, destination: string, dashboardPath: string) {
   await page.goto('/');
   const portal = destination.split('/')[1];
+  await page.locator('.service-access a[href="/portals"]').click();
+  await expect(page.locator('.portal-picker a')).toHaveCount(4);
   await page.locator(`.portal-picker a[href="/login?portal=${portal}"]`).click();
   await expect(page.getByRole('link', {name: 'Change portal'})).toBeVisible();
   await expect(page).toHaveURL('/login?portal=' + portal);
@@ -23,6 +25,9 @@ async function login(page: Page, username: string, password: string, destination
     await expect(page.getByText(/Staff accounts are provisioned/)).toBeVisible();
     await expect(page.locator('.account-main a[href="/register"]')).toHaveCount(0);
   }
+  await page.setViewportSize({width:390,height:844});
+  await page.screenshot({path:test.info().outputPath(portal+'-login-mobile.png'),fullPage:true});
+  await page.setViewportSize({width:1280,height:800});
   await page.getByLabel('Username or email').fill(username);
   await page.getByLabel('Password', {exact: true}).fill(password);
   const dashboardLoaded = page.waitForResponse(response => {
@@ -63,9 +68,9 @@ test('all four role portals have no critical or serious axe violations', async (
   ];
   const findings: Array<{portal: string; violations: Array<{id: string; impact: string | null; description: string; targets: string[]}>}> = [];
 
-  for (const [name, path] of Object.entries({landing: '/', login: '/login', register: '/register'})) {
+  for (const [name, path] of Object.entries({landing: '/', portals:'/portals', login: '/login', register: '/register'})) {
     await page.goto(path, {waitUntil: 'networkidle'});
-    await page.screenshot({path: test.info().outputPath(name + '.png')});
+    await page.screenshot({path: test.info().outputPath(name + '.png'),fullPage:true});
   }
   for (const portal of portals) {
     const portalPage = portal.name === 'citizen' ? page : await context.newPage();
@@ -109,7 +114,7 @@ test('public routes, keyboard shortcuts and localized Easy Mode', async ({page})
   page.on('response', response => {
     if (response.status() >= 400) errors.push(new URL(response.url()).pathname);
   });
-  for (const route of ['/', '/help', '/about', '/how-it-works', '/setu', '/track', '/login', '/register', '/account/recovery']) {
+  for (const route of ['/', '/portals', '/help', '/about', '/how-it-works', '/setu', '/track', '/login', '/register', '/account/recovery']) {
     await page.goto(route, {waitUntil:'networkidle'});
     await expect(page.locator('main').first()).toBeVisible();
     for (const width of [1280,768,390]) {

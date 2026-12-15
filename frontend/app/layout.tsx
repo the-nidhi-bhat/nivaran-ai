@@ -1,6 +1,16 @@
 import type {Metadata} from 'next';
 import './globals.css';
 import './services.css';
+import '@/components/design-system/v4.css';
+import '@/components/account/account.css';
+import '@/components/geography/geography.css';
+import './officer/officer.css';
+import './officer/command.css';
+import '@/components/citizen/portal.css';
+import '@/components/admin/admin.css';
+import '@/components/auditor/auditor.css';
+import './public.css';
+import './civic.css';
 import SiteHeader, {SiteFooter} from '@/components/shared/SiteHeader';
 import ServiceWorkerRegister from '@/components/shared/ServiceWorkerRegister';
 import {LocaleProvider} from '@/lib/locale-context';

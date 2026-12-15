@@ -4,7 +4,6 @@ import {useCallback, useId, useState} from 'react';
 import {Alert, Button, EmptyState, Field, Skeleton} from '@/components/design-system/Primitives';
 import {useAccountCopy} from '@/components/account/copy';
 import {useResource} from '@/components/account/use-resource';
-import './geography.css';
 import {browseGeography, geoKinds, pageFor, resolveGeography, searchGeography, type GeoItem, type GeoKind, type GeographicSelection, type Pagination} from '@/lib/geography';
 import {ApiError, request} from '@/lib/api';
 

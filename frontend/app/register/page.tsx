@@ -42,7 +42,7 @@ export default function RegisterPage() {
         <AccountError message={action.error}/>
         <Button type="submit" variant="primary" disabled={action.busy}>{t(action.busy ? 'Processing…' : 'Create account')}</Button>
       </form>
-      <Link href="/login">{t('Sign in')}</Link>
+      <Link href="/login?portal=citizen">{t('Sign in')}</Link>
     </div>
   </AuthFrame>;
 }

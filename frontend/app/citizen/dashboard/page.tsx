@@ -1,5 +1,6 @@
 'use client';
 
+import {FilePenLine,ShieldCheck} from 'lucide-react';
 import Link from 'next/link';
 import {useCallback, useEffect, useState} from 'react';
 import {Alert, Badge, Button, Card, EmptyState, Skeleton} from '@/components/design-system/Primitives';
@@ -33,9 +34,8 @@ function Dashboard({token,user,expire}:{token:string;user:Account;expire:()=>voi
   const home = [user.profile.district_code,user.profile.subdistrict_code,user.profile.locality_code].filter(Boolean).join(' / ');
   const metrics = [
     ['Open grievances',data.total_grievances - (counts.DRAFT ?? 0) - (counts.CLOSED ?? 0)],
-    ['Assigned grievances',counts.ASSIGNED ?? 0],['Awaiting citizen verification',counts.AWAITING_CITIZEN ?? 0],
-    ['Citizen-confirmed closures',counts.CLOSED ?? 0],['Disputed grievances',counts.REOPENED ?? 0],
-    ['Saved server drafts',counts.DRAFT ?? 0],['Notifications',data.citizen_notifications],
+    ['Awaiting citizen verification',counts.AWAITING_CITIZEN ?? 0],
+    ['Saved server drafts',counts.DRAFT ?? 0],
   ] as const;
   const showCases = (cases:CitizenCase[]) => cases.length ? <ul className="citizen-list">{cases.map(item => <li key={item.grievance_id}>
     <strong>{item.grievance_id}</strong><Badge>{status(item.status)}</Badge>
@@ -46,12 +46,20 @@ function Dashboard({token,user,expire}:{token:string;user:Account;expire:()=>voi
   </li>)}</ul> : <EmptyState>{t('No records found.')}</EmptyState>;
   return <>
     <header className="citizen-heading"><h1>{t('Citizen dashboard')}</h1><p>{t('Welcome')} · {user.profile.display_name || user.username}</p></header>
-    <Card title={t('Pending actions')} id="pending">
-      <p>{t('Awaiting citizen verification')} · {number.format(counts.AWAITING_CITIZEN ?? 0)}</p>
-      <p>{t('Saved server drafts')} · {number.format(counts.DRAFT ?? 0)}</p>
-      <div className="citizen-actions">      <Link href="/citizen" className="v4-button v4-button--primary">{t('Report New Grievance')}</Link>      <Link href="/track">{t('Verify Resolution')}</Link></div>
-    </Card>
-    <div className="citizen-grid">{metrics.map(([label,value],index) => <Card key={label} id={'citizen-count-'+index} title={t(label)}><strong>{number.format(value)}</strong></Card>)}</div>
+    <section className="action-desk" id="pending">
+      <h2>{t('Pending actions')}</h2>
+      <p>{counts.AWAITING_CITIZEN
+        ? [ 'Review completed work before confirming resolution.', 'समाधान की पुष्टि से पहले पूरा काम जाँचें।', 'निराकरणाची पुष्टी करण्यापूर्वी झालेले काम तपासा.' ][langIndex[locale]]
+        : counts.DRAFT ? t('Continue draft')
+        : ['No work is waiting for your confirmation.', 'अभी किसी काम की पुष्टि बाकी नहीं है।', 'सध्या कोणत्याही कामाची पुष्टी बाकी नाही.'][langIndex[locale]]}</p>
+      <div className="citizen-actions">
+        <Link href="/citizen" className="v4-button v4-button--primary"><FilePenLine aria-hidden="true" size={18}/>{t('Report New Grievance')}</Link>
+        <Link className="v4-button" href="/track#verification"><ShieldCheck aria-hidden="true" size={18}/>{t('Verify Resolution')}</Link>
+        {!!counts.DRAFT && <Link href="#drafts">{t('My Drafts')}</Link>}
+      </div>
+      {!!data.total_grievances && <dl className="case-totals">{metrics.map(([label,value]) =>
+        <div key={label}><dt>{t(label)}</dt><dd>{number.format(value)}</dd></div>)}</dl>}
+    </section>
     <Card title={t('Recent activity')} id="recent">{showCases(data.recent_grievances)}</Card>
     <Card title={t('My Drafts')} id="drafts">
       {!drafts ? <Skeleton label={t('Loading results…')}/> : !drafts.data ? <Alert error>{t('Unavailable')} <Button onClick={()=>setRetry(v=>v+1)}>{t('Retry')}</Button></Alert> :

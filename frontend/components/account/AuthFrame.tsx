@@ -7,8 +7,6 @@ import {Alert, Button, Field} from '@/components/design-system/Primitives';
 import LanguageSwitcher from '@/components/citizen/LanguageSwitcher';
 import {ApiError} from '@/lib/api';
 import {useAccountCopy} from './copy';
-import '@/components/design-system/v4.css';
-import './account.css';
 
 export default function AuthFrame({title, children, wide = false}: {title: string; children: ReactNode; wide?: boolean}) {
   const {t, locale, setLocale, easyMode, setEasyMode} = useAccountCopy();

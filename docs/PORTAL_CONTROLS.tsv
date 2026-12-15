@@ -1,76 +1,97 @@
 kind	file	line	control or API prefix	routes	source hint
-control	app/page.tsx	29	Link	/	href="/citizen"
-control	app/page.tsx	30	Link	/	href="/how-it-works"
-control	app/page.tsx	37	Link	/	href={'/login?portal='+key}
-control	app/page.tsx	44	Link	/	href={href}
-control	app/page.tsx	62	Link	/	href="/help#privacy"
+control	app/page.tsx	28	Link	/	href="/citizen"
+control	app/page.tsx	29	Link	/	href="/track"
+control	app/page.tsx	31	Link	/	href="/portals"
+control	app/page.tsx	38	Link	/	href={href}
+control	app/page.tsx	45	Link	/	href="/how-it-works"
+control	app/page.tsx	51	summary	/	{l('How officers review your case','अधिकारी शिकायत की समीक्षा कैसे करते हैं','अधिकारी तक्रार कशी तपासतात')}
+control	app/page.tsx	53	Link	/	href="/about"
+control	app/page.tsx	60	a	/	href="/civic/credits.txt"
+control	app/page.tsx	63	summary	/	{l('Who handles my report?','मेरी शिकायत कौन देखता है?','माझी तक्रार कोण पाहते?')}
+control	app/page.tsx	66	summary	/	{l('What should I check in an AI draft?','एआई के मसौदे में क्या जाँचें?','एआयच्या मसुद्यात काय तपासावे?')}
+control	app/page.tsx	69	summary	/	{l('How do I check completed work?','पूरा हुआ काम कैसे जाँचें?','झालेले काम कसे तपासावे?')}
+control	app/page.tsx	71	Link	/	href="/track"
+control	app/page.tsx	77	Link	/	href="/help"
+control	app/page.tsx	78	Link	/	href="/setu"
+control	app/page.tsx	80	summary	/	{l('Do I need an account?','क्या मुझे खाता चाहिए?','मला खाते आवश्यक आहे का?')}
+control	app/page.tsx	81	summary	/	{l('What if the issue continues?','समस्या बनी रहे तो क्या करें?','समस्या कायम राहिल्यास काय करावे?')}
+control	app/page.tsx	81	Link	/	href="/track#verification"
+control	app/page.tsx	82	summary	/	{l('Is this a government service?','क्या यह सरकारी सेवा है?','ही सरकारी सेवा आहे का?')}
+control	app/page.tsx	83	Link	/	href="/help#privacy"
 control	app/citizen/page.tsx	257	Button	/citizen	{t('Retry')}
 control	app/citizen/page.tsx	257	Link	/citizen	href="/citizen/dashboard"
-control	app/citizen/page.tsx	266	Button	/citizen	{t('Easy Mode')}
-control	app/citizen/page.tsx	267	Button	/citizen	{t('Normal Mode')}
-control	app/citizen/page.tsx	269	form	/citizen	<fieldset disabled={busy||analysis}> <Field label={c('describe')}><textarea id="complaint-description" name="description" rows={e
-control	app/citizen/page.tsx	271	textarea	/citizen	id="complaint-description" name="description"
-control	app/citizen/page.tsx	276	summary	/citizen	{c('voice')}
-control	app/citizen/page.tsx	279	Button	/citizen	{t('Retry')}
-control	app/citizen/page.tsx	281	select	/citizen	id="complaint-category"
-control	app/citizen/page.tsx	289	input	/citizen	id="complaint-location"
-control	app/citizen/page.tsx	291	input	/citizen	type="file"
-control	app/citizen/page.tsx	293	Button	/citizen	{t('Update assisted description')}
-control	app/citizen/page.tsx	300	input	/citizen	type="checkbox"
-control	app/citizen/page.tsx	302	Button	/citizen	{c(analysis?'analyzing':'analyze')}
-control	app/citizen/page.tsx	303	Button	/citizen	{c('stopAnalysis')}
-control	app/citizen/page.tsx	326	Button	/citizen	{c('intakeApplyDraft')}
-control	app/citizen/page.tsx	332	textarea	/citizen	<textarea rows={3} maxLength={2000} value={answer} onChange={event=>setAnswer(event.target.value)}/>
-control	app/citizen/page.tsx	333	Button	/citizen	{c('clarifySend')}
-control	app/citizen/page.tsx	338	Button	/citizen	{c('save')}
-control	app/citizen/page.tsx	339	Button	/citizen	{c('resume')}
-control	app/citizen/page.tsx	356	input	/citizen	type="checkbox"
-control	app/citizen/page.tsx	358	Button	/citizen	{c('edit')}
-control	app/citizen/page.tsx	359	Button	/citizen	{busy?c('wait'):t(helperConsent?'Save assisted draft':c('prepare'))}
-control	app/citizen/page.tsx	360	Button	/citizen	{busy?c('wait'):c('submit')}
-control	app/citizen/page.tsx	361	Button	/citizen	{t('Remove pending evidence')}
-control	app/citizen/page.tsx	368	textarea	/citizen	<textarea maxLength={4000} value={description} onChange={event=>setDescription(event.target.value)}/>
-control	app/citizen/page.tsx	369	Button	/citizen	{t('Update assisted description')}
-control	app/citizen/page.tsx	383	Link	/citizen	href={`/track?case=${receipt.grievance_id}`}
-control	app/citizen/page.tsx	384	Link	/citizen	href="/citizen/dashboard"
+control	app/citizen/page.tsx	272	Button	/citizen	{t('Easy Mode')}
+control	app/citizen/page.tsx	273	Button	/citizen	{t('Normal Mode')}
+control	app/citizen/page.tsx	275	form	/citizen	<fieldset disabled={busy||analysis}> <Field label={c('describe')}><textarea id="complaint-description" name="description" rows={e
+control	app/citizen/page.tsx	277	textarea	/citizen	id="complaint-description" name="description"
+control	app/citizen/page.tsx	282	summary	/citizen	{c('voice')}
+control	app/citizen/page.tsx	285	Button	/citizen	{t('Retry')}
+control	app/citizen/page.tsx	287	select	/citizen	id="complaint-category"
+control	app/citizen/page.tsx	295	input	/citizen	id="complaint-location"
+control	app/citizen/page.tsx	297	input	/citizen	type="file"
+control	app/citizen/page.tsx	299	Button	/citizen	{t('Update assisted description')}
+control	app/citizen/page.tsx	306	input	/citizen	type="checkbox"
+control	app/citizen/page.tsx	308	Button	/citizen	{c(analysis?'analyzing':'analyze')}
+control	app/citizen/page.tsx	309	Button	/citizen	{c('stopAnalysis')}
+control	app/citizen/page.tsx	332	Button	/citizen	{c('intakeApplyDraft')}
+control	app/citizen/page.tsx	338	textarea	/citizen	<textarea rows={3} maxLength={2000} value={answer} onChange={event=>setAnswer(event.target.value)}/>
+control	app/citizen/page.tsx	339	Button	/citizen	{c('clarifySend')}
+control	app/citizen/page.tsx	344	Button	/citizen	{c('save')}
+control	app/citizen/page.tsx	345	Button	/citizen	{c('resume')}
+control	app/citizen/page.tsx	362	input	/citizen	type="checkbox"
+control	app/citizen/page.tsx	364	Button	/citizen	{c('edit')}
+control	app/citizen/page.tsx	365	Button	/citizen	{busy?c('wait'):t(helperConsent?'Save assisted draft':c('prepare'))}
+control	app/citizen/page.tsx	366	Button	/citizen	{busy?c('wait'):c('submit')}
+control	app/citizen/page.tsx	367	Button	/citizen	{t('Remove pending evidence')}
+control	app/citizen/page.tsx	374	textarea	/citizen	<textarea maxLength={4000} value={description} onChange={event=>setDescription(event.target.value)}/>
+control	app/citizen/page.tsx	375	Button	/citizen	{t('Update assisted description')}
+control	app/citizen/page.tsx	389	Link	/citizen	href={`/track?case=${receipt.grievance_id}`}
+control	app/citizen/page.tsx	390	Link	/citizen	href="/citizen/dashboard"
 api	app/citizen/page.tsx	22	/api/categories	/citizen	literal or prefix
 api	app/citizen/page.tsx	86	/api/departments	/citizen	literal or prefix
 api	app/citizen/page.tsx	190	/api/private-evidence/cases/	/citizen	literal or prefix
 api	app/citizen/page.tsx	206	/api/saathi/consents/	/citizen	literal or prefix
 api	app/citizen/page.tsx	217	/api/grievances	/citizen	literal or prefix
 api	app/citizen/page.tsx	249	/api/saathi/consents/	/citizen	literal or prefix
-control	app/login/page.tsx	20	Link	/login	href="/"
-control	app/login/page.tsx	23	form	/login	<Field label={t('Username or email')}><input name="identifier" autoComplete="username" required minLength={3} maxLength={128}/></
-control	app/login/page.tsx	31	input	/login	name="identifier"
-control	app/login/page.tsx	36	Link	/login	href="/register"
-control	app/login/page.tsx	36	Link	/login	href="/account/recovery"
-control	app/login/page.tsx	36	Link	/login	href="/account/security"
+control	app/login/page.tsx	33	Link	/login	href="/"
+control	app/login/page.tsx	34	Link	/login	href="/portals"
+control	app/login/page.tsx	36	Link	/login	href="/portals"
+control	app/login/page.tsx	42	Button	/login	type="button"
+control	app/login/page.tsx	48	form	/login	<Field label={t('Username or email')}><input name="identifier" value={identifier} onChange={event=>setIdentifier(event.target.val
+control	app/login/page.tsx	65	input	/login	name="identifier"
+control	app/login/page.tsx	70	Link	/login	href="/register"
+control	app/login/page.tsx	70	Link	/login	href="/account/recovery"
+control	app/login/page.tsx	70	Link	/login	href="/account/security"
+api	app/login/page.tsx	55	/api/auth/logout	/login	literal or prefix
+control	app/portals/page.tsx	15	Link	/portals	href="/"
+control	app/portals/page.tsx	21	Link	/portals	href={'/login?portal='+key}
+control	app/portals/page.tsx	24	Link	/portals	href="/register"
 control	app/register/page.tsx	18	Link	/register	href="/login?portal=citizen"
 control	app/register/page.tsx	20	form	/register	<div className="account-grid"> <Field label={t('Username')}><input name="username" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2
 control	app/register/page.tsx	36	input	/register	name="username"
 control	app/register/page.tsx	37	input	/register	name="email" type="email"
 control	app/register/page.tsx	39	input	/register	name="display_name"
-control	app/register/page.tsx	45	Link	/register	href="/login"
-control	app/track/page.tsx	183	form	/track	<fieldset disabled={!!busy} className={track.lookup}> <label className={styles.field}>{t('ref')}<input autoCapitalize="characters
-control	app/track/page.tsx	185	input	/track	placeholder="NIV-..."
-control	app/track/page.tsx	186	input	/track	type="password"
-control	app/track/page.tsx	187	button	/track	<Search size={18} aria-hidden="true"/> {label(busy==='lookup'?'loading':'lookup')}
-control	app/track/page.tsx	231	button	/track	{portal('Download evidence')} · {file.work_order_id} · {portal('Version')} {file.version}
-control	app/track/page.tsx	240	button	/track	{label('refresh')}
-control	app/track/page.tsx	246	button	/track	<CheckCheck size={18}/> {label('fixed')}
-control	app/track/page.tsx	247	button	/track	<Clock size={18}/> {portal('Partially resolved')}
-control	app/track/page.tsx	248	button	/track	<RotateCcw size={18}/> {label(awaiting?'unresolved':'dispute')}
-control	app/track/page.tsx	253	textarea	/track	{portal('Explanation')} {explanationRequired ? ' *' : ''} <textarea rows={3} maxLength={1000} value={note} onChange={event=>setNot
-control	app/track/page.tsx	256	select	/track	<option value="incomplete_work">{portal('Incomplete work')}</option> <option value="issue_recurred">{portal('Issue recurred')}</o
-control	app/track/page.tsx	263	input	/track	type="checkbox"
-control	app/track/page.tsx	267	button	/track	{label(busy==='feedback'?'sending':'send')}
-control	app/track/page.tsx	268	button	/track	{label('cancel')}
-control	app/track/page.tsx	278	summary	/track	{t('details')}
-api	app/track/page.tsx	73	/api/departments	/track	literal or prefix
-api	app/track/page.tsx	92	/api/grievances/	/track	literal or prefix
-api	app/track/page.tsx	93	/api/grievances/	/track	literal or prefix
-api	app/track/page.tsx	113	/api/private-evidence/	/track	literal or prefix
-api	app/track/page.tsx	138	/api/grievances/	/track	literal or prefix
+control	app/register/page.tsx	45	Link	/register	href="/login?portal=citizen"
+control	app/track/page.tsx	181	form	/track	<fieldset disabled={!!busy} className={track.lookup}> <label className={styles.field}>{t('ref')}<input autoCapitalize="characters
+control	app/track/page.tsx	183	input	/track	placeholder="NIV-..."
+control	app/track/page.tsx	184	input	/track	type="password"
+control	app/track/page.tsx	185	button	/track	<Search size={18} aria-hidden="true"/> {label(busy==='lookup'?'loading':'lookup')}
+control	app/track/page.tsx	229	button	/track	{portal('Download evidence')} · {file.work_order_id} · {portal('Version')} {file.version}
+control	app/track/page.tsx	238	button	/track	{label('refresh')}
+control	app/track/page.tsx	244	button	/track	<CheckCheck size={18}/> {label('fixed')}
+control	app/track/page.tsx	245	button	/track	<Clock size={18}/> {portal('Partially resolved')}
+control	app/track/page.tsx	246	button	/track	<RotateCcw size={18}/> {label(awaiting?'unresolved':'dispute')}
+control	app/track/page.tsx	251	textarea	/track	{portal('Explanation')} {explanationRequired ? ' *' : ''} <textarea rows={3} maxLength={1000} value={note} onChange={event=>setNot
+control	app/track/page.tsx	254	select	/track	<option value="incomplete_work">{portal('Incomplete work')}</option> <option value="issue_recurred">{portal('Issue recurred')}</o
+control	app/track/page.tsx	261	input	/track	type="checkbox"
+control	app/track/page.tsx	265	button	/track	{label(busy==='feedback'?'sending':'send')}
+control	app/track/page.tsx	266	button	/track	{label('cancel')}
+control	app/track/page.tsx	276	summary	/track	{t('details')}
+api	app/track/page.tsx	71	/api/departments	/track	literal or prefix
+api	app/track/page.tsx	90	/api/grievances/	/track	literal or prefix
+api	app/track/page.tsx	91	/api/grievances/	/track	literal or prefix
+api	app/track/page.tsx	111	/api/private-evidence/	/track	literal or prefix
+api	app/track/page.tsx	136	/api/grievances/	/track	literal or prefix
 control	app/account/recovery/page.tsx	18	form	/account/recovery	<Field label={t('Recovery code')}><input name="recovery_code" autoComplete="off" required minLength={16} maxLength={128}/></Field
 control	app/account/recovery/page.tsx	28	input	/account/recovery	name="recovery_code"
 control	app/account/recovery/page.tsx	35	Link	/account/recovery	href="/login"
@@ -95,18 +116,19 @@ control	app/account/staff/page.tsx	81	input	/account/staff	name="staff_limit" ty
 control	app/account/staff/page.tsx	90	form	/account/staff	<Field label={t('Staff user ID')}><input name="user_id" required inputMode="numeric" pattern="[1-9][0-9]*" maxLength={16}/></Fiel
 control	app/account/staff/page.tsx	101	input	/account/staff	name="user_id"
 api	app/account/staff/page.tsx	27	/api/departments	/account/staff	literal or prefix
-control	app/citizen/dashboard/page.tsx	30	Button	/citizen/dashboard	{t('Retry')}
+control	app/citizen/dashboard/page.tsx	31	Button	/citizen/dashboard	{t('Retry')}
 control	app/citizen/dashboard/page.tsx	43	Link	/citizen/dashboard	href={item.status==='DRAFT'?`/citizen?draft=${item.grievance_id}`:`/track?case=${item.grievance_id}`}
-control	app/citizen/dashboard/page.tsx	52	Link	/citizen/dashboard	href="/citizen"
-control	app/citizen/dashboard/page.tsx	52	Link	/citizen/dashboard	href="/track"
-control	app/citizen/dashboard/page.tsx	57	Button	/citizen/dashboard	{t('Retry')}
-control	app/citizen/dashboard/page.tsx	59	Button	/citizen/dashboard	{t('Previous')}
-control	app/citizen/dashboard/page.tsx	60	Button	/citizen/dashboard	{t('Next')}
-control	app/citizen/dashboard/page.tsx	64	Button	/citizen/dashboard	{t('Retry')}
-control	app/citizen/dashboard/page.tsx	67	Link	/citizen/dashboard	href={`/track?case=${encodeURIComponent(item.grievance_id)}`}
-api	app/citizen/dashboard/page.tsx	18	/api/citizen/dashboard	/citizen/dashboard	literal or prefix
-api	app/citizen/dashboard/page.tsx	20	/api/citizen/grievances	/citizen/dashboard	literal or prefix
-api	app/citizen/dashboard/page.tsx	22	/api/notifications	/citizen/dashboard	literal or prefix
+control	app/citizen/dashboard/page.tsx	56	Link	/citizen/dashboard	href="/citizen"
+control	app/citizen/dashboard/page.tsx	57	Link	/citizen/dashboard	href="/track#verification"
+control	app/citizen/dashboard/page.tsx	58	Link	/citizen/dashboard	href="#drafts"
+control	app/citizen/dashboard/page.tsx	65	Button	/citizen/dashboard	{t('Retry')}
+control	app/citizen/dashboard/page.tsx	67	Button	/citizen/dashboard	{t('Previous')}
+control	app/citizen/dashboard/page.tsx	68	Button	/citizen/dashboard	{t('Next')}
+control	app/citizen/dashboard/page.tsx	72	Button	/citizen/dashboard	{t('Retry')}
+control	app/citizen/dashboard/page.tsx	75	Link	/citizen/dashboard	href={`/track?case=${encodeURIComponent(item.grievance_id)}`}
+api	app/citizen/dashboard/page.tsx	19	/api/citizen/dashboard	/citizen/dashboard	literal or prefix
+api	app/citizen/dashboard/page.tsx	21	/api/citizen/grievances	/citizen/dashboard	literal or prefix
+api	app/citizen/dashboard/page.tsx	23	/api/notifications	/citizen/dashboard	literal or prefix
 control	app/citizen/grievances/page.tsx	64	input	/citizen/grievances	placeholder={t('Grievance ID, category or location')}
 control	app/citizen/grievances/page.tsx	68	select	/citizen/grievances	<option value="">{t('All statuses')}</option> {citizenStatuses.map(value => <option key={value} value={value}>{statusLabel(value)
 control	app/citizen/grievances/page.tsx	79	Button	/citizen/grievances	{t('Retry')}
@@ -128,15 +150,15 @@ control	app/citizen/profile/page.tsx	109	select	/citizen/profile	<option value="
 control	app/citizen/profile/page.tsx	124	Button	/citizen/profile	{t('Reset')}
 control	app/citizen/profile/page.tsx	132	Link	/citizen/profile	href="/account/security"
 control	app/citizen/profile/page.tsx	133	Button	/citizen/profile	{t('Sign out')}
-control	components/account/AccountGate.tsx	52	Link	/admin /auditor /citizen /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href="/login"
-control	components/account/AccountGate.tsx	53	Button	/admin /auditor /citizen /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	{t('Retry')}
-control	components/account/AccountGate.tsx	54	Link	/admin /auditor /citizen /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href={portalFor(result.data)}
-control	components/account/AuthFrame.tsx	16	a	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href="#account-main"
-control	components/account/AuthFrame.tsx	19	Button	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	{t('Accessibility')}
-control	components/account/AuthFrame.tsx	23	Link	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href="/"
-control	components/account/AuthFrame.tsx	24	Link	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href="/help"
-control	components/account/AuthFrame.tsx	41	input	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	type={visible ? 'text' : 'password'}
-control	components/account/AuthFrame.tsx	42	Button	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	aria-label={t(visible ? 'Hide password' : 'Show password')}
+control	components/account/AccountGate.tsx	55	Link	/admin /auditor /citizen /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href={login}
+control	components/account/AccountGate.tsx	56	Button	/admin /auditor /citizen /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	{t('Retry')}
+control	components/account/AccountGate.tsx	57	Link	/admin /auditor /citizen /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href={portalFor(result.data)}
+control	components/account/AuthFrame.tsx	14	a	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href="#account-main"
+control	components/account/AuthFrame.tsx	17	Button	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	{t('Accessibility')}
+control	components/account/AuthFrame.tsx	21	Link	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href="/"
+control	components/account/AuthFrame.tsx	22	Link	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href="/help"
+control	components/account/AuthFrame.tsx	39	input	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	type={visible ? 'text' : 'password'}
+control	components/account/AuthFrame.tsx	40	Button	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	aria-label={t(visible ? 'Hide password' : 'Show password')}
 control	components/account/StaffPortal.tsx	30	Link	unlinked	href="/account/security"
 control	components/account/StaffPortal.tsx	31	Link	unlinked	href="/account/staff"
 control	components/account/StaffPortal.tsx	32	Button	unlinked	{t('Sign out')}
@@ -332,20 +354,20 @@ control	components/citizen/VoiceRecorder.tsx	247	textarea	/citizen	aria-label={t
 control	components/citizen/VoiceRecorder.tsx	257	button	/citizen	type="button"
 control	components/design-system/Primitives.tsx	6	button	/admin /auditor /citizen /login /officer /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	type={type}
 control	components/design-system/Primitives.tsx	53	Button	/admin /auditor /citizen /login /officer /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	{toggleContent}
-control	components/geography/GeographicSelector.tsx	19	Button	/admin /citizen /register /account/staff /citizen/profile	{t('Previous')}
-control	components/geography/GeographicSelector.tsx	21	Button	/admin /citizen /register /account/staff /citizen/profile	{t('Next')}
-control	components/geography/GeographicSelector.tsx	28	Button	/admin /citizen /register /account/staff /citizen/profile	{t('Retry')}
-control	components/geography/GeographicSelector.tsx	45	select	/admin /citizen /register /account/staff /citizen/profile	<option value="">{t('Select a location')}</option> {items.map(item => <option key={item.geoId} value={item.geoId}> {display(item,
-control	components/geography/GeographicSelector.tsx	78	input	/admin /citizen /register /account/staff /citizen/profile	type="search"
-control	components/geography/GeographicSelector.tsx	84	Button	/admin /citizen /register /account/staff /citizen/profile	{geoKinds.flatMap(kind => chain[kind] ? [display(chain[kind]!, locale)] : []).join(' / ')} · {hit.code}
-control	components/geography/GeographicSelector.tsx	118	summary	/admin /citizen /register /account/staff /citizen/profile	{t('Location details')}
-control	components/geography/GeographicSelector.tsx	125	input	/admin /citizen /register /account/staff /citizen/profile	<input inputMode="numeric" value={pin} onChange={event => {setPin(event.target.value); setLookup('');}} maxLength={6}/>
-control	components/geography/GeographicSelector.tsx	126	Button	/admin /citizen /register /account/staff /citizen/profile	{t('PIN lookup')}
-control	components/geography/GeographicSelector.tsx	129	input	/admin /citizen /register /account/staff /citizen/profile	<input value={village} maxLength={32} onChange={event => {setVillage(event.target.value); setVillageLookup('');}}/>
-control	components/geography/GeographicSelector.tsx	130	Button	/admin /citizen /register /account/staff /citizen/profile	{t('Village mapping lookup')}
-control	components/geography/GeographicSelector.tsx	155	Button	/admin /citizen /register /account/staff /citizen/profile	{t('Clear location')}
-control	components/geography/GeographicSelector.tsx	158	summary	/admin /citizen /register /account/staff /citizen/profile	{t('Select a location')}
-control	components/geography/GeographicSelector.tsx	165	summary	/admin /citizen /register /account/staff /citizen/profile	{t('Find a location across India')}
+control	components/geography/GeographicSelector.tsx	18	Button	/admin /citizen /register /account/staff /citizen/profile	{t('Previous')}
+control	components/geography/GeographicSelector.tsx	20	Button	/admin /citizen /register /account/staff /citizen/profile	{t('Next')}
+control	components/geography/GeographicSelector.tsx	27	Button	/admin /citizen /register /account/staff /citizen/profile	{t('Retry')}
+control	components/geography/GeographicSelector.tsx	44	select	/admin /citizen /register /account/staff /citizen/profile	<option value="">{t('Select a location')}</option> {items.map(item => <option key={item.geoId} value={item.geoId}> {display(item,
+control	components/geography/GeographicSelector.tsx	77	input	/admin /citizen /register /account/staff /citizen/profile	type="search"
+control	components/geography/GeographicSelector.tsx	83	Button	/admin /citizen /register /account/staff /citizen/profile	{geoKinds.flatMap(kind => chain[kind] ? [display(chain[kind]!, locale)] : []).join(' / ')} · {hit.code}
+control	components/geography/GeographicSelector.tsx	117	summary	/admin /citizen /register /account/staff /citizen/profile	{t('Location details')}
+control	components/geography/GeographicSelector.tsx	124	input	/admin /citizen /register /account/staff /citizen/profile	<input inputMode="numeric" value={pin} onChange={event => {setPin(event.target.value); setLookup('');}} maxLength={6}/>
+control	components/geography/GeographicSelector.tsx	125	Button	/admin /citizen /register /account/staff /citizen/profile	{t('PIN lookup')}
+control	components/geography/GeographicSelector.tsx	128	input	/admin /citizen /register /account/staff /citizen/profile	<input value={village} maxLength={32} onChange={event => {setVillage(event.target.value); setVillageLookup('');}}/>
+control	components/geography/GeographicSelector.tsx	129	Button	/admin /citizen /register /account/staff /citizen/profile	{t('Village mapping lookup')}
+control	components/geography/GeographicSelector.tsx	154	Button	/admin /citizen /register /account/staff /citizen/profile	{t('Clear location')}
+control	components/geography/GeographicSelector.tsx	157	summary	/admin /citizen /register /account/staff /citizen/profile	{t('Select a location')}
+control	components/geography/GeographicSelector.tsx	164	summary	/admin /citizen /register /account/staff /citizen/profile	{t('Find a location across India')}
 control	components/officer/AuditTimeline.tsx	60	input	/admin /auditor /officer	placeholder="e.g. NIV-… or AUTO_CLOSE" type="search"
 control	components/officer/AuditTimeline.tsx	63	button	/admin /auditor /officer	type="button"
 control	components/officer/AuditTimeline.tsx	65	button	/admin /auditor /officer	type="button" title={canRefresh?t("Reload the audit trail"):t("Enter the demo officer key first")}
@@ -483,16 +505,21 @@ control	components/officer/WorkOrders.tsx	53	button	unlinked	type="button"
 control	components/officer/WorkOrders.tsx	71	input	unlinked	placeholder={t("Click a work order above or paste an ID")}
 control	components/officer/WorkOrders.tsx	74	textarea	unlinked	placeholder={t("Describe what an authorized officer claims was done.")}
 control	components/officer/WorkOrders.tsx	77	button	unlinked	type="button"
+control	components/shared/ServiceGuide.tsx	30	a	/about /help /how-it-works /setu	href="https://commons.wikimedia.org/wiki/File:Vidhana_Soudha_(Bengaluru)_-_Panoramic_view.jpg"
+control	components/shared/ServiceGuide.tsx	30	a	/about /help /how-it-works /setu	href="https://creativecommons.org/licenses/by-sa/4.0/"
 control	components/shared/ServiceGuide.tsx	33	summary	/about /help /how-it-works /setu	{['Technical details','तकनीकी विवरण','तांत्रिक तपशील'][i]}
-control	components/shared/ServiceGuide.tsx	35	Link	/about /help /how-it-works /setu	href={guide==='setu'?'/citizen#local-drafts':'/citizen'}
-control	components/shared/SiteHeader.tsx	21	a	all	href="#service-content"
-control	components/shared/SiteHeader.tsx	23	Link	all	href="/" aria-label={'NIVARAN AI · '+t[0]}
-control	components/shared/SiteHeader.tsx	25	button	all	<HandHelping size={18}/> {t[8]}
-control	components/shared/SiteHeader.tsx	26	button	all	<Menu size={18}/> {t[9]}
-control	components/shared/SiteHeader.tsx	29	Link	all	href={path}
-control	components/shared/SiteHeader.tsx	36	Link	all	href="/help#accessibility"
-control	components/shared/SiteHeader.tsx	36	Link	all	href="/help#privacy"
-control	components/shared/SiteHeader.tsx	36	Link	all	href="/about"
+control	components/shared/ServiceGuide.tsx	35	Link	/about /help /how-it-works /setu	href={guide==='setu'?'/citizen/setu':'/citizen'}
+control	components/shared/SiteHeader.tsx	24	a	all	href="#service-content"
+control	components/shared/SiteHeader.tsx	26	Link	all	href="/" aria-label={'NIVARAN AI · '+t[0]}
+control	components/shared/SiteHeader.tsx	27	Link	all	href="/portals"
+control	components/shared/SiteHeader.tsx	27	Link	all	href="/register"
+control	components/shared/SiteHeader.tsx	28	button	all	<HandHelping size={18}/> {t[8]}
+control	components/shared/SiteHeader.tsx	29	button	all	<Menu size={18}/> {t[9]}
+control	components/shared/SiteHeader.tsx	32	Link	all	href={path}
+control	components/shared/SiteHeader.tsx	39	Link	all	href="/help#accessibility"
+control	components/shared/SiteHeader.tsx	39	Link	all	href="/help#privacy"
+control	components/shared/SiteHeader.tsx	39	Link	all	href="/about"
+control	components/shared/SiteHeader.tsx	39	Link	all	href="/help"
 api	lib/account.ts	30	/api/auth	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
 api	lib/account.ts	63	/api/auth/logout	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
 api	lib/api.ts	56	/api/incident-groups	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix

@@ -260,6 +260,12 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
     <header className="citizen-heading"><h1 ref={heading} tabIndex={-1}>{title}</h1><p>{c('demo')}</p></header>
     {!online && <Alert>{c('offline')}</Alert>}
     {error && <Alert error>{error}</Alert>}{notice && <Alert>{notice}</Alert>}
+    {!helperSent && !helperConsent && <ol className="filing-progress" aria-label={c('report')}>
+      {(['input','review','confirm','receipt'] as const).map((value,i)=>
+        <li key={value} aria-current={stage===value?'step':undefined} className={i<['input','review','confirm','receipt'].indexOf(stage)?'done':''}>
+          {i+1}. {[c('report'),c('review'),c('submit'),c('receipt')][i]}
+        </li>)}
+    </ol>}
     {stage==='input' && !helperSent && <>
       <Card title={easyMode ? c('question') : c('describe')} id="citizen-description">
         <div className="citizen-actions">

@@ -23,6 +23,7 @@ export async function verifyRepair({page, request, browser}: Pick<PlaywrightTest
   await page.getByRole('link',{name:'Report New Grievance'}).click();
   await page.getByRole('button',{name:'Easy Mode',exact:true}).last().click();
   const complaint=page.getByRole('textbox',{name:'Describe the problem',exact:true});
+  await page.screenshot({path:test.info().outputPath('filing.png'),fullPage:true});
   await complaint.fill('The public water tap has been dry for 3 days.');
   await page.getByLabel('Allow advisory analysis of this sample complaint').check();
   const advice=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/intake/draft', {timeout:30000});
@@ -113,6 +114,7 @@ export async function verifyRepair({page, request, browser}: Pick<PlaywrightTest
       await page.locator('form').getByRole('button').first().click();
       await expect(page.getByRole('heading', {name: 'Has your problem been fixed?'})).toBeVisible();
       await expect(page.getByText(resolved ? /Synthetic second repair restored/ : /Synthetic first repair at/).first()).toBeVisible();
+      await page.screenshot({path:test.info().outputPath(resolved?'corrected.png':'prooflock.png'),fullPage:true});
       const filePath = '/api/private-evidence/' + attachment.evidence_id + '/versions/' + attachment.version;
       const downloaded = page.waitForResponse(r => new URL(r.url()).pathname === filePath && new URL(r.url()).searchParams.get('download') === 'true');
       await page.getByRole('button', {name: /Download evidence/}).last().click();

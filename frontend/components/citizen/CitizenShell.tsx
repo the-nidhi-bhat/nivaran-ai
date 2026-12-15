@@ -1,5 +1,6 @@
-﻿'use client';
+'use client';
 
+import {usePathname} from 'next/navigation';
 import Link from 'next/link';
 import {ShieldCheck} from 'lucide-react';
 import AccountGate from '@/components/account/AccountGate';
@@ -8,8 +9,6 @@ import {Alert, Button} from '@/components/design-system/Primitives';
 import {signOut, type Account} from '@/lib/account';
 import LanguageSwitcher from './LanguageSwitcher';
 import {useCitizenPortalCopy} from './portal-copy';
-import '@/components/design-system/v4.css';
-import './portal.css';
 
 type Member = {token: string; user: Account; expire: () => void};
 const menu = [
@@ -20,6 +19,7 @@ const menu = [
 
 function Workspace({token, user, children}: Member & {children: React.ReactNode}) {
   const {t} = useCitizenPortalCopy();
+  const path=usePathname();
   const logout = useAccountAction();
   return <div className="citizen-shell-content">
     <div className="citizen-member"><strong>{user.profile.display_name || user.username}</strong>
@@ -30,7 +30,7 @@ function Workspace({token, user, children}: Member & {children: React.ReactNode}
     </div>
     {logout.error && <Alert error>{t(logout.error)}</Alert>}
     <nav className="citizen-nav" aria-label={t('Citizen navigation')}>
-      {menu.map(([href, label]) => <Link href={href} key={href}>{t(label)}</Link>)}
+      {menu.map(([href, label]) => <Link href={href} key={href} aria-current={path===href?"page":undefined}>{t(label)}</Link>)}
     </nav>
     {children}
   </div>;
