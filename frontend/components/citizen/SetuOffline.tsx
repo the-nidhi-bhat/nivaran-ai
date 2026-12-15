@@ -294,13 +294,17 @@ export default function SetuOffline({token, userId, expire}: {token: string; use
     : t('Saved on this device');
 
   return <>
+    <header className="citizen-heading">
+      <h1>{t('Setu Offline')}</h1>
+      <p>{t('Save now. Review when connected. Local drafts are not server submissions until you synchronize and explicitly confirm them.')}</p>
+    </header>
     <div role="status" className={`v4-alert${online ? '' : ' v4-alert--error'}`}>
       {online ? t('Device online') : t('Device offline')} — {t('Drafts on this device')}: {drafts.length}
       {pending > 0 && <> · {t('Awaiting confirmation')}: {pending}</>}
     </div>
 
-    <Card title={t('Setu Offline')} id="setu-editor">
-      <p>{t('Save now. Review when connected. Local drafts are not server submissions until you synchronize and explicitly confirm them.')}</p>
+    <Card title={{en:'Prepare a local draft',hi:'डिवाइस पर मसौदा बनाएँ',mr:'डिव्हाइसवर मसुदा तयार करा'}[locale]} id="setu-editor">
+      
       {!categories?.data ? categories?.error ? <Alert error>{t('The service could not complete the request. Try again.')}</Alert> :
         <Skeleton label={t('Loading results.')}/> :
         <form method="post" className="citizen-form" noValidate onSubmit={event => {event.preventDefault(); void persistLocal();}}>

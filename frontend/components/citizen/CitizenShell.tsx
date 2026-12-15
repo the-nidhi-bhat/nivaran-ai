@@ -41,7 +41,7 @@ export default function CitizenShell({children}: {children: (member: Member) => 
   return <div className="v4 citizen-shell" lang={locale}>
     <a className="skip-content" href="#citizen-main">{t('Skip to content')}</a>
     <header>
-      <div className="citizen-tools"><Button onClick={() => setEasyMode(!easyMode)} aria-pressed={easyMode}>{t('Easy Mode')}</Button>
+      <div className="citizen-tools"><Button onClick={() => setEasyMode(!easyMode)} aria-pressed={easyMode}>{t(easyMode?'Normal Mode':'Easy Mode')}</Button>
         <LanguageSwitcher value={locale} onChange={setLocale}/></div>
       <div className="citizen-brand"><Link href="/"><ShieldCheck size={22} aria-hidden="true"/> NIVARAN AI</Link><span>{t('Citizen Portal')}</span></div>
     </header>

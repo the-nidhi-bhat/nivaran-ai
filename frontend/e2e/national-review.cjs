@@ -3,7 +3,7 @@ const {chromium,expect}=require('@playwright/test');
  const b=await chromium.launch({args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1']});
  try{
  const p=await b.newPage({viewport:{width:1366,height:940}});
- await p.goto('http://127.0.0.1:3321/register');
+ p.setDefaultTimeout(90000);await p.goto('http://127.0.0.1:3321/register');
  const form=p.locator('.geo-selector').first();
  await form.locator('summary').first().click();
  async function choose(name,match){
@@ -20,7 +20,7 @@ const {chromium,expect}=require('@playwright/test');
   if(region!=='Chandigarh')await choose('Subdistrict');
   await choose('Locality');
   await expect(form.locator('.geo-selected')).toContainText(new RegExp(region,'i'));
-  await p.screenshot({path:'../reports/product-completion/geo-'+region.replace(' ','-')+'.png',fullPage:true});
+  await p.screenshot({path:'../reports/product-completion/enrich/geo-'+region.replace(' ','-')+'.png',fullPage:true});
  }
  }finally{await b.close()}
 })().catch(e=>{console.error(e.message.slice(0,350));process.exitCode=1});

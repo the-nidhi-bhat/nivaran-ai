@@ -36,7 +36,7 @@ async function restoreLocation(value: Codes, signal: AbortSignal) {
 }
 
 function Report({token,expire,userId}:{token:string;expire:()=>void;userId:number}) {
-  const {t,locale,date,easyMode,setEasyMode} = useCitizenPortalCopy();
+  const {t,locale,date,easyMode} = useCitizenPortalCopy();
   const c = citizenText(locale);
   const languageIndex = langIndex[locale];
   const selectedDraft = useSearchParams().get('draft')?.toUpperCase() ?? '';
@@ -274,10 +274,6 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
     </ol>}
     {stage==='input' && !helperSent && <>
       <Card title={easyMode ? c('question') : c('describe')} id="citizen-description">
-        <div className="citizen-actions">
-          <Button onClick={()=>setEasyMode(true)} aria-pressed={easyMode}>{t('Easy Mode')}</Button>
-          <Button onClick={()=>setEasyMode(false)} aria-pressed={!easyMode}>{t('Normal Mode')}</Button>
-        </div>
         <form method="post" className="citizen-form" noValidate onSubmit={event=>{event.preventDefault();review();}}>
           <fieldset disabled={busy||analysis}>
             <Field label={c('describe')}><textarea id="complaint-description" name="description" rows={easyMode?5:7} maxLength={4000} value={description} onChange={event=>{

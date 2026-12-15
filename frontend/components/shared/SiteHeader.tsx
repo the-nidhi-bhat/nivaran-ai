@@ -36,5 +36,5 @@ export default function SiteHeader() {
 export function SiteFooter() {
  const {locale} = useLocale();
  const t=labels[locale];
- return <footer className="service-footer"><strong>NIVARAN AI · HackFusion 4.0</strong><span>{locale==='en'?'Independent prototype · No government affiliation':locale==='hi'?'स्वतंत्र प्रोटोटाइप · सरकार से संबद्ध नहीं':'स्वतंत्र प्रोटोटाइप · शासनाशी संलग्न नाही'}</span><Link href="/help#accessibility">{t[13]}</Link><Link href="/help#privacy">{t[12]}</Link><Link href="/about">{t[5]}</Link><Link href="/help">{t[4]}</Link></footer>;
+ return <footer className="service-footer"><strong>NIVARAN AI · HackFusion 4.0</strong><span>{locale==='en'?'Independent prototype · No government affiliation':locale==='hi'?'स्वतंत्र प्रोटोटाइप · सरकार से संबद्ध नहीं':'स्वतंत्र प्रोटोटाइप · शासनाशी संलग्न नाही'}</span><Link href="/help#accessibility">{t[13]}</Link><Link href="/help#privacy">{t[12]}</Link><Link href="/#resources">{{en:'Public services',hi:'जन सेवाएँ',mr:'लोकसेवा'}[locale]}</Link><Link href="/about">{t[5]}</Link><Link href="/help">{t[4]}</Link></footer>;
 }

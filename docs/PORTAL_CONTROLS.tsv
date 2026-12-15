@@ -1,77 +1,75 @@
 kind	file	line	control or API prefix	routes	source hint
-control	app/page.tsx	28	Link	/	href="/citizen"
-control	app/page.tsx	29	Link	/	href="/track"
-control	app/page.tsx	31	Link	/	href="/portals"
-control	app/page.tsx	38	Link	/	href={href}
-control	app/page.tsx	45	Link	/	href="/how-it-works"
-control	app/page.tsx	51	summary	/	{l('How officers review your case','अधिकारी शिकायत की समीक्षा कैसे करते हैं','अधिकारी तक्रार कशी तपासतात')}
-control	app/page.tsx	53	Link	/	href="/about"
-control	app/page.tsx	60	a	/	href="/civic/credits.txt"
-control	app/page.tsx	63	summary	/	{l('Who handles my report?','मेरी शिकायत कौन देखता है?','माझी तक्रार कोण पाहते?')}
-control	app/page.tsx	66	summary	/	{l('What should I check in an AI draft?','एआई के मसौदे में क्या जाँचें?','एआयच्या मसुद्यात काय तपासावे?')}
-control	app/page.tsx	69	summary	/	{l('How do I check completed work?','पूरा हुआ काम कैसे जाँचें?','झालेले काम कसे तपासावे?')}
-control	app/page.tsx	71	Link	/	href="/track"
-control	app/page.tsx	77	Link	/	href="/help"
-control	app/page.tsx	78	Link	/	href="/setu"
-control	app/page.tsx	80	summary	/	{l('Do I need an account?','क्या मुझे खाता चाहिए?','मला खाते आवश्यक आहे का?')}
-control	app/page.tsx	81	summary	/	{l('What if the issue continues?','समस्या बनी रहे तो क्या करें?','समस्या कायम राहिल्यास काय करावे?')}
-control	app/page.tsx	81	Link	/	href="/track#verification"
-control	app/page.tsx	82	summary	/	{l('Is this a government service?','क्या यह सरकारी सेवा है?','ही सरकारी सेवा आहे का?')}
-control	app/page.tsx	83	Link	/	href="/help#privacy"
+control	app/page.tsx	29	Link	/	href="/citizen"
+control	app/page.tsx	30	Link	/	href="/track"
+control	app/page.tsx	32	Link	/	href="/portals"
+control	app/page.tsx	39	Link	/	href={href}
+control	app/page.tsx	46	Link	/	href="/how-it-works"
+control	app/page.tsx	52	summary	/	{l('How officers review your case','अधिकारी शिकायत की समीक्षा कैसे करते हैं','अधिकारी तक्रार कशी तपासतात')}
+control	app/page.tsx	54	Link	/	href="/about"
+control	app/page.tsx	61	a	/	href="/civic/credits.txt"
+control	app/page.tsx	64	summary	/	{l('Who handles my report?','मेरी शिकायत कौन देखता है?','माझी तक्रार कोण पाहते?')}
+control	app/page.tsx	67	summary	/	{l('What should I check in an AI draft?','एआई के मसौदे में क्या जाँचें?','एआयच्या मसुद्यात काय तपासावे?')}
+control	app/page.tsx	70	summary	/	{l('How do I check completed work?','पूरा हुआ काम कैसे जाँचें?','झालेले काम कसे तपासावे?')}
+control	app/page.tsx	72	Link	/	href="/track"
+control	app/page.tsx	79	Link	/	href="/help"
+control	app/page.tsx	80	Link	/	href="/setu"
+control	app/page.tsx	82	summary	/	{l('Do I need an account?','क्या मुझे खाता चाहिए?','मला खाते आवश्यक आहे का?')}
+control	app/page.tsx	83	summary	/	{l('What if the issue continues?','समस्या बनी रहे तो क्या करें?','समस्या कायम राहिल्यास काय करावे?')}
+control	app/page.tsx	83	Link	/	href="/track#verification"
+control	app/page.tsx	84	summary	/	{l('Is this a government service?','क्या यह सरकारी सेवा है?','ही सरकारी सेवा आहे का?')}
+control	app/page.tsx	85	Link	/	href="/help#privacy"
 control	app/citizen/page.tsx	263	Button	/citizen	{t('Retry')}
 control	app/citizen/page.tsx	263	Link	/citizen	href="/citizen/dashboard"
-control	app/citizen/page.tsx	278	Button	/citizen	{t('Easy Mode')}
-control	app/citizen/page.tsx	279	Button	/citizen	{t('Normal Mode')}
-control	app/citizen/page.tsx	281	form	/citizen	<fieldset disabled={busy||analysis}> <Field label={c('describe')}><textarea id="complaint-description" name="description" rows={e
-control	app/citizen/page.tsx	283	textarea	/citizen	id="complaint-description" name="description"
-control	app/citizen/page.tsx	288	summary	/citizen	{c('voice')}
-control	app/citizen/page.tsx	291	Button	/citizen	{t('Retry')}
-control	app/citizen/page.tsx	293	select	/citizen	id="complaint-category"
-control	app/citizen/page.tsx	301	input	/citizen	id="complaint-location"
-control	app/citizen/page.tsx	303	input	/citizen	type="file"
-control	app/citizen/page.tsx	307	Button	/citizen	{t('Update assisted description')}
-control	app/citizen/page.tsx	314	input	/citizen	type="checkbox"
-control	app/citizen/page.tsx	316	Button	/citizen	{c(analysis?'analyzing':'analyze')}
-control	app/citizen/page.tsx	317	Button	/citizen	{c('stopAnalysis')}
-control	app/citizen/page.tsx	340	Button	/citizen	{c('intakeApplyDraft')}
-control	app/citizen/page.tsx	346	textarea	/citizen	<textarea rows={3} maxLength={2000} value={answer} onChange={event=>setAnswer(event.target.value)}/>
-control	app/citizen/page.tsx	347	Button	/citizen	{c('clarifySend')}
-control	app/citizen/page.tsx	352	Button	/citizen	{c('save')}
-control	app/citizen/page.tsx	353	Button	/citizen	{c('resume')}
-control	app/citizen/page.tsx	370	input	/citizen	type="checkbox"
-control	app/citizen/page.tsx	372	Button	/citizen	{c('edit')}
-control	app/citizen/page.tsx	373	Button	/citizen	{busy?c('wait'):t(helperConsent?'Save assisted draft':c('prepare'))}
-control	app/citizen/page.tsx	374	Button	/citizen	{busy?c('wait'):c('submit')}
-control	app/citizen/page.tsx	375	Button	/citizen	{t('Remove pending evidence')}
-control	app/citizen/page.tsx	382	textarea	/citizen	<textarea maxLength={4000} value={description} onChange={event=>setDescription(event.target.value)}/>
-control	app/citizen/page.tsx	383	Button	/citizen	{t('Update assisted description')}
-control	app/citizen/page.tsx	397	Link	/citizen	href={`/track?case=${receipt.grievance_id}`}
-control	app/citizen/page.tsx	398	Link	/citizen	href="/citizen/dashboard"
+control	app/citizen/page.tsx	277	form	/citizen	<fieldset disabled={busy||analysis}> <Field label={c('describe')}><textarea id="complaint-description" name="description" rows={e
+control	app/citizen/page.tsx	279	textarea	/citizen	id="complaint-description" name="description"
+control	app/citizen/page.tsx	284	summary	/citizen	{c('voice')}
+control	app/citizen/page.tsx	287	Button	/citizen	{t('Retry')}
+control	app/citizen/page.tsx	289	select	/citizen	id="complaint-category"
+control	app/citizen/page.tsx	297	input	/citizen	id="complaint-location"
+control	app/citizen/page.tsx	299	input	/citizen	type="file"
+control	app/citizen/page.tsx	303	Button	/citizen	{t('Update assisted description')}
+control	app/citizen/page.tsx	310	input	/citizen	type="checkbox"
+control	app/citizen/page.tsx	312	Button	/citizen	{c(analysis?'analyzing':'analyze')}
+control	app/citizen/page.tsx	313	Button	/citizen	{c('stopAnalysis')}
+control	app/citizen/page.tsx	336	Button	/citizen	{c('intakeApplyDraft')}
+control	app/citizen/page.tsx	342	textarea	/citizen	<textarea rows={3} maxLength={2000} value={answer} onChange={event=>setAnswer(event.target.value)}/>
+control	app/citizen/page.tsx	343	Button	/citizen	{c('clarifySend')}
+control	app/citizen/page.tsx	348	Button	/citizen	{c('save')}
+control	app/citizen/page.tsx	349	Button	/citizen	{c('resume')}
+control	app/citizen/page.tsx	366	input	/citizen	type="checkbox"
+control	app/citizen/page.tsx	368	Button	/citizen	{c('edit')}
+control	app/citizen/page.tsx	369	Button	/citizen	{busy?c('wait'):t(helperConsent?'Save assisted draft':c('prepare'))}
+control	app/citizen/page.tsx	370	Button	/citizen	{busy?c('wait'):c('submit')}
+control	app/citizen/page.tsx	371	Button	/citizen	{t('Remove pending evidence')}
+control	app/citizen/page.tsx	378	textarea	/citizen	<textarea maxLength={4000} value={description} onChange={event=>setDescription(event.target.value)}/>
+control	app/citizen/page.tsx	379	Button	/citizen	{t('Update assisted description')}
+control	app/citizen/page.tsx	393	Link	/citizen	href={`/track?case=${receipt.grievance_id}`}
+control	app/citizen/page.tsx	394	Link	/citizen	href="/citizen/dashboard"
 api	app/citizen/page.tsx	22	/api/categories	/citizen	literal or prefix
 api	app/citizen/page.tsx	86	/api/departments	/citizen	literal or prefix
 api	app/citizen/page.tsx	196	/api/private-evidence/cases/	/citizen	literal or prefix
 api	app/citizen/page.tsx	212	/api/saathi/consents/	/citizen	literal or prefix
 api	app/citizen/page.tsx	223	/api/grievances	/citizen	literal or prefix
 api	app/citizen/page.tsx	255	/api/saathi/consents/	/citizen	literal or prefix
-control	app/login/page.tsx	33	Link	/login	href="/"
-control	app/login/page.tsx	34	Link	/login	href="/portals"
-control	app/login/page.tsx	36	Link	/login	href="/portals"
-control	app/login/page.tsx	42	Button	/login	type="button"
-control	app/login/page.tsx	48	form	/login	<Field label={t('Username or email')}><input name="identifier" value={identifier} onChange={event=>setIdentifier(event.target.val
-control	app/login/page.tsx	65	input	/login	name="identifier"
-control	app/login/page.tsx	70	Link	/login	href="/register"
-control	app/login/page.tsx	70	Link	/login	href="/account/recovery"
-control	app/login/page.tsx	70	Link	/login	href="/account/security"
-api	app/login/page.tsx	55	/api/auth/logout	/login	literal or prefix
-control	app/portals/page.tsx	15	Link	/portals	href="/"
-control	app/portals/page.tsx	21	Link	/portals	href={'/login?portal='+key}
-control	app/portals/page.tsx	24	Link	/portals	href="/register"
-control	app/register/page.tsx	18	Link	/register	href="/login?portal=citizen"
-control	app/register/page.tsx	20	form	/register	<div className="account-grid"> <Field label={t('Username')}><input name="username" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2
-control	app/register/page.tsx	36	input	/register	name="username"
-control	app/register/page.tsx	37	input	/register	name="email" type="email"
-control	app/register/page.tsx	39	input	/register	name="display_name"
-control	app/register/page.tsx	45	Link	/register	href="/login?portal=citizen"
+control	app/login/page.tsx	27	Link	/login	href="/"
+control	app/login/page.tsx	28	Link	/login	href="/portals"
+control	app/login/page.tsx	30	Link	/login	href="/portals"
+control	app/login/page.tsx	37	Button	/login	type="button"
+control	app/login/page.tsx	43	form	/login	<Field label={t('Username or email')}><input name="identifier" value={identifier} onChange={event=>setIdentifier(event.target.val
+control	app/login/page.tsx	58	input	/login	name="identifier"
+control	app/login/page.tsx	63	Link	/login	href={key==='citizen'?'/register?next='+encodeURIComponent(citizenReturn('/citizen/dashboard')):'/register'}
+control	app/login/page.tsx	63	Link	/login	href="/account/recovery"
+control	app/login/page.tsx	63	Link	/login	href="/account/security"
+api	app/login/page.tsx	50	/api/auth/logout	/login	literal or prefix
+control	app/portals/page.tsx	17	Link	/portals	href="/"
+control	app/portals/page.tsx	23	Link	/portals	href={'/login?portal='+key}
+control	app/portals/page.tsx	26	Link	/portals	href="/register"
+control	app/register/page.tsx	22	form	/register	{demo && <aside className="demo-box"> <Button type="button" disabled={action.busy} onClick={event=>{ const form=event.currentTarg
+control	app/register/page.tsx	38	Button	/register	type="button"
+control	app/register/page.tsx	51	input	/register	name="username"
+control	app/register/page.tsx	52	input	/register	name="email" type="email"
+control	app/register/page.tsx	54	input	/register	name="display_name"
+control	app/register/page.tsx	60	Link	/register	href="/login?portal=citizen"
 control	app/track/page.tsx	181	form	/track	<fieldset disabled={!!busy} className={track.lookup}> <label className={styles.field}>{t('ref')}<input autoCapitalize="characters
 control	app/track/page.tsx	183	input	/track	placeholder="NIV-..."
 control	app/track/page.tsx	184	input	/track	type="password"
@@ -120,12 +118,13 @@ control	app/citizen/dashboard/page.tsx	31	Button	/citizen/dashboard	{t('Retry')}
 control	app/citizen/dashboard/page.tsx	43	Link	/citizen/dashboard	href={item.status==='DRAFT'?`/citizen?draft=${item.grievance_id}`:`/track?case=${item.grievance_id}`}
 control	app/citizen/dashboard/page.tsx	56	Link	/citizen/dashboard	href="/citizen"
 control	app/citizen/dashboard/page.tsx	57	Link	/citizen/dashboard	href="/track#verification"
-control	app/citizen/dashboard/page.tsx	58	Link	/citizen/dashboard	href="#drafts"
-control	app/citizen/dashboard/page.tsx	65	Button	/citizen/dashboard	{t('Retry')}
-control	app/citizen/dashboard/page.tsx	67	Button	/citizen/dashboard	{t('Previous')}
-control	app/citizen/dashboard/page.tsx	68	Button	/citizen/dashboard	{t('Next')}
-control	app/citizen/dashboard/page.tsx	72	Button	/citizen/dashboard	{t('Retry')}
-control	app/citizen/dashboard/page.tsx	75	Link	/citizen/dashboard	href={`/track?case=${encodeURIComponent(item.grievance_id)}`}
+control	app/citizen/dashboard/page.tsx	58	Link	/citizen/dashboard	href="/citizen/setu"
+control	app/citizen/dashboard/page.tsx	59	Link	/citizen/dashboard	href="#drafts"
+control	app/citizen/dashboard/page.tsx	66	Button	/citizen/dashboard	{t('Retry')}
+control	app/citizen/dashboard/page.tsx	68	Button	/citizen/dashboard	{t('Previous')}
+control	app/citizen/dashboard/page.tsx	69	Button	/citizen/dashboard	{t('Next')}
+control	app/citizen/dashboard/page.tsx	73	Button	/citizen/dashboard	{t('Retry')}
+control	app/citizen/dashboard/page.tsx	76	Link	/citizen/dashboard	href={`/track?case=${encodeURIComponent(item.grievance_id)}`}
 api	app/citizen/dashboard/page.tsx	19	/api/citizen/dashboard	/citizen/dashboard	literal or prefix
 api	app/citizen/dashboard/page.tsx	21	/api/citizen/grievances	/citizen/dashboard	literal or prefix
 api	app/citizen/dashboard/page.tsx	23	/api/notifications	/citizen/dashboard	literal or prefix
@@ -150,9 +149,12 @@ control	app/citizen/profile/page.tsx	109	select	/citizen/profile	<option value="
 control	app/citizen/profile/page.tsx	124	Button	/citizen/profile	{t('Reset')}
 control	app/citizen/profile/page.tsx	132	Link	/citizen/profile	href="/account/security"
 control	app/citizen/profile/page.tsx	133	Button	/citizen/profile	{t('Sign out')}
-control	components/account/AccountGate.tsx	55	Link	/admin /auditor /citizen /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href={login}
-control	components/account/AccountGate.tsx	56	Button	/admin /auditor /citizen /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	{t('Retry')}
-control	components/account/AccountGate.tsx	57	Link	/admin /auditor /citizen /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href={portalFor(result.data)}
+control	components/account/AccountGate.tsx	65	Link	/admin /auditor /citizen /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href={login}
+control	components/account/AccountGate.tsx	66	Link	/admin /auditor /citizen /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href={'/register?next='+encodeURIComponent(path)}
+control	components/account/AccountGate.tsx	67	Link	/admin /auditor /citizen /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href="/help"
+control	components/account/AccountGate.tsx	71	Link	/admin /auditor /citizen /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href={login}
+control	components/account/AccountGate.tsx	72	Button	/admin /auditor /citizen /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	{t('Retry')}
+control	components/account/AccountGate.tsx	73	Link	/admin /auditor /citizen /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href={portalFor(result.data)}
 control	components/account/AuthFrame.tsx	19	a	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href="#account-main"
 control	components/account/AuthFrame.tsx	22	Button	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	{t('Accessibility')}
 control	components/account/AuthFrame.tsx	26	Link	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href="/"
@@ -304,7 +306,7 @@ control	components/auditor/shared.tsx	58	Button	/auditor	{t('Next')}
 control	components/citizen/CitizenShell.tsx	26	Button	/citizen /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	{t('Sign out')}
 control	components/citizen/CitizenShell.tsx	33	Link	/citizen /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href={href}
 control	components/citizen/CitizenShell.tsx	42	a	/citizen /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href="#citizen-main"
-control	components/citizen/CitizenShell.tsx	44	Button	/citizen /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	{t('Easy Mode')}
+control	components/citizen/CitizenShell.tsx	44	Button	/citizen /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	{t(easyMode?'Normal Mode':'Easy Mode')}
 control	components/citizen/CitizenShell.tsx	46	Link	/citizen /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href="/"
 control	components/citizen/EasyModeHome.tsx	6	Link	/	href="/citizen" aria-label={t.easy_report_label}
 control	components/citizen/EasyModeHome.tsx	7	Link	/	href="/track" aria-label={t.easy_track_label}
@@ -505,8 +507,8 @@ control	components/officer/WorkOrders.tsx	53	button	unlinked	type="button"
 control	components/officer/WorkOrders.tsx	71	input	unlinked	placeholder={t("Click a work order above or paste an ID")}
 control	components/officer/WorkOrders.tsx	74	textarea	unlinked	placeholder={t("Describe what an authorized officer claims was done.")}
 control	components/officer/WorkOrders.tsx	77	button	unlinked	type="button"
-control	components/shared/ServiceGuide.tsx	30	a	/about /help /how-it-works /setu	href="https://commons.wikimedia.org/wiki/File:Vidhana_Soudha_(Bengaluru)_-_Panoramic_view.jpg"
-control	components/shared/ServiceGuide.tsx	30	a	/about /help /how-it-works /setu	href="https://creativecommons.org/licenses/by-sa/4.0/"
+control	components/shared/CivicResources.tsx	20	a	/ /about /help /how-it-works /setu	href="/civic/credits.txt"
+control	components/shared/CivicResources.tsx	30	a	/ /about /help /how-it-works /setu	href={'https://'+domain+'/'}
 control	components/shared/ServiceGuide.tsx	33	summary	/about /help /how-it-works /setu	{['Technical details','तकनीकी विवरण','तांत्रिक तपशील'][i]}
 control	components/shared/ServiceGuide.tsx	35	Link	/about /help /how-it-works /setu	href={guide==='setu'?'/citizen/setu':'/citizen'}
 control	components/shared/SiteHeader.tsx	24	a	all	href="#service-content"
@@ -518,32 +520,33 @@ control	components/shared/SiteHeader.tsx	29	button	all	<Menu size={18}/> {t[9]}
 control	components/shared/SiteHeader.tsx	32	Link	all	href={path}
 control	components/shared/SiteHeader.tsx	39	Link	all	href="/help#accessibility"
 control	components/shared/SiteHeader.tsx	39	Link	all	href="/help#privacy"
+control	components/shared/SiteHeader.tsx	39	Link	all	href="/#resources"
 control	components/shared/SiteHeader.tsx	39	Link	all	href="/about"
 control	components/shared/SiteHeader.tsx	39	Link	all	href="/help"
 api	lib/account.ts	30	/api/auth	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
 api	lib/account.ts	63	/api/auth/logout	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	56	/api/incident-groups	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	56	/api/incident-groups	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	59	/api/incident-groups/	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	62	/api/incident-members	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	62	/api/incident-members	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	65	/api/incident-members/	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	74	/api/incident-groups/approve	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	74	/api/incident-groups/approve	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	79	/api/incident-members/	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	79	/api/incident-members/	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	88	/api/officer/sla/scan	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	88	/api/officer/sla/scan	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	91	/api/notifications	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	91	/api/notifications	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	96	/api/notifications	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	99	/api/agent/run	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	99	/api/agent/run	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	102	/api/officer/case-memory/	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	106	/api/officer/grievances/	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	106	/api/officer/grievances/	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	167	/api/intake/draft	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	170	/api/intake/clarify	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
-api	lib/api.ts	193	/api/voice/transcribe	/admin /auditor /citizen /login /officer /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	56	/api/incident-groups	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	56	/api/incident-groups	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	59	/api/incident-groups/	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	62	/api/incident-members	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	62	/api/incident-members	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	65	/api/incident-members/	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	74	/api/incident-groups/approve	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	74	/api/incident-groups/approve	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	79	/api/incident-members/	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	79	/api/incident-members/	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	88	/api/officer/sla/scan	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	88	/api/officer/sla/scan	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	91	/api/notifications	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	91	/api/notifications	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	96	/api/notifications	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	99	/api/agent/run	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	99	/api/agent/run	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	102	/api/officer/case-memory/	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	106	/api/officer/grievances/	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	106	/api/officer/grievances/	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	167	/api/intake/draft	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	170	/api/intake/clarify	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
+api	lib/api.ts	193	/api/voice/transcribe	/admin /auditor /citizen /login /officer /portals /register /track /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	literal or prefix
 api	lib/citizen-portal.ts	22	/api/grievances/	/citizen /track /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/setu	literal or prefix
 api	lib/citizen-portal.ts	53	/api/notifications/	/citizen /track /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/setu	literal or prefix

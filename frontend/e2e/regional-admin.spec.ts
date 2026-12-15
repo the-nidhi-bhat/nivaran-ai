@@ -24,9 +24,12 @@ async function navigate(page: Page, name: string) {
   const mobile = nav.getByRole('button', {name: 'Menu', exact: true});
   if (await mobile.isVisible() && (await mobile.getAttribute('aria-expanded')) !== 'true') await mobile.click();
   await nav.getByRole('button', {name, exact: true}).click();
+  await expect(page.getByRole('heading', {name, level: 1, exact: true})).toBeVisible();
+  await expect(page.locator('.v4-skeleton:visible')).toHaveCount(0);
+  await expect(page.getByText('Loading results.',{exact:true})).toHaveCount(0);
   await page.waitForLoadState('networkidle');
   await page.screenshot({path:test.info().outputPath('section-'+name.replace(/[^a-z0-9]+/gi,'-')+'.png'),fullPage:true});
-  await expect(page.getByRole('heading', {name, level: 1, exact: true})).toBeVisible();
+
 }
 
 test('citizens and officers cannot open the regional workspace or its summary API', async ({page}) => {
@@ -40,7 +43,7 @@ test('citizens and officers cannot open the regional workspace or its summary AP
   }
 });
 
-test('regional administrator uses scoped governance, oversight and operations', async ({page}) => {
+test('regional administrator uses scoped governance, oversight and operations', async ({page,request}) => {
   test.setTimeout(150000);
   const data = fixture!;
   const staffName = 'admin-qa-' + randomBytes(5).toString('hex');
@@ -83,6 +86,8 @@ test('regional administrator uses scoped governance, oversight and operations', 
 
   await navigate(page, 'User and Officer Management');
   await page.getByRole('region', {name: 'Directly managed staff'}).getByRole('link', {name: 'Staff Provisioning'}).click();
+  await page.getByRole('button',{name:'Create staff account',exact:true}).waitFor();
+  await page.screenshot({path:test.info().outputPath('staff-entry.png'),fullPage:true});
   await page.getByLabel('Username', {exact: true}).fill(staffName);
   await page.getByLabel('Email', {exact: true}).fill(staffName + '@example.test');
   await page.getByLabel('New password', {exact: true}).fill(staffPassword);
@@ -105,10 +110,10 @@ test('regional administrator uses scoped governance, oversight and operations', 
   await staffRow.getByLabel('Reason').fill('Restore the synthetic account after governance verification.');
   await staffRow.getByRole('button', {name: 'Save staff changes'}).click();
   await expect(staffRow.locator('.v4-badge')).toHaveText('Active');
-  const enrollment = await page.request.post(api + '/api/auth/login', {data: {identifier: staffName, password: staffPassword}});
+  const enrollment = await request.post(api + '/api/auth/login', {data: {identifier: staffName, password: staffPassword}});
   expect(enrollment.status()).toBe(200);
   const enrollmentSession = (await enrollment.json()).access_token;
-  const issued = await page.request.post(api + '/api/auth/recovery-code', {
+  const issued = await request.post(api + '/api/auth/recovery-code', {
     data: {password: staffPassword}, headers: {Authorization: 'Bearer ' + enrollmentSession},
   });
   expect(issued.status()).toBe(200);

@@ -33,9 +33,12 @@ async function go(page: Page, name: string) {
   const menu = nav.getByRole('button', {name: 'Menu', exact: true});
   if (await menu.isVisible() && (await menu.getAttribute('aria-expanded')) !== 'true') await menu.press('Enter');
   await nav.getByRole('button', {name, exact: true}).click();
+  await expect(page.getByRole('heading', {name: name === 'Auditor Dashboard' ? 'Auditor workspace' : name, exact: true, level: 1})).toBeVisible();
+  await expect(page.locator('.v4-skeleton:visible')).toHaveCount(0);
+  await expect(page.getByText('Loading results.',{exact:true})).toHaveCount(0);
   await page.waitForLoadState('networkidle');
   await page.screenshot({path:test.info().outputPath('section-'+name.replace(/[^a-z0-9]+/gi,'-')+'.png'),fullPage:true});
-  await expect(page.getByRole('heading', {name: name === 'Auditor Dashboard' ? 'Auditor workspace' : name, exact: true, level: 1})).toBeVisible();
+
 }
 
 async function inspect(page: Page, id: string) {

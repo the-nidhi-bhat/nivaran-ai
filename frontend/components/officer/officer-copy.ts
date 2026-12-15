@@ -2,6 +2,9 @@ import {commandCopy} from './command-copy';
 import {useLocale} from '@/lib/locale-context';
 
 const translations = {
+  'Resolution evidence file': ['समाधान के प्रमाण की फ़ाइल','निराकरणाच्या पुराव्याची फाइल'],
+  'Upload resolution evidence': ['समाधान का प्रमाण अपलोड करें','निराकरणाचा पुरावा अपलोड करा'],
+  'Sign in to load this workspace.': ['यह कार्यक्षेत्र खोलने के लिए साइन इन करें।','हे कार्यक्षेत्र उघडण्यासाठी साइन इन करा.'],
   "Automated dispatch": ["स्वचालित कार्य आवंटन", "स्वयंचलित काम वाटप"],
   "ROUTINE DISPATCH": ["नियमित कार्य आवंटन", "नियमित काम वाटप"],
   "Overview": ["अवलोकन", "आढावा"],

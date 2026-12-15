@@ -54,7 +54,8 @@ function Dashboard({token,user,expire}:{token:string;user:Account;expire:()=>voi
         : ['No work is waiting for your confirmation.', 'अभी किसी काम की पुष्टि बाकी नहीं है।', 'सध्या कोणत्याही कामाची पुष्टी बाकी नाही.'][langIndex[locale]]}</p>
       <div className="citizen-actions">
         <Link href="/citizen" className="v4-button v4-button--primary"><FilePenLine aria-hidden="true" size={18}/>{t('Report New Grievance')}</Link>
-        <Link className="v4-button" href="/track#verification"><ShieldCheck aria-hidden="true" size={18}/>{t('Verify Resolution')}</Link>
+        {counts.AWAITING_CITIZEN ? <Link className="v4-button" href="/track#verification"><ShieldCheck aria-hidden="true" size={18}/>{t('Verify Resolution')}</Link> :
+          <Link className="v4-button" href="/citizen/setu">{t('Setu Offline')}</Link>}
         {!!counts.DRAFT && <Link href="#drafts">{t('My Drafts')}</Link>}
       </div>
       {!!data.total_grievances && <dl className="case-totals">{metrics.map(([label,value]) =>

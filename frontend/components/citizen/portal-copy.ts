@@ -1,6 +1,12 @@
 ﻿import {useAccountCopy} from '@/components/account/copy';
 
 const labels: Record<string, [string, string]> = {
+  'Acknowledgement is persisted to this account and does not approve or close a case.':['पढ़ने की पुष्टि आपके खाते में सहेजी जाती है। इससे शिकायत मंज़ूर या बंद नहीं होती।','वाचल्याची नोंद तुमच्या खात्यात जतन होते. यामुळे तक्रार मंजूर किंवा बंद होत नाही.'],
+  'Each synchronization uses a stable operation identifier. Retries return the original receipt and do not duplicate the draft.':['दोबारा सिंक करने पर वही रसीद मिलती है और मसौदे की दूसरी प्रति नहीं बनती।','पुन्हा समक्रमण केल्यास तीच पावती मिळते. मसुद्याची दुसरी प्रत तयार होत नाही.'],
+  'Grievances reported from this citizen account. Ownership is enforced by the server.':['इस खाते से दर्ज शिकायतें यहाँ दिखती हैं। सर्वर खाते का स्वामित्व जाँचता है।','या खात्यातून नोंदवलेल्या तक्रारी येथे दिसतात. सर्व्हर खात्याची मालकी तपासतो.'],
+  'Loading results.':['परिणाम लोड हो रहे हैं।','निकाल लोड होत आहेत.'],
+  'Mark as read':['पढ़ा हुआ चिह्नित करें','वाचल्याची नोंद करा'],
+  'Save now. Review when connected. Local drafts are not server submissions until you synchronize and explicitly confirm them.':['अभी सहेजें। इंटरनेट मिलने पर मसौदा जाँचें और सिंक करें। आपकी पुष्टि के बाद ही शिकायत दर्ज होगी।','आता जतन करा. इंटरनेट मिळाल्यावर मसुदा तपासा व समक्रमित करा. तुम्ही पुष्टी केल्यावरच तक्रार नोंदवली जाईल.'],
   'Citizen Portal':['नागरिक पोर्टल','नागरिक पोर्टल'],
   'Citizen navigation':['नागरिक नेविगेशन','नागरिक मार्गक्रमण'],
   'Citizen dashboard':['नागरिक डैशबोर्ड','नागरिक डॅशबोर्ड'],

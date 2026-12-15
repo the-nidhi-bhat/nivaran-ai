@@ -190,3 +190,25 @@ test('responsive language switching, geography pagination, reset, retry and stal
   release();
   await expect(page.locator('.geo-search .geo-results')).toHaveCount(0);
 });
+
+test('local sample details create a real citizen and return to the requested filing form', async ({page}) => {
+  await page.goto('/citizen');
+  await page.locator('.citizen-entry a[href^="/register"]').click();
+  const fill = page.getByRole('button', {name:'Fill sample details'});
+  await fill.click();
+  const username=page.locator('input[name="username"]');
+  const identifier=await username.inputValue();
+  expect(identifier).toMatch(/^visitor-/);
+  await expect(page.locator('input[name="email"]')).toHaveValue(identifier+'@example.test');
+  await fill.click();
+  await expect(username).toHaveValue(identifier);
+  const password=randomBytes(24).toString('hex');
+  await page.getByLabel('New password',{exact:true}).fill(password);
+  await page.getByLabel('Confirm password',{exact:true}).fill(password);
+  const result=page.waitForResponse(r=>r.request().method()==='POST' && r.url().includes('/auth/register'));
+  await page.getByRole('button',{name:'Create account',exact:true}).click();
+  expect((await result).ok()).toBe(true);
+  await expect(page).toHaveURL('/citizen');
+  await expect(page.locator('textarea[name=description]')).toBeEditable();
+  await page.screenshot({path:test.info().outputPath('sample-citizen.png')});
+});

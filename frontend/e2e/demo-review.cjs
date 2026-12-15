@@ -30,7 +30,7 @@ const api='http://127.0.0.1:8320';
    await logout.waitFor();await shot(role);
    if(role==='citizen'){
      for(const path of ['citizen/grievances','citizen/notifications','citizen/profile','citizen/setu','account/security','track']){
-       await p.goto('/'+path);await p.waitForLoadState('networkidle');await shot(path.replace('/','-'));
+       await p.goto('/'+path);if(path!=='track')await logout.waitFor();await p.waitForLoadState('networkidle');await shot('ready-'+path.replace('/','-'));
      }
      await p.goto(dest);await logout.waitFor();
    }
@@ -53,11 +53,11 @@ const api='http://127.0.0.1:8320';
    await logout.click();
    if(key==='officer')await p.getByRole('dialog').getByRole('button',{name:'Logout'}).click();
    expect((await ended).ok()).toBeTruthy();
-   await expect(logout).toBeHidden();
+   await expect(logout).toBeHidden({timeout:30000});
    console.log(role,'logout passed');
    await p.goBack();
    await expect.poll(()=>p.evaluate(()=>sessionStorage.getItem('nivaran_access_token')===null)).toBe(true);
-   await expect(logout).toBeHidden();
+   await expect(logout).toBeHidden({timeout:30000});
    console.log(role,'back after logout passed');
  }
  await p.goto('/login?portal=officer');
@@ -94,7 +94,7 @@ const api='http://127.0.0.1:8320';
  await p.setViewportSize({width:1440,height:940});
  for(const route of ['about','how-it-works','help','register','portals','setu','account/recovery','account/staff']){
    await p.goto('/'+route);await expect(p.locator('h1').first()).toBeVisible();
-   await shot(route.replace('/','-'));
+   await p.waitForLoadState('networkidle');await shot(route.replace('/','-'));
  }
  } finally {await browser.close()}
 })().catch(e=>{console.error(e.name,e.message.match(/net::[A-Z_]+/)?.[0] || '',e.stack.split('\n').filter(x=>x.includes('demo-review.cjs')).join(' '));process.exitCode=1});

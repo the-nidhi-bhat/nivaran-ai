@@ -117,3 +117,11 @@ Keep that terminal open. The launcher uses Next.js development mode on http://12
 The Windows host also has a separate geographic review copy at http://127.0.0.1:3321/register with API port 8321. Its source is a snapshot of the main frontend and its geography comes from the read-only handoff. Both configurations use the existing synthetic account database. Do not enter real information. For a single-server restart using that geography instead, append `-National` to the command above. The switch checks the approved hash before startup. The new combined launcher was syntax checked. The two running configurations were started separately using the local review scripts.
 
 The approved sibling resource is `../nivaran-ai-v4-preparation/data/handoff/nivaran_geographic_handoff_v2.db`. Its SHA-256 is `c09502915ec2c572b2f6e56b374778cc9fc78090d23a6bbda12fc5c7afdf197e`. The project source register describes an LGD mirror snapshot. Keep it outside Git. The 28 states, 8 Union Territories and 790 districts are reference coverage only. No operational assignments were added. District-level municipalities can be selected without a subdistrict where the records have no subdistrict parent.
+
+### Owner review on the provisioned Windows laptop
+
+Use the existing local launcher above. Choose **Sign In**, choose a portal, then **Use demo username**. In the project folder, double-click **Demo-Access.cmd**. Choose the matching role and hold the reveal button privately. Enter the password in the browser. Release the button and close the helper before sharing your screen. The helper needs the provisioning Windows account, the existing DPAPI vault and the loopback synthetic service. It does not change or reset credentials. The sign-in API still authenticates the account and determines permissions.
+
+Choose **Sign Up** and **Fill sample details** for a new synthetic citizen. Use a fresh test password. Submitting creates an account in the local database. Start at **Report a grievance** to return to filing after registration. For staff, use an authorized administrator and the staff provisioning screen. Staff roles cannot register through the citizen form.
+
+The Learning Centre lists external public websites. They open separately and receive no case payload from NIVARAN. The photo source register is in frontend/public/civic/credits.txt.

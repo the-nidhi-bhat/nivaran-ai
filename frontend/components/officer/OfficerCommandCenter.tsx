@@ -100,7 +100,7 @@ export default function OfficerCommandCenter() {
   const loadUser = useCallback((signal: AbortSignal) => officerRequest<{user: OfficerUser}>('/api/auth/me', token!, signal), [token, revision]);
   const account = useCommandData(token ? loadUser : null, expire);
   const user = account?.data?.user;
-  const canAccess = Boolean(user?.is_active && (user.role === 'officer' || user.role === 'regional_admin'));
+  const canAccess = Boolean(token && !signingOut && user?.is_active && (user.role === 'officer' || user.role === 'regional_admin'));
   const loadDashboard = useCallback((signal: AbortSignal) => officerRequest<Dashboard>('/api/officer/dashboard', token!, signal), [token, revision, dataRevision]);
   const loadInsights = useCallback((signal: AbortSignal) => officerRequest<Insights>('/api/officer/insights', token!, signal), [token, revision, dataRevision]);
   const loadOrders = useCallback((signal: AbortSignal) => allQueuePages(token!, new URLSearchParams(), signal), [token, revision, dataRevision]);
@@ -242,11 +242,11 @@ export default function OfficerCommandCenter() {
     </header>
     {!canAccess ? <main className="command-gate" id="officer-content" tabIndex={-1}>
       <Card title={t('Officer Command Center')} id="command-access">
-        {token === undefined || (token && !account) ? <Skeleton label={t('Verifying staff session…')}/> :
-          !token ? <><p>{t('Sign in to load this workspace.')}</p><Link className="v4-button v4-button--primary" href="/login">{t('Sign in')}</Link></> :
+        {signingOut || token === undefined || (token && !account) ? <Skeleton label={t('Verifying staff session…')}/> :
+          !token ? <><p>{t('Sign in to load this workspace.')}</p><Link className="v4-button v4-button--primary" href="/login?portal=officer">{t('Sign in')}</Link></> :
           account?.error && !(account.error instanceof ApiError && account.error.status === 403)
             ? <Alert error>{t('The session could not be verified.')}<Button onClick={refresh}>{t('Retry')}</Button></Alert>
-            : <Alert error>{t('This workspace requires an authorized staff account.')} <Link href="/login">{t('Sign in')}</Link></Alert>}
+            : <Alert error>{t('This workspace requires an authorized staff account.')} <Link href="/login?portal=officer">{t('Sign in')}</Link></Alert>}
       </Card>
     </main> : <div className="command-shell">
       <aside className="command-sidebar">
