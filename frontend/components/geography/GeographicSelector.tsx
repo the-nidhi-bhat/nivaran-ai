@@ -55,39 +55,47 @@ function Level({kind, scope, selected, onSelect, disabled}: {
 }
 
 function GeographicSearch({onChange, disabled}: {onChange: (selection: GeographicSelection) => void; disabled: boolean}) {
-  const {t, locale} = useAccountCopy();
+  const {t} = useAccountCopy();
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
   const term = query.trim();
-  const load = useCallback(async (signal: AbortSignal) => {
-    const data = await searchGeography(term, page, signal);
-    const items = await Promise.all(data.items.map(async hit => {
-      try {
-        const chain = await resolveGeography(hit, signal);
-        return {hit, chain};
-      } catch (error) {
-        if (signal.aborted || (error instanceof ApiError && error.status >= 500)) throw error;
-        return {hit, chain: null};
-      }
-    }));
-    return {...data, items};
-  }, [term, page, retry]);
-  const result = useResource(term && !disabled ? load : null, 300);
+  const load = useCallback((signal: AbortSignal) => searchGeography(term, page, signal), [term, page, retry]);
+  const result = useResource(term && !disabled ? load : null, 300, 120000);
   return <div className="geo-search">
     <Field label={t('Search by name or code')}><input type="search" value={query} maxLength={120} disabled={disabled}
       onChange={event => {setQuery(event.target.value); setPage(1);}}/></Field>
     <small>{t('Search can select a new state or district.')}</small>
     {term && !disabled && (!result?.data ? <GeographicState error={result?.error} retry={() => setRetry(value => value + 1)}/> :
       !result.data.items.length ? <EmptyState>{t('No locations found.')}</EmptyState> : <>
-        <ul className="geo-results">{result.data.items.map(({hit, chain}) => <li key={`${hit.entity_type}-${hit.geo_id}`}>
-          {chain ? <Button onClick={() => {onChange(chain); setQuery('');}}>
-            {geoKinds.flatMap(kind => chain[kind] ? [display(chain[kind]!, locale)] : []).join(' / ')} · {hit.code}
-          </Button> : <span>{hit.name_en} · {hit.code} · {t('The location has no verified hierarchy.')}</span>}
-        </li>)}</ul>
+        <ul className="geo-results">{result.data.items.map(hit =>
+          <SearchHit key={hit.entity_type+'-'+hit.geo_id} hit={hit} onChoose={chain=>{onChange(chain);setQuery('');}}/>
+        )}</ul>
         <Pages data={result.data.pagination} onPage={setPage}/>
       </>)}
   </div>;
+}
+
+// Resolve each hierarchy independently. A slow locality must not hide a verified district.
+function SearchHit({hit, onChoose}: {
+  hit: Parameters<typeof resolveGeography>[0];
+  onChoose: (chain: GeographicSelection) => void;
+}) {
+  const {t,locale} = useAccountCopy();
+  const [attempt,retry] = useState(0);
+  const resolve = useCallback((signal: AbortSignal) => resolveGeography(hit, signal), [hit, attempt]);
+  const result = useResource(resolve, 0, 120000);
+  const chain = result?.data;
+  if (!chain) {
+    const error = result?.error;
+    const unresolved = error instanceof Error && (error.message === 'Unresolved geographic hierarchy' ||
+      (error instanceof ApiError && error.status === 404));
+    return <li>{hit.name_en} · {hit.code} · {unresolved ? t('The location has no verified hierarchy.') :
+      <GeographicState error={error} retry={()=>retry(n=>n+1)}/>}</li>;
+  }
+  return <li><Button onClick={() => onChoose(chain)}>
+    {geoKinds.flatMap(kind => chain[kind] ? [display(chain[kind]!, locale)] : []).join(' / ')} · {hit.code}
+  </Button></li>;
 }
 
 function ReferenceList({title, route, responseKey, fields}: {title: string; route: string; responseKey: string; fields: string[]}) {
@@ -142,7 +150,7 @@ export default function GeographicSelector({value, onChange, legend, disabled = 
   const country = useId();
   const scope = useResource(readScope)?.data?.geography?.scope;
   const scopeNote = scope==='operator_supplied'
-    ? {en:'Reference locations only. Officer coverage depends on local assignments.',hi:'यह सूची स्थानों के लिए है। अधिकारी की उपलब्धता स्थानीय नियुक्ति पर निर्भर है।',mr:'ही ठिकाणांची संदर्भ सूची आहे. अधिकारी उपलब्धता स्थानिक नेमणुकीवर अवलंबून आहे.'}
+    ? {en:'Select a location across India. This demo has no confirmed officer assignment outside its sample Nanded jurisdiction.',hi:'भारत में कोई भी स्थान चुनें। नांदेड़ के नमूना क्षेत्र के बाहर अधिकारी की नियुक्ति की पुष्टि नहीं है।',mr:'भारतातील ठिकाण निवडा. नांदेडच्या नमुना क्षेत्राबाहेर अधिकारी नेमणुकीची पुष्टी नाही.'}
     : scope==='synthetic_nanded_district_demonstration'
     ? {en:'This demo uses sample locations in Nanded district.',hi:'इस डेमो में नांदेड़ जिले के नमूना स्थान हैं।',mr:'या प्रात्यक्षिकात नांदेड जिल्ह्यातील नमुना ठिकाणे आहेत.'}
     : null;

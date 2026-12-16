@@ -14,6 +14,7 @@ type Props = {
  *  No audio is stored in IndexedDB/localStorage. No auto-submission. */
 export default function VoiceRecorder({locale, onTranscript, disabled = false}: Props) {
   const t = copy(locale);
+  const [requesting,setRequesting]=useState(false);
   const [recording, setRecording] = useState(false);
   const [duration,setDuration] = useState(0);
   const [detected,setDetected] = useState('');
@@ -68,7 +69,24 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
     setConsent(false);
   }
 
+  function cancelRecording() {
+    const recorder=rec.current;
+    if(recorder){
+      recorder.ondataavailable=null;
+      recorder.onstop=null;
+      if(recorder.state!=='inactive') recorder.stop();
+    }
+    rec.current=null;
+    stream.current?.getTracks().forEach(track=>track.stop());
+    stream.current=null;
+    chunks.current=[];
+    setRecording(false);
+    clearAudio();
+  }
+
   async function start() {
+    if(requesting||recording)return;
+    setRequesting(true);
     setError('');
     setMessage('');
     setTranscript('');
@@ -102,8 +120,12 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
       r.start();
       setRecording(true);
     } catch {
+      stream.current?.getTracks().forEach(track=>track.stop());
+      stream.current=null;
       setError(t.voice_unavailable);
       setRecording(false);
+    } finally {
+      if(active.current)setRequesting(false);
     }
   }
 
@@ -193,9 +215,12 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
           <p className="micro">{t.voice_preview}</p>
         </div>
         <div style={{display: 'flex', gap: 8, flexWrap: 'wrap'}}>
-          <button type="button" className="button small secondary" onClick={recording ? stop : start} disabled={busy || disabled}>
+          <button type="button" className="button small secondary" onClick={recording ? stop : start} disabled={requesting || busy || disabled}>
             {recording ? <><Square size={15} aria-hidden="true"/> {t.voice_stop}</> : <><Mic size={15} aria-hidden="true"/> {t.voice_record}</>}
           </button>
+          {recording && <button type="button" className="button small secondary" onClick={cancelRecording}>
+            {{en:'Cancel recording',hi:'रिकॉर्डिंग रद्द करें',mr:'रेकॉर्डिंग रद्द करा'}[locale]}
+          </button>}
           {audioBlob && !recording && (
             <button type="button" className="button small secondary" onClick={clearAudio} disabled={busy || disabled}>
               {t.voice_clear}

@@ -14,7 +14,7 @@ export default function AccountGate({role, children}: {
   role?: AccountRole; children: (token: string, user: Account, expire: () => void) => ReactNode;
 }) {
   const {t,locale} = useAccountCopy();
-  const path=usePathname();
+  const path=usePathname()||'/citizen/dashboard';
   const login=role?'/login?portal='+(role==='regional_admin'?'admin':role)+(role==='citizen'?'&next='+encodeURIComponent(path):''):'/portals';
   const [token, setToken] = useState<string>();
   const [expired, setExpired] = useState(false);

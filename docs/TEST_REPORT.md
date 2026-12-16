@@ -1,5 +1,7 @@
 # NIVARAN AI Fresh Regression Report
 
+See the [December review](../reports/product-completion/sprint/REVIEW.md) for the current route, interaction and acceptance evidence. Earlier results below describe their own checkpoints.
+
 ## Latest isolated four-portal acceptance — 9 December 2026
 
 Command: `.\scripts\run_v4_acceptance.ps1 -RestoreStandardRuntime`

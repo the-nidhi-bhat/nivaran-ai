@@ -35,7 +35,7 @@ function JurisdictionLabel({summary}: {summary: RegionalSummary}) {
   const {t, locale} = useAdminCopy();
   const key = [...scopeKeys].reverse().find(field => summary.jurisdiction?.[field]);
   const code = key ? summary.jurisdiction?.[key] : undefined;
-  const reference = useAdminData<{name_en?: string; name_local?: string}>(key && code ? '/geography/' + layer[key] + '/' + encodeURIComponent(code) : null);
+  const reference = useAdminData<{name_en?: string; name_local?: string}>(key && code && code !== 'NANDED-DEMO' ? '/geography/' + layer[key] + '/' + encodeURIComponent(code) : null);
   const row = reference.result?.data;
   const name = locale === 'en' ? row?.name_en : row?.name_local || row?.name_en;
   return <>{name && name + ' · '}{scopeText(summary.jurisdiction) || t('Jurisdiction')}</>;

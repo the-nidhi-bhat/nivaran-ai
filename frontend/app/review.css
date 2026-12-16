@@ -1,0 +1,110 @@
+/* Architectural photographs sit behind a stationary reading plane. */
+.civic-gallery{position:absolute;inset:0;overflow:hidden;touch-action:pan-y pinch-zoom;isolation:isolate;background:#0d2843}
+.gallery-strip,.gallery-strip>div{position:absolute;inset:0}
+.gallery-strip{display:flex;transition:transform 950ms cubic-bezier(.65,0,.22,1)}
+.gallery-strip>div{position:relative;flex:0 0 100%;overflow:hidden}
+body .civic-gallery .gallery-strip img{display:block;object-fit:cover;object-position:center 48%;animation:none;z-index:0;border-radius:0;margin:0;height:100%;width:100%}
+.civic-gallery:after{position:absolute;inset:0;content:"";background:linear-gradient(90deg,#051f37fa 2%,#082742de 33%,#08274285 57%,transparent 85%),linear-gradient(transparent 54%,#071c32a8);pointer-events:none}
+.civic-home .public-hero:after{display:none}
+.civic-home .public-hero{padding-block:clamp(3rem,5.8vw,6rem) 6rem}
+.civic-home .public-hero .public-wrap{position:relative;pointer-events:none}
+.civic-home .public-hero .public-wrap a{pointer-events:auto}
+body .v4.civic-home .public-hero h1{font-weight:500;line-height:1.11;letter-spacing:-.033em;font-size:clamp(2.65rem,5.25vw,5rem)}
+body .v4.civic-home .public-hero h1 em{font-weight:400}
+.civic-home .public-hero .public-intro{font-size:clamp(1rem,1.26vw,1.19rem);line-height:1.62;max-width:43ch}
+.gallery-tools{position:absolute;z-index:1;right:max(4vw,calc((100vw - 75rem)/2));bottom:1.65rem;display:flex;align-items:center;gap:1rem;color:white}
+.gallery-tools>span,.gallery-tools>div{display:flex;align-items:center;gap:.3rem;background:#051c33dc;padding:.35rem .7rem;border-radius:100px;font-size:.83rem}
+.gallery-tools>div{padding:3px;gap:0;border:1px solid #ffffff50}
+body .gallery-tools button{display:grid;place-items:center;min-width:0;width:38px;height:38px;min-height:38px;color:white;background:none;border:0;border-radius:50%;padding:0;cursor:pointer}
+.gallery-tools button svg{width:17px}
+body .gallery-tools button:is(:hover,:focus-visible){background:#ffffff35;outline-color:white}
+body .gallery-tools .gallery-dot{width:24px;border-radius:2px}
+.gallery-dot:before{content:"";width:7px;height:7px;border-radius:10px;background:#b8c8d7;transition:width .25s}
+.gallery-dot[aria-current=true]:before{width:20px;background:#ffd299}
+body .gallery-panel{position:relative;inset:auto;min-height:20rem;aspect-ratio:1.18;border-radius:16px;box-shadow:0 15px 36px #0825401f}
+.gallery-panel:after{background:linear-gradient(transparent 45%,#061f39be)}
+.gallery-panel .gallery-tools{inset:auto 1rem 1rem;align-items:start;flex-direction:column;gap:.4rem}
+html[data-easy=true] .civic-gallery{display:none}
+body .account-shell .account-entry{gap:clamp(1.5rem,4vw,4rem);padding-block:clamp(1.5rem,4vw,4rem)}
+.account-shell .account-entry .account-heading{padding:0}
+.account-shell .account-entry .account-heading p{margin-bottom:1.4rem}
+body .account-shell .account-heading h1:lang(en){font:500 clamp(2.3rem,4vw,3.65rem)/1.1 Georgia,serif;letter-spacing:-.035em}
+body .account-shell .account-main>.v4-card{border:1px solid #cad9e4;box-shadow:0 12px 42px #152f480d}
+body .account-shell .account-nav,body .citizen-brand{background:#092943}
+body .account-shell .account-utility,body .citizen-tools{background:#113959}
+body .v4 .demo-box{border-left:4px solid #24816c;background:#f0f8f5;border-radius:8px}
+.role-card{display:flex;flex-direction:column;border:1px solid #cfdae4;border-radius:16px;background:white;box-shadow:0 5px 24px #0a25480a;overflow:hidden}
+.role-card:nth-child(1){--tone:#126754}
+.role-card:nth-child(2){--tone:#154e8c}
+.role-card:nth-child(3){--tone:#754114}
+.role-card:nth-child(4){--tone:#514883}
+.role-page .portal-picker .role-card a{border:none;flex:1;border-radius:0;transform:none}
+.role-page .portal-picker .role-card a svg:first-child{color:var(--tone);background:color-mix(in srgb,var(--tone) 9%,white)}
+.role-card button{margin:0 1.2rem 1.2rem;display:flex;align-items:center;justify-content:center;gap:1rem;border:none;background:var(--tone);padding:.8rem;border-radius:9px;color:white;font-weight:650}
+.role-page .portal-picker .role-card button svg:last-child{margin:0;padding:0;width:1.25rem;height:1.25rem;background:transparent;color:inherit;flex:none}
+.role-card button:hover{filter:brightness(1.15)}
+.role-card:focus-within{outline:2px solid var(--tone);outline-offset:4px}
+body .service-header .service-tools :is(select,button),body .service-access a{border-radius:2rem}
+body .service-header .service-brand svg{border-radius:11px}
+body .service-header .service-links a{position:relative;font-weight:550}
+body :is(.service-header,.account-shell,.citizen-shell) .skip-content:not(:focus){position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden;padding:0}
+body .v4 :is(.v4-card,.v4-table,dialog,.v4-alert){border-radius:13px}
+body .v4 :is(button,a,summary,input,textarea,select):focus-visible{outline:3px solid #1976be;outline-offset:3px;box-shadow:0 0 0 3px white}
+body .v4 .v4-table th{background:#e9f0f6;color:#1c3a56;font-weight:650;letter-spacing:.01em}
+body .v4 .v4-table td{padding-block:.92rem;vertical-align:top}
+body .v4 .v4-table tbody tr:focus-within{background:#eaf5ff}
+body .v4 .v4-field :is(input,select,textarea):focus{border-color:#225e96;box-shadow:0 0 0 4px #1669ab18}
+body :is(button,a)[aria-expanded=true]:not(.service-menu){box-shadow:inset 0 -3px #d39339}
+body .v4 dialog{box-shadow:0 22px 75px #01142840;max-height:90dvh;overflow:auto}
+body .v4 dialog::backdrop{background:#061c3296}
+body .v4 :is(.v4-button,.public-shortcut,.admin-metric,.citizen-nav a,.role-card){transition:transform .18s,background .2s,box-shadow .2s}
+@media(hover:hover){body .v4 .v4-button:enabled:hover,.role-card:hover{transform:translateY(-2px);box-shadow:0 8px 20px #163a5b1c}}
+body .citizen-heading{background:linear-gradient(110deg,#053e43,#0d675e);border-radius:16px}
+body .citizen-shell{--v4-blue:#0d615c;--v4-navy:#073f45}
+body .citizen-shell .citizen-nav a[aria-current=page]{background:#def1ea;color:#064c44;box-shadow:inset 0 -3px #1a796c}
+body .citizen-shell .action-desk{background:#f0faf6;border-color:#bfded4}
+body .citizen-shell .citizen-list>li{padding-block:1rem}
+body .admin-shell:not(.auditor-shell) .admin-sidebar{background:#172746}
+body .admin-shell:not(.auditor-shell) .admin-metrics .admin-metric:nth-child(odd){background:#eef1fb}
+body .admin-shell:not(.auditor-shell) .admin-metric strong:not(.admin-unknown){color:#374d90}
+body .auditor-shell .admin-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))}
+body .auditor-shell code{font-family:Consolas,monospace;background:#e6f3f1;color:#103f48;padding:.18rem .4rem;border-radius:5px}
+body .v4 .command-sidebar{background:#0c2946}
+body .v4 .command-metrics .command-metric{border-bottom:3px solid #337da7}
+body .v4 .command-metrics .command-metric:nth-child(2){border-color:#c88738}
+body .v4 .command-metrics .command-metric:nth-child(3){border-color:#458371}
+body .v4 .command-metrics .command-metric:nth-child(4){border-color:#885064}
+@media(min-width:950px){
+ .info-page.public-page{display:grid;grid-template-columns:1.1fr 1fr;align-items:stretch}
+ body .info-page .info-hero{border-radius:16px 0 0 16px;display:flex;flex-direction:column;justify-content:center;margin:0}
+ body .info-page>.field-photo{margin:0;border-radius:0 16px 16px 0}
+ body .info-page>.field-photo img{height:100%;min-height:22rem}
+ .info-page>:nth-child(n+3){grid-column:1/-1}
+ .citizen-shell-content:has(#pending){display:grid;grid-template-columns:1.45fr 1fr;gap:1.2rem}
+ .citizen-shell-content:has(#pending)>*{grid-column:1/-1;min-width:0}
+ .citizen-shell-content:has(#pending)>:is([aria-labelledby=recent],[aria-labelledby=drafts],[aria-labelledby=notifications],[aria-labelledby=residence]){grid-column:auto;margin:0}
+ .account-entry .account-heading{position:sticky;top:1.5rem}
+}
+@media(max-width:949px){
+ .gallery-panel{min-height:0!important;aspect-ratio:3/1!important}
+ .gallery-panel .gallery-tools>span{display:none}
+ .account-entry .account-heading p{margin-bottom:.75rem}
+}
+@media(max-width:760px){
+ .civic-gallery:after{background:linear-gradient(90deg,#071d37e8,#071d3796)}
+ .gallery-tools{bottom:.8rem;left:5%;right:auto;gap:.25rem;align-items:start;flex-direction:column}
+ .civic-home .public-hero{padding-bottom:7.5rem}
+ .civic-home .public-hero .public-wrap{width:90%}
+ .gallery-panel .gallery-tools{bottom:.5rem;left:.5rem}
+ .gallery-panel:after{background:transparent}
+ .info-page .info-hero{padding:1.4rem}
+ .role-page .portal-picker{grid-template-columns:1fr}
+}
+body .v4:where(:lang(hi),:lang(mr)) :is(h1,h2,h3,strong,button,a,label,select){letter-spacing:normal;line-height:1.55}
+body .v4.civic-home .public-hero h1:not(:lang(en)){letter-spacing:0;line-height:1.38;font-size:clamp(2rem,4.5vw,4rem)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+body .public-page #verification{max-width:none;padding:clamp(1.25rem,4vw,3rem);border-radius:1.4rem;background:linear-gradient(105deg,#e4f4ef 35%,#e8effb);border-left:5px solid #187164}
+body .public-page #verification h1{font-size:clamp(1.85rem,4vw,3rem);line-height:1.25;margin-block:.5rem;color:#102f46}
+body .public-page #verification p{max-width:56ch}
+body .public-page #verification+section{padding:clamp(1rem,3vw,2.5rem);box-shadow:0 12px 36px #102f460d}

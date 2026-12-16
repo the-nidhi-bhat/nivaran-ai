@@ -1,5 +1,6 @@
 'use client';
 
+import {portalFetch} from '@/lib/api';
 import Link from 'next/link';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {
@@ -44,6 +45,10 @@ async function jurisdictionLabel(scope: Scope, signal: AbortSignal) {
   const places = await Promise.all(geographyLevels.map(async ([key, path]) => {
     const code = scope[key];
     if (!code) return null;
+    // Synthetic operational scope is separate from the national reference codes.
+    if (key === 'district_code' && code === 'NANDED-DEMO') {
+      return {code, names:{name_en:'Nanded (demo)', name_local:'नांदेड (डेमो)'}};
+    }
     const names = await request<{name_en: string; name_local?: string}>(`/geography/${path}/${encodeURIComponent(code)}`, {signal}).catch(() => null);
     return {code, names};
   }));
@@ -142,7 +147,7 @@ export default function OfficerCommandCenter() {
     setSigningOut(true);
     setLogoutError(false);
     try {
-      const response = await fetch(API + '/api/auth/logout', {method: 'POST', headers: {Authorization: `Bearer ${token}`}, cache: 'no-store', signal: AbortSignal.timeout(15000)});
+      const response = await portalFetch(API + '/api/auth/logout', {method: 'POST', headers: {Authorization: `Bearer ${token}`}, cache: 'no-store', signal: AbortSignal.timeout(15000)});
       if (!response.ok && response.status !== 401) throw new ApiError('Logout failed', response.status);
       expire();
       window.location.replace('/login');

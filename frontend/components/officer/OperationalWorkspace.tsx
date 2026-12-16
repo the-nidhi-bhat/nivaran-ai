@@ -1,5 +1,6 @@
 'use client';
 
+import {portalFetch} from '@/lib/api';
 import {useCallback, useRef, useState, type ReactNode} from 'react';
 import {Alert, Badge, Button, Card, EmptyState, Field, Skeleton} from '@/components/design-system/Primitives';
 import {API, ApiError, type Department, type OfficerCase} from '@/lib/api';
@@ -119,7 +120,7 @@ export default function OperationalWorkspace({section, token, user, list, select
     setBusy(true);
     setMessage(undefined);
     try {
-      const response = await fetch(API + action.path, {method: 'POST', cache: 'no-store', headers: {
+      const response = await portalFetch(API + action.path, {method: 'POST', cache: 'no-store', headers: {
         Authorization: `Bearer ${token}`, ...(body instanceof FormData ? {} : {'Content-Type': 'application/json'}),
       }, body: body instanceof FormData ? body : JSON.stringify(body), signal: AbortSignal.timeout(30000)});
       if (!response.ok) {

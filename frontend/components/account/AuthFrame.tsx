@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
+import CivicGallery from '@/components/shared/CivicGallery';
 import {Eye, EyeOff, ShieldCheck} from 'lucide-react';
 import {useId, useRef, useState, type ComponentProps, type ReactNode} from 'react';
 import {Alert, Button, Field} from '@/components/design-system/Primitives';
@@ -32,7 +32,7 @@ export default function AuthFrame({title, children, wide = false}: {title: strin
         <small>{t('Hackathon prototype · VOX4RA')}</small>
         <h1>{t(title)}</h1>
         {entry && <><p>{guide[locale]}</p>
-          <Image alt="" src="/civic/parliament.webp" width={1920} height={1080} sizes="(min-width: 1024px) 460px, 1px" priority/>
+          <CivicGallery compact/>
         </>}
       </div>
       {children}

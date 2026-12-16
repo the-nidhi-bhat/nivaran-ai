@@ -253,11 +253,11 @@
     "route": "/citizen",
     "files": "frontend/app/citizen/page.tsx + app/citizen/dashboard/page.tsx + app/track/page.tsx",
     "mechanism": "MediaRecorder and transcription",
-    "implementation": "PARTIALLY IMPLEMENTED",
-    "verification": "PARTIALLY IMPLEMENTED",
+    "implementation": "Implemented",
+    "verification": "IMPLEMENTED BUT UNVERIFIED",
     "procedure": "Record, stop and recover manual input",
-    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/citizen-preview + reports/product-completion/enrich/scope.log",
-    "blocker": "Recording with a synthetic input and fallback passed. The local health endpoint reports manual_text_fallback and dependency_available=false. Physical input and editable speech output are unverified."
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/citizen-preview + reports/product-completion/enrich/scope.log + reports/product-completion/sprint/REVIEW.md",
+    "blocker": "English Web Audio recording, cancel, real faster-whisper transcription and editable transfer passed. Hindi and Marathi synthetic speech returned word errors. Physical capture and human speech quality are unverified."
   },
   {
     "ID": "C4",
@@ -750,8 +750,8 @@
     "implementation": "PARTIALLY IMPLEMENTED",
     "verification": "PARTIALLY IMPLEMENTED",
     "procedure": "Compare heading styles after navigation and refresh",
-    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet",
-    "blocker": "Common palette and hierarchy inspected across routes. Complete comparison of every role-specific and conditional state is outstanding."
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet + reports/product-completion/sprint/REVIEW.md",
+    "blocker": "All 21 routes and 39 staff sections reviewed. Conditional record states remain incomplete."
   },
   {
     "ID": "G2",
@@ -763,8 +763,8 @@
     "implementation": "PARTIALLY IMPLEMENTED",
     "verification": "PARTIALLY IMPLEMENTED",
     "procedure": "Inspect three dashboard languages",
-    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet",
-    "blocker": "Main headings passed the three-language sweep. Independent translation review and all dynamic messages remain unverified."
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet + reports/product-completion/sprint/REVIEW.md",
+    "blocker": "189 route, locale and width checks plus 117 staff section captures. Complete translated validation and accessible name review remains open."
   },
   {
     "ID": "G3",
@@ -776,8 +776,8 @@
     "implementation": "Implemented",
     "verification": "IMPLEMENTED BUT UNVERIFIED",
     "procedure": "Compare image animation with motion preferences",
-    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log",
-    "blocker": "Motion preference tested. Hover, pressed and transition quality not verified for every component."
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/sprint/REVIEW.md",
+    "blocker": "Autoplay, pause, resume, swipe, keyboard selection and wraparound passed on three routes. Conditional transitions across all workspaces remain unverified."
   },
   {
     "ID": "G4",
@@ -789,8 +789,8 @@
     "implementation": "Implemented",
     "verification": "IMPLEMENTED BUT UNVERIFIED",
     "procedure": "Check cascading geography, pagination and reset",
-    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/phase1",
-    "blocker": "Geography, queue filters and staff selectors exercised. Coverage of every dependent option is incomplete."
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/phase1 + reports/product-completion/sprint/REVIEW.md",
+    "blocker": "National registration, geographic chains in three regions and grievance preparation passed. Empty search, recovery, PIN and village mapping passed. Comprehensive combinations remain open."
   },
   {
     "ID": "G5",
@@ -802,8 +802,8 @@
     "implementation": "Implemented",
     "verification": "IMPLEMENTED BUT UNVERIFIED",
     "procedure": "Operate menus, Escape and toggles",
-    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility",
-    "blocker": "Menus, consent and Easy Mode tested. Not all combinations across every portal."
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/sprint/REVIEW.md",
+    "blocker": "All 39 staff sidebar entries selected with Enter. Cross-portal toggle combinations remain incomplete."
   },
   {
     "ID": "G6",
@@ -867,8 +867,8 @@
     "implementation": "Implemented",
     "verification": "IMPLEMENTED BUT UNVERIFIED",
     "procedure": "Use Enter, Escape and focus restoration with axe checks",
-    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet + reports/product-completion/enrich/key.log",
-    "blocker": "Keyboard journeys, Escape and axe checks passed. Full keyboard-only coverage remains outstanding."
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet + reports/product-completion/enrich/key.log + reports/product-completion/sprint/REVIEW.md",
+    "blocker": "Staff sidebar activation, public skip links, Escape and focus restoration passed. Some controls have no keyboard-only proof."
   },
   {
     "ID": "G11",
@@ -893,7 +893,7 @@
     "implementation": "Implemented",
     "verification": "IMPLEMENTED BUT UNVERIFIED",
     "procedure": "Compare available metrics to real API and inspect source inventory",
-    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility",
-    "blocker": "No invented statistics were added. The static inventory is not proof of every control state."
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/sprint/REVIEW.md",
+    "blocker": "200 groups with mapped interaction evidence out of 427 source groups. Refer to the sprint ledger for unmapped and unlinked groups."
   }
 ]

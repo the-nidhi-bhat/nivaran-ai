@@ -45,6 +45,7 @@ export function withinScope(parent: Scope, child: Scope) {
   return scopeKeys.some(key => Boolean(child[key])) && scopeKeys.every(key => !parent[key] || parent[key] === child[key]);
 }
 export function adminGet<T>(token: string, path: string, signal: AbortSignal) {
+  if (path.startsWith('/geography/')) return request<T>(path, {signal});
   return request<T>(path, {signal, headers: {Authorization: `Bearer ${token}`}});
 }
 export function adminWrite<T>(token: string, path: string, method: 'POST' | 'PATCH' | 'DELETE', body?: object) {

@@ -1,5 +1,6 @@
 'use client';
 
+import {portalFetch} from '@/lib/api';
 import {useEffect, useRef, useState} from 'react';
 import {Check, CheckCheck, Circle, Clock, History, LockKeyhole, RotateCcw, Search, ShieldCheck} from 'lucide-react';
 import {API, ApiError, jsonRequest, request, type Department} from '@/lib/api';
@@ -108,7 +109,7 @@ export default function Track() {
     const account = getSessionToken();
     if (!account) return;
     try {
-      const response = await fetch(API + '/api/private-evidence/' + encodeURIComponent(file.evidence_id)
+      const response = await portalFetch(API + '/api/private-evidence/' + encodeURIComponent(file.evidence_id)
         + '/versions/' + file.version + '?download=true', {
         headers: {Authorization: 'Bearer ' + account}, cache: 'no-store', signal: AbortSignal.timeout(30000),
       });

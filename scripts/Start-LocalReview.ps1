@@ -1,5 +1,5 @@
 # Run from the project root in Windows PowerShell. No account changes or seeding.
-param([switch]$National)
+param([switch]$National,[switch]$LocalDemo,[switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
 $env:NEXT_TELEMETRY_DISABLED='1'
 $env:DO_NOT_TRACK='1'
@@ -39,10 +39,23 @@ function Wait-ReviewPage($address) {
     }
     throw "No response from $address"
 }
+$entry='app.main:app'
+$env:NIVARAN_LOCAL_DEMO=$null
+$env:NIVARAN_REVIEW_KEY=$null
+if ($LocalDemo) {
+    if ($env:NODE_ENV -eq 'production') { throw 'Local review disabled in production.' }
+    $env:NODE_ENV='development'
+    $env:NIVARAN_LOCAL_DEMO='1'
+    $env:NIVARAN_REVIEW_KEY=[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')
+    $entry='scripts.local_review:app'
+}
+$env:LANGFUSE_PUBLIC_KEY=$null
+$env:LANGFUSE_SECRET_KEY=$null
+$env:NIVARAN_OTLP_ENDPOINT=$null
 $api=$null
 $ui=$null
 try {
-    $api=Start-Process -PassThru -WindowStyle Hidden -WorkingDirectory $root -FilePath $python -ArgumentList '-m uvicorn app.main:app --host 127.0.0.1 --port 8320 --no-access-log' -RedirectStandardError "$logs/review-api.log"
+    $api=Start-Process -PassThru -WindowStyle Hidden -WorkingDirectory $root -FilePath $python -ArgumentList "-m uvicorn $entry --host 127.0.0.1 --port 8320 --no-proxy-headers --no-access-log" -RedirectStandardError "$logs/review-api.log"
     $ui=Start-Process -PassThru -WindowStyle Hidden -WorkingDirectory $web -FilePath node.exe -ArgumentList 'node_modules/next/dist/bin/next dev -H 127.0.0.1 -p 3320' -RedirectStandardError "$logs/review-web.log" -RedirectStandardOutput "$logs/review-next.log"
     Wait-ReviewPage 'http://127.0.0.1:8320/health'
     if ($National -and (Invoke-RestMethod 'http://127.0.0.1:8320/health').geography.scope -ne 'operator_supplied') {
@@ -55,7 +68,7 @@ try {
         "${env:ProgramFiles(x86)}\BraveSoftware\Brave-Browser\Application\brave.exe"
         "$env:USERPROFILE\AppData\Local\BraveSoftware\Brave-Browser\Application\brave.exe"
     ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if ($brave) {
+    if ($NoBrowser) { Write-Host "Headless review ready." } elseif ($brave) {
         try { Start-Process -FilePath $brave -ArgumentList $url -WindowStyle Normal }
         catch { Write-Warning "Open $url in Brave. The servers are still running." }
     } else { Write-Warning "Brave not found. Open $url in Brave manually." }

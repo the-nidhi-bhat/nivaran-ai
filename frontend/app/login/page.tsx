@@ -31,9 +31,8 @@ export default function LoginPage() {
       {portal && key !== 'citizen' ? <p>{t('Citizen accounts are self-service. Staff accounts are provisioned by authorized administrators.')}</p> :
       <p>{t('Use your citizen account or credentials issued by your organization.')}</p>}
       {demo && portal && <aside className="demo-box">
-        <p>{l('On the demo laptop, open Demo-Access.cmd and select this role.','डेमो लैपटॉप पर Demo-Access.cmd खोलें और यह भूमिका चुनें।','डेमो लॅपटॉपवर Demo-Access.cmd उघडा आणि ही भूमिका निवडा.')}</p>
-        <strong>{l('Nanded demo','नांदेड डेमो','नांदेड डेमो')} · {names[portal[0]]}</strong>
-        <p>{l('Use the password provided by your demo host. Only enter synthetic details.','प्रदर्शक से मिला पासवर्ड डालें। केवल काल्पनिक विवरण भरें।','प्रात्यक्षिक देणाऱ्याकडून मिळालेला पासवर्ड वापरा. फक्त काल्पनिक माहिती भरा.')}</p>
+        <Link href="/portals">{l('Explore Demo','डेमो देखें','डेमो पाहा')} →</Link>
+        <strong>{names[portal[0]]}</strong>
         <Button type="button" disabled={action.busy} onClick={event=>{
           setIdentifier(names[portal[0]]);
           const password=event.currentTarget.closest('.role-login')?.querySelector<HTMLInputElement>('input[name=password]');

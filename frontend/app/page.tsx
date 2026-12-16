@@ -1,9 +1,10 @@
 'use client';
 
+import CivicGallery from '@/components/shared/CivicGallery';
 import Link from 'next/link';
 import {CivicPhoto,CivicResources} from '@/components/shared/CivicResources';
 import Image from 'next/image';
-import {ArrowRight,ArrowUpRight,FilePenLine,FolderSearch,ShieldCheck,HandHelping,MapPin,Languages,WifiOff} from 'lucide-react';
+import {ArrowRight,ArrowUpRight,FilePenLine,FolderSearch,ShieldCheck,HandHelping,Languages,WifiOff} from 'lucide-react';
 import EasyModeHome from '@/components/citizen/EasyModeHome';
 import {useCitizenPortalCopy} from '@/components/citizen/portal-copy';
 import {capabilities,localized,steps,words} from './home-copy';
@@ -20,7 +21,7 @@ export default function Home() {
   const l = (en:string,hi:string,mr:string)=>local([en,hi,mr]);
   return <main id="main-content" className="v4 public-page civic-home" lang={locale}>
     <section className="public-hero">
-      <Image src="/civic/parliament.webp" fill priority sizes="100vw" alt="" />
+      <CivicGallery/>
       <div className="public-wrap">
         <div className="eyeline">{l('Independent civic prototype','स्वतंत्र नागरिक प्रोटोटाइप','स्वतंत्र नागरी प्रोटोटाइप')}</div>
         <h1>{l('Report. Resolve.','शिकायत करें। हल पाएँ।','तक्रार करा. उपाय मिळवा.')} <em>{l('Verify.','सत्यापित करें।','पडताळा.')}</em></h1>
@@ -31,7 +32,6 @@ export default function Home() {
         </div>
         <Link className="demo-entry" href="/portals">{l('Explore the four-role demo','चार भूमिकाओं का डेमो देखें','चार भूमिकांचा डेमो पाहा')} <ArrowUpRight size={16}/></Link>
       </div>
-      <small className="photo-credit"><MapPin size={14}/>{l('Parliament complex, New Delhi','संसद परिसर, नई दिल्ली','संसद परिसर, नवी दिल्ली')}</small>
     </section>
     <section id="services" className="public-wrap citizen-services">
       <h2>{local(words.services)}</h2>

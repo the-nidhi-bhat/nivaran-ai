@@ -47,13 +47,13 @@ delete process.env.DEMO_ACCOUNTS;
     await expect(input).toHaveValue('Synthetic local road issue');
   }
   console.log('Keyboard entry, focus, refresh, return from dashboard and edited description passed');
-  await p.screenshot({path:'../reports/product-completion/enrich/key-entry.png'});
+  await p.screenshot({path:'../reports/product-completion/sprint/key-entry.png'});
   const ended=await p.evaluate(async()=>{
     const response=await fetch('http://127.0.0.1:8320/api/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+sessionStorage.getItem('nivaran_access_token')}});
     sessionStorage.setItem('nivaran_access_token_expiry',String(Date.now()-1000));return response.ok;
   });
   expect(ended).toBeTruthy();await guest.waitFor();await expect(input).toHaveCount(0);
-  await p.screenshot({path:'../reports/product-completion/enrich/key-expired.png'});
+  await p.screenshot({path:'../reports/product-completion/sprint/key-expired.png'});
   await login();
   await p.getByRole('button',{name:'Sign out'}).press('Enter');
   await p.waitForURL('/login');
