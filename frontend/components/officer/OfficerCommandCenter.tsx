@@ -126,6 +126,21 @@ export default function OfficerCommandCenter() {
   const retryCase = useCallback((signal: AbortSignal) => loadCase(signal), [loadCase, previewRetry]);
   const detail = useCommandData(canAccess && selectedId ? retryCase : null, expire);
 
+  useEffect(() => {
+    const dismiss = (event: Event) => {
+      const target = event.target;
+      document.querySelectorAll<HTMLDetailsElement>('.command-top-nav details[open], details.command-accessibility[open]').forEach(menu => {
+        if (target instanceof Node && !menu.contains(target)) menu.open = false;
+      });
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, []);
+
   function navigate(id: string) {
     if (window.location.hash !== `#${id}`) window.history.pushState(null, '', `#${id}`);
     setSection(id);
@@ -207,7 +222,12 @@ export default function OfficerCommandCenter() {
     <header>
       <div className="command-utility">
         <div>
-          <details className="command-accessibility">
+          <details className="command-accessibility" onKeyDown={event=>{
+            if(event.key==='Escape'){
+              event.currentTarget.open=false;
+              event.currentTarget.querySelector('summary')?.focus();
+            }
+          }}>
             <summary><Accessibility size={17} aria-hidden="true"/><span>{t('Accessibility')}</span></summary>
             <div>
               <Link href="/help#accessibility">{t('Accessibility')}</Link>

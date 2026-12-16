@@ -164,12 +164,6 @@ control	components/account/AuthFrame.tsx	26	Link	/admin /auditor /citizen /login
 control	components/account/AuthFrame.tsx	27	Link	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	href="/help"	UI-141
 control	components/account/AuthFrame.tsx	47	input	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	type={visible ? 'text' : 'password'}	UI-142
 control	components/account/AuthFrame.tsx	48	Button	/admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	aria-label={t(visible ? 'Hide password' : 'Show password')}	UI-143
-control	components/account/StaffPortal.tsx	30	Link	unlinked	href="/account/security"	UI-144
-control	components/account/StaffPortal.tsx	31	Link	unlinked	href="/account/staff"	UI-145
-control	components/account/StaffPortal.tsx	32	Button	unlinked	{t('Sign out')}	UI-146
-control	components/account/StaffPortal.tsx	38	Button	unlinked	{t('Refresh dashboard')}	UI-147
-api	components/account/StaffPortal.tsx	14	/api/admin/dashboard	unlinked	literal or prefix	-
-api	components/account/StaffPortal.tsx	15	/api/auditor/dashboard	unlinked	literal or prefix	-
 api	components/admin/api.ts	64	/api/admin/grievances	/admin /auditor	literal or prefix	-
 api	components/admin/api.ts	92	/api/officer/queue	/admin /auditor	literal or prefix	-
 control	components/admin/Governance.tsx	22	summary	/admin	{t('Manage staff')} · {staff.username}	UI-148
@@ -227,12 +221,12 @@ api	components/admin/Grievances.tsx	113	/api/admin/staff	/admin	literal or prefi
 api	components/admin/Grievances.tsx	125	/api/admin/grievances/	/admin	literal or prefix	-
 api	components/admin/Grievances.tsx	148	/api/officer/grievances/	/admin	literal or prefix	-
 api	components/admin/Grievances.tsx	149	/api/admin/departments	/admin	literal or prefix	-
-control	components/admin/Operations.tsx	36	Button	/admin	{t('Open incident')}	UI-184
-control	components/admin/Operations.tsx	38	Button	/admin	{t('Show incident candidates')}	UI-185
-control	components/admin/Operations.tsx	61	Button	/admin	{item.grievance_id}	UI-186
+control	components/admin/Operations.tsx	37	Button	/admin	{t('Open incident')}	UI-184
+control	components/admin/Operations.tsx	39	Button	/admin	{t('Show incident candidates')}	UI-185
+control	components/admin/Operations.tsx	62	Button	/admin	{item.grievance_id}	UI-186
 api	components/admin/Operations.tsx	16	/api/admin/departments	/admin	literal or prefix	-
 api	components/admin/Operations.tsx	26	/api/admin/incidents	/admin	literal or prefix	-
-api	components/admin/Operations.tsx	53	/api/admin/sla-alerts	/admin	literal or prefix	-
+api	components/admin/Operations.tsx	54	/api/admin/sla-alerts	/admin	literal or prefix	-
 control	components/admin/Overview.tsx	69	Button	/admin	{t('Review grievances')}	UI-187
 control	components/admin/Overview.tsx	70	Button	/admin	{t('Review deadline risks')}	UI-188
 control	components/admin/Overview.tsx	71	Button	/admin	{t('Review incidents')}	UI-189
@@ -316,7 +310,6 @@ control	components/citizen/EasyModeHome.tsx	7	Link	/	href="/track" aria-label={t
 control	components/citizen/EasyModeHome.tsx	8	Link	/	href="/track#verification"	UI-242
 control	components/citizen/EasyModeHome.tsx	9	Link	/	href="/help" aria-label={t.easy_help_label}	UI-243
 control	components/citizen/LanguageSwitcher.tsx	9	select	all	aria-label={t.choose_language}	UI-244
-control	components/citizen/SaathiConsent.tsx	3	input	unlinked	type="checkbox"	UI-245
 control	components/citizen/SaathiPanel.tsx	42	summary	/citizen	{t('Saathi Assisted Filing')}	UI-246
 control	components/citizen/SaathiPanel.tsx	48	Button	/citizen	{t('Retry')}	UI-247
 control	components/citizen/SaathiPanel.tsx	49	form	/citizen	<Field label={t('Helper account ID')}><input name="helper" type="number" min={1} required/></Field> <Field label={t('Minutes of c	UI-248
@@ -350,14 +343,15 @@ api	components/citizen/SetuOffline.tsx	21	/api/categories	/citizen/setu	literal 
 api	components/citizen/SetuOffline.tsx	201	/api/setu/drafts/	/citizen/setu	literal or prefix	-
 api	components/citizen/SetuOffline.tsx	235	/api/setu/sync	/citizen/setu	literal or prefix	-
 api	components/citizen/SetuOffline.tsx	265	/api/setu/drafts/	/citizen/setu	literal or prefix	-
-control	components/citizen/VoiceRecorder.tsx	218	button	/citizen	type="button"	UI-272
-control	components/citizen/VoiceRecorder.tsx	221	button	/citizen	type="button"	UI-273
-control	components/citizen/VoiceRecorder.tsx	225	button	/citizen	type="button"	UI-274
-control	components/citizen/VoiceRecorder.tsx	233	audio	/citizen	aria-label={t.voice_play_label}	UI-275
-control	components/citizen/VoiceRecorder.tsx	238	input	/citizen	type="checkbox"	UI-276
-control	components/citizen/VoiceRecorder.tsx	247	button	/citizen	type="button"	UI-277
-control	components/citizen/VoiceRecorder.tsx	272	textarea	/citizen	aria-label={t.voice_transcript_label}	UI-278
-control	components/citizen/VoiceRecorder.tsx	282	button	/citizen	type="button"	UI-279
+control	components/citizen/VoiceRecorder.tsx	198	button	/citizen	type="button"	UI-272
+control	components/citizen/VoiceRecorder.tsx	201	button	/citizen	type="button"	UI-273
+control	components/citizen/VoiceRecorder.tsx	205	button	/citizen	type="button"	UI-274
+control	components/citizen/VoiceRecorder.tsx	213	audio	/citizen	aria-label={t.voice_play_label}	UI-275
+control	components/citizen/VoiceRecorder.tsx	219	select	/citizen	<option value="en">English</option> <option value="hi">हिन्दी</option> <option value="mr">मराठी</option>	UI-428
+control	components/citizen/VoiceRecorder.tsx	226	input	/citizen	type="checkbox"	UI-276
+control	components/citizen/VoiceRecorder.tsx	235	button	/citizen	type="button"	UI-277
+control	components/citizen/VoiceRecorder.tsx	260	textarea	/citizen	aria-label={t.voice_transcript_label}	UI-278
+control	components/citizen/VoiceRecorder.tsx	270	button	/citizen	type="button"	UI-279
 control	components/design-system/Primitives.tsx	6	button	/admin /auditor /citizen /login /officer /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	type={type}	UI-280
 control	components/design-system/Primitives.tsx	53	Button	/admin /auditor /citizen /login /officer /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	{toggleContent}	UI-281
 control	components/geography/GeographicSelector.tsx	19	Button	/admin /citizen /register /account/staff /citizen/profile	{t('Previous')}	UI-282
@@ -374,23 +368,11 @@ control	components/geography/GeographicSelector.tsx	138	Button	/admin /citizen /
 control	components/geography/GeographicSelector.tsx	170	Button	/admin /citizen /register /account/staff /citizen/profile	{t('Clear location')}	UI-293
 control	components/geography/GeographicSelector.tsx	173	summary	/admin /citizen /register /account/staff /citizen/profile	{t('Select a location')}	UI-294
 control	components/geography/GeographicSelector.tsx	180	summary	/admin /citizen /register /account/staff /citizen/profile	{t('Find a location across India')}	UI-295
-control	components/officer/AuditTimeline.tsx	60	input	/admin /auditor /officer	placeholder="e.g. NIV-… or AUTO_CLOSE" type="search"	UI-296
-control	components/officer/AuditTimeline.tsx	63	button	/admin /auditor /officer	type="button"	UI-297
-control	components/officer/AuditTimeline.tsx	65	button	/admin /auditor /officer	type="button" title={canRefresh?t("Reload the audit trail"):t("Enter the demo officer key first")}	UI-298
-control	components/officer/AuditTimeline.tsx	80	button	/admin /auditor /officer	type="button"	UI-299
-control	components/officer/AuditTimeline.tsx	86	button	/admin /auditor /officer	type="button"	UI-299
-control	components/officer/CaseDetail.tsx	73	button	unlinked	type="button"	UI-300
-control	components/officer/CaseDetail.tsx	74	button	unlinked	type="button"	UI-301
+control	components/officer/AuditTimeline.tsx	46	input	/admin /auditor /officer	placeholder="e.g. NIV-… or AUTO_CLOSE" type="search"	UI-296
+control	components/officer/AuditTimeline.tsx	48	button	/admin /auditor /officer	type="button" title={t("Reload the audit trail")}	UI-298
 control	components/officer/CaseMemory.tsx	32	summary	/admin /officer	{t('Complaint summary')}	UI-302
 control	components/officer/CaseMemory.tsx	53	Button	/admin /officer	{t('Refresh results')}	UI-303
 api	components/officer/CaseMemory.tsx	19	/api/officer/case-memory/	/admin /officer	literal or prefix	-
-control	components/officer/CaseQueue.tsx	49	button	unlinked	type="button"	UI-304
-control	components/officer/CaseQueue.tsx	52	button	unlinked	type="button"	UI-304
-control	components/officer/CaseQueue.tsx	66	button	unlinked	type="button"	UI-305
-control	components/officer/CaseQueue.tsx	91	input	unlinked	type="search" placeholder={t("Grievance ID, category, locality")}	UI-306
-control	components/officer/CaseQueue.tsx	94	select	unlinked	<option value="">{t("All statuses")}</option> {statuses.map(s=><option key={s} value={s}>{statusLabel(s)}</option>)}	UI-307
-control	components/officer/CaseQueue.tsx	100	select	unlinked	<option value="newest">{t("Newest first")}</option> <option value="deadline">{t("Nearest deadline")}</option> <option value="revi	UI-308
-control	components/officer/CaseQueue.tsx	106	button	unlinked	type="button"	UI-309
 api	components/officer/command-api.ts	70	/api/officer/queue	/admin /auditor /officer	literal or prefix	-
 control	components/officer/CommandQueue.tsx	97	form	/admin /auditor /officer	<div className="command-queue-toolbar"> <h2 id="command-queue-heading">{title}</h2> <div className="command-search"> <input aria-	UI-310
 control	components/officer/CommandQueue.tsx	101	input	/admin /auditor /officer	aria-label={t('Search grievances')} placeholder={t('Search by grievance ID or keyword')} type="search"	UI-311
@@ -406,16 +388,6 @@ control	components/officer/CommandQueue.tsx	161	Button	/admin /auditor /officer	
 control	components/officer/CommandQueue.tsx	168	Button	/admin /auditor /officer	aria-label={t('Previous')}	UI-321
 control	components/officer/CommandQueue.tsx	170	Button	/admin /auditor /officer	aria-label={`${t('Page')} ${number.format(value)}`}	UI-322
 control	components/officer/CommandQueue.tsx	171	Button	/admin /auditor /officer	aria-label={t('Next')}	UI-323
-control	components/officer/HumanReviewWorkbench.tsx	172	button	unlinked	type="button"	UI-324
-control	components/officer/HumanReviewWorkbench.tsx	209	button	unlinked	type="button"	UI-325
-control	components/officer/HumanReviewWorkbench.tsx	240	button	unlinked	type="button"	UI-326
-control	components/officer/HumanReviewWorkbench.tsx	274	input	unlinked	Reviewer <input value={reviewer} onChange={e=>setReviewer(e.target.value)} />	UI-327
-control	components/officer/HumanReviewWorkbench.tsx	275	input	unlinked	placeholder="Reason for review decision"	UI-328
-control	components/officer/HumanReviewWorkbench.tsx	277	button	unlinked	type="button"	UI-329
-control	components/officer/HumanReviewWorkbench.tsx	280	button	unlinked	type="button"	UI-330
-control	components/officer/HumanReviewWorkbench.tsx	283	button	unlinked	type="button"	UI-331
-control	components/officer/HumanReviewWorkbench.tsx	288	button	unlinked	type="button"	UI-332
-control	components/officer/HumanReviewWorkbench.tsx	291	button	unlinked	type="button" title="Clear an open citizen dispute before corrective reassignment."	UI-333
 control	components/officer/IncidentEvidenceCard.tsx	60	Button	/admin /auditor /officer	{gid}	UI-334
 control	components/officer/IncidentEvidenceCard.tsx	99	form	/admin /auditor /officer	<Field label={t('Incident ID')}><input value={lookup} maxLength={64} onChange={event => setLookup(event.target.value)} required/>	UI-335
 control	components/officer/IncidentEvidenceCard.tsx	100	input	/admin /auditor /officer	<input value={lookup} maxLength={64} onChange={event => setLookup(event.target.value)} required/>	UI-336
@@ -433,15 +405,15 @@ api	components/officer/IncidentEvidenceCard.tsx	86	/api/incident-groups/	/admin 
 api	components/officer/IncidentEvidenceCard.tsx	142	/api/incident-groups/	/admin /auditor /officer	literal or prefix	-
 control	components/officer/InsightsPanel.tsx	36	form	/admin /officer	<Field label={t('Grouping rationale')}><textarea minLength={10} maxLength={1000} required value={reason} onChange={event => setRe	UI-347
 control	components/officer/InsightsPanel.tsx	47	textarea	/admin /officer	<textarea minLength={10} maxLength={1000} required value={reason} onChange={event => setReason(event.target.value)}/>	UI-348
-control	components/officer/InsightsPanel.tsx	68	Button	/admin /officer	{t('Refresh results')}	UI-349
-control	components/officer/InsightsPanel.tsx	72	Button	/admin /officer	{t('Open incident')} · {approved[candidate.candidate_id]}	UI-350
-control	components/officer/InsightsPanel.tsx	102	select	/admin /officer	id="sim-clock"	UI-351
-control	components/officer/InsightsPanel.tsx	106	Button	/admin /officer	{t('Persist SLA escalations')}	UI-352
-control	components/officer/InsightsPanel.tsx	113	Button	/admin /officer	{t('Refresh results')}	UI-353
-control	components/officer/InsightsPanel.tsx	133	Button	/admin /officer	{t('Open Case Workbench')}	UI-354
-control	components/officer/InsightsPanel.tsx	134	Button	/admin /officer	{t('Policy Decision Certificate')}	UI-355
+control	components/officer/InsightsPanel.tsx	70	Button	/admin /officer	{t('Refresh results')}	UI-349
+control	components/officer/InsightsPanel.tsx	74	Button	/admin /officer	{t('Open incident')} · {approved[candidate.candidate_id]}	UI-350
+control	components/officer/InsightsPanel.tsx	104	select	/admin /officer	id="sim-clock"	UI-351
+control	components/officer/InsightsPanel.tsx	108	Button	/admin /officer	{t('Persist SLA escalations')}	UI-352
+control	components/officer/InsightsPanel.tsx	115	Button	/admin /officer	{t('Refresh results')}	UI-353
+control	components/officer/InsightsPanel.tsx	135	Button	/admin /officer	{t('Open Case Workbench')}	UI-354
+control	components/officer/InsightsPanel.tsx	136	Button	/admin /officer	{t('Policy Decision Certificate')}	UI-355
 api	components/officer/InsightsPanel.tsx	20	/api/officer/insights	/admin /officer	literal or prefix	-
-api	components/officer/InsightsPanel.tsx	91	/api/notifications	/admin /officer	literal or prefix	-
+api	components/officer/InsightsPanel.tsx	93	/api/notifications	/admin /officer	literal or prefix	-
 control	components/officer/IntelligenceState.tsx	15	Button	/admin /auditor /officer	{t('Retry')}	UI-356
 control	components/officer/NotificationsPanel.tsx	33	select	/admin /officer	<option value="">{t('All notification types')}</option> {types.map(value => <option key={value} value={value}>{t(value)}</option>	UI-357
 control	components/officer/NotificationsPanel.tsx	36	select	/admin /officer	<option value="">{t('All statuses')}</option> {states.map(value => <option key={value} value={value}>{t(value)}</option>)}	UI-358
@@ -451,37 +423,37 @@ control	components/officer/NotificationsPanel.tsx	52	Button	/admin /officer	{t('
 control	components/officer/NotificationsPanel.tsx	53	Button	/admin /officer	aria-label={`${t('Acknowledge')} · ${row.notification_id}`}	UI-362
 api	components/officer/NotificationsPanel.tsx	22	/api/notifications	/admin /officer	literal or prefix	-
 api	components/officer/NotificationsPanel.tsx	56	/api/officer/notifications/	/admin /officer	literal or prefix	-
-control	components/officer/OfficerCommandCenter.tsx	197	a	/officer	href={`#${id}`}	UI-363
-control	components/officer/OfficerCommandCenter.tsx	206	a	/officer	href="#officer-content"	UI-364
-control	components/officer/OfficerCommandCenter.tsx	211	summary	/officer	<Accessibility size={17} aria-hidden="true"/> <span>{t('Accessibility')}</span>	UI-365
-control	components/officer/OfficerCommandCenter.tsx	213	Link	/officer	href="/help#accessibility"	UI-366
-control	components/officer/OfficerCommandCenter.tsx	214	button	/officer	type="button"	UI-367
-control	components/officer/OfficerCommandCenter.tsx	220	button	/officer	type="button"	UI-368
-control	components/officer/OfficerCommandCenter.tsx	224	button	/officer	type="button" aria-label={t('Account profile')}	UI-369
-control	components/officer/OfficerCommandCenter.tsx	240	summary	/officer	{t(group.label)} <ChevronDown size={14} aria-hidden="true"/>	UI-370
-control	components/officer/OfficerCommandCenter.tsx	244	button	/officer	type="button" aria-label={`${t('Account profile')} · ${identity}`}	UI-371
-control	components/officer/OfficerCommandCenter.tsx	251	Link	/officer	href="/login?portal=officer"	UI-372
-control	components/officer/OfficerCommandCenter.tsx	253	Button	/officer	{t('Retry')}	UI-373
-control	components/officer/OfficerCommandCenter.tsx	254	Link	/officer	href="/login?portal=officer"	UI-374
-control	components/officer/OfficerCommandCenter.tsx	261	a	/officer	href={`#${id}`}	UI-375
-control	components/officer/OfficerCommandCenter.tsx	267	button	/officer	type="button"	UI-376
-control	components/officer/OfficerCommandCenter.tsx	273	a	/officer	href="https://commons.wikimedia.org/wiki/File:Vidhana_Soudha_(Bengaluru)_-_Panoramic_view.jpg"	UI-377
-control	components/officer/OfficerCommandCenter.tsx	286	Button	/officer	<RefreshCw size={14} aria-hidden="true"/> {t('Refresh workspace')}	UI-378
-control	components/officer/OfficerCommandCenter.tsx	292	Button	/officer	{t('Retry')}	UI-373
-control	components/officer/OfficerCommandCenter.tsx	293	Button	/officer	{{en:'Review next',hi:'अब जांचें',mr:'पुढे तपासा'}[locale]} · {t(next.label)} ( {displayCount(next.value)} ) →	UI-379
-control	components/officer/OfficerCommandCenter.tsx	296	button	/officer	type="button"	UI-380
-control	components/officer/OfficerCommandCenter.tsx	312	Button	/officer	{t('Easy Mode')}	UI-381
-control	components/officer/OfficerCommandCenter.tsx	324	button	/officer	type="button"	UI-382
-control	components/officer/OfficerCommandCenter.tsx	331	Button	/officer	{t('Retry')}	UI-383
-control	components/officer/OfficerCommandCenter.tsx	347	Button	/officer	{t('Open Case Workbench')} <ArrowRight size={15} aria-hidden="true"/>	UI-384
-control	components/officer/OfficerCommandCenter.tsx	358	Button	/officer	{t('Cancel')}	UI-385
-control	components/officer/OfficerCommandCenter.tsx	359	Button	/officer	{t(signingOut ? 'Loading…' : 'Logout')}	UI-386
+control	components/officer/OfficerCommandCenter.tsx	212	a	/officer	href={`#${id}`}	UI-363
+control	components/officer/OfficerCommandCenter.tsx	221	a	/officer	href="#officer-content"	UI-364
+control	components/officer/OfficerCommandCenter.tsx	231	summary	/officer	<Accessibility size={17} aria-hidden="true"/> <span>{t('Accessibility')}</span>	UI-365
+control	components/officer/OfficerCommandCenter.tsx	233	Link	/officer	href="/help#accessibility"	UI-366
+control	components/officer/OfficerCommandCenter.tsx	234	button	/officer	type="button"	UI-367
+control	components/officer/OfficerCommandCenter.tsx	240	button	/officer	type="button"	UI-368
+control	components/officer/OfficerCommandCenter.tsx	244	button	/officer	type="button" aria-label={t('Account profile')}	UI-369
+control	components/officer/OfficerCommandCenter.tsx	260	summary	/officer	{t(group.label)} <ChevronDown size={14} aria-hidden="true"/>	UI-370
+control	components/officer/OfficerCommandCenter.tsx	264	button	/officer	type="button" aria-label={`${t('Account profile')} · ${identity}`}	UI-371
+control	components/officer/OfficerCommandCenter.tsx	271	Link	/officer	href="/login?portal=officer"	UI-372
+control	components/officer/OfficerCommandCenter.tsx	273	Button	/officer	{t('Retry')}	UI-373
+control	components/officer/OfficerCommandCenter.tsx	274	Link	/officer	href="/login?portal=officer"	UI-374
+control	components/officer/OfficerCommandCenter.tsx	281	a	/officer	href={`#${id}`}	UI-375
+control	components/officer/OfficerCommandCenter.tsx	287	button	/officer	type="button"	UI-376
+control	components/officer/OfficerCommandCenter.tsx	293	a	/officer	href="https://commons.wikimedia.org/wiki/File:Vidhana_Soudha_(Bengaluru)_-_Panoramic_view.jpg"	UI-377
+control	components/officer/OfficerCommandCenter.tsx	306	Button	/officer	<RefreshCw size={14} aria-hidden="true"/> {t('Refresh workspace')}	UI-378
+control	components/officer/OfficerCommandCenter.tsx	312	Button	/officer	{t('Retry')}	UI-373
+control	components/officer/OfficerCommandCenter.tsx	313	Button	/officer	{{en:'Review next',hi:'अब जांचें',mr:'पुढे तपासा'}[locale]} · {t(next.label)} ( {displayCount(next.value)} ) →	UI-379
+control	components/officer/OfficerCommandCenter.tsx	316	button	/officer	type="button"	UI-380
+control	components/officer/OfficerCommandCenter.tsx	332	Button	/officer	{t('Easy Mode')}	UI-381
+control	components/officer/OfficerCommandCenter.tsx	344	button	/officer	type="button"	UI-382
+control	components/officer/OfficerCommandCenter.tsx	351	Button	/officer	{t('Retry')}	UI-383
+control	components/officer/OfficerCommandCenter.tsx	367	Button	/officer	{t('Open Case Workbench')} <ArrowRight size={15} aria-hidden="true"/>	UI-384
+control	components/officer/OfficerCommandCenter.tsx	378	Button	/officer	{t('Cancel')}	UI-385
+control	components/officer/OfficerCommandCenter.tsx	379	Button	/officer	{t(signingOut ? 'Loading…' : 'Logout')}	UI-386
 api	components/officer/OfficerCommandCenter.tsx	105	/api/auth/me	/officer	literal or prefix	-
 api	components/officer/OfficerCommandCenter.tsx	109	/api/officer/dashboard	/officer	literal or prefix	-
 api	components/officer/OfficerCommandCenter.tsx	110	/api/officer/insights	/officer	literal or prefix	-
 api	components/officer/OfficerCommandCenter.tsx	112	/api/departments	/officer	literal or prefix	-
 api	components/officer/OfficerCommandCenter.tsx	123	/api/officer/grievances/	/officer	literal or prefix	-
-api	components/officer/OfficerCommandCenter.tsx	150	/api/auth/logout	/officer	literal or prefix	-
+api	components/officer/OfficerCommandCenter.tsx	165	/api/auth/logout	/officer	literal or prefix	-
 control	components/officer/OfficerTools.tsx	40	select	/officer	<option value="">{t(section === 'trust-trail' ? 'All authorized audit records' : 'Select grievance')}</option> {cases.map(item =>	UI-387
 control	components/officer/OperationalWorkspace.tsx	38	form	/admin /officer	{action.field === 'caption' && <Field label={t('Evidence type')}><select value={evidenceType} disabled={busy} onChange={event =>	UI-388
 control	components/officer/OperationalWorkspace.tsx	56	select	/admin /officer	{evidenceTypes.map(type => <option key={type} value={type}>{t(type)}</option>)}	UI-389
@@ -505,12 +477,6 @@ control	components/officer/TrustTrail.tsx	102	Button	/admin /auditor /officer	{t
 control	components/officer/TrustTrail.tsx	102	Button	/admin /auditor /officer	{t('Refresh results')}	UI-402
 api	components/officer/TrustTrail.tsx	90	/api/trust/cases/	/admin /auditor /officer	literal or prefix	-
 api	components/officer/TrustTrail.tsx	91	/api/officer/audit	/admin /auditor /officer	literal or prefix	-
-control	components/officer/WorkOrders.tsx	41	button	unlinked	type="button"	UI-403
-control	components/officer/WorkOrders.tsx	43	button	unlinked	type="button"	UI-403
-control	components/officer/WorkOrders.tsx	53	button	unlinked	type="button"	UI-404
-control	components/officer/WorkOrders.tsx	71	input	unlinked	placeholder={t("Click a work order above or paste an ID")}	UI-405
-control	components/officer/WorkOrders.tsx	74	textarea	unlinked	placeholder={t("Describe what an authorized officer claims was done.")}	UI-406
-control	components/officer/WorkOrders.tsx	77	button	unlinked	type="button"	UI-407
 control	components/shared/CivicGallery.tsx	47	button	/ /admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	type="button" aria-label={label('Previous photo','पिछला चित्र','मागील चित्र')}	UI-408
 control	components/shared/CivicGallery.tsx	48	button	/ /admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	type="button" aria-label={localized(locale,title)}	UI-409
 control	components/shared/CivicGallery.tsx	49	button	/ /admin /auditor /citizen /login /register /account/recovery /account/security /account/staff /citizen/dashboard /citizen/grievances /citizen/notifications /citizen/profile /citizen/setu	type="button" aria-label={label('Next photo','अगला चित्र','पुढील चित्र')}	UI-410

@@ -89,6 +89,10 @@ test('citizen phase 2 modules use recorded backend data end to end', async ({pag
   const createdBody = await createdResponse.json();
   expect(createdBody.operations[0].state).toBe('accepted');
   await expect(page.getByText(/Synchronization acknowledgement:/)).toBeVisible();
+  await page.getByLabel('Description').fill('Synthetic offline draft about a blocked drain near the east school gate.');
+  const changed=page.waitForResponse(r=>r.url().endsWith('/api/setu/sync')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'Synchronize changes'}).click();
+  expect((await (await changed).json()).operations[0].state).toBe('accepted');
   await page.getByRole('checkbox', {name: 'I confirm this reported issue is accurate and I authorize submission.'}).check();
   const confirmed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/setu/sync' && response.request().method() === 'POST');
   await page.getByRole('button', {name: 'Confirm synchronized draft'}).click();
@@ -98,6 +102,8 @@ test('citizen phase 2 modules use recorded backend data end to end', async ({pag
   expect(confirmedBody.operations[0].state).toBe('accepted');
   await expect(page.getByText(/Confirmed submission:/)).toBeVisible();
 
+  await page.locator('section[aria-labelledby=setu-drafts] a[href^="/track"]').first().click();
+  await expect(page).toHaveURL(/\/track\?case=NIV-/);
   const list = await request.get(api + '/api/citizen/grievances?limit=50', {headers: {Authorization: 'Bearer ' + token}});
   expect(list.status()).toBe(200);
   const awaiting = (await list.json()).cases.find((item: {status: string}) => item.status === 'AWAITING_CITIZEN');
@@ -109,6 +115,12 @@ test('citizen phase 2 modules use recorded backend data end to end', async ({pag
   await expect(page.getByRole('heading', {name: 'Work-order progress'})).toBeVisible();
   await expect(page.getByRole('heading', {name: 'Resolution evidence'})).toBeVisible();
   await expect(page.getByRole('heading', {name: 'Has your problem been fixed?'})).toBeVisible();
+  await page.getByRole('button', {name: 'Partially resolved', exact: true}).click();
+  await page.getByRole('button',{name:/Cancel/}).click();
+  await expect(page.getByLabel(/Explanation/)).toHaveCount(0);
+  const disclosure=page.locator('aside details summary').first();
+  await disclosure.press('Enter');
+  await expect(disclosure.locator('..')).toHaveJSProperty('open',true);
   await page.getByRole('button', {name: 'Partially resolved', exact: true}).click();
   await page.getByLabel(/Explanation/).fill('The leak is reduced but the drain still blocks the school gate.');
   await page.getByLabel('Dispute reason').selectOption('incomplete_work');

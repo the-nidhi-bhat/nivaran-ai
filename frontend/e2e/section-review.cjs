@@ -2,7 +2,7 @@ const {chromium,expect}=require('@playwright/test');
 const fs=require('node:fs');
 (async()=>{
  const b=await chromium.launch({executablePath:'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe'});
- const dir='../reports/product-completion/sprint';
+ const dir='../reports/product-completion/closure';
  const results=[];
  try{
  const p=await b.newPage({baseURL:'http://127.0.0.1:3320',viewport:{width:1366,height:900},reducedMotion:'reduce'});
@@ -28,6 +28,10 @@ const fs=require('node:fs');
      await p.setViewportSize({width,height:900});
      await p.evaluate(()=>document.fonts.ready);
      const metrics=await h.evaluate(el=>({title:el.innerText,overflow:document.documentElement.scrollWidth-innerWidth,controls:document.querySelectorAll('main button,main select,main input,main textarea').length}));
+     if(role!=='officer' && width<=780){
+       const gap=await p.locator('.admin-sidebar').evaluate(e=>e.clientHeight-e.querySelector('.v4-navigation').clientHeight);
+       expect(gap).toBeLessThan(56);
+     }
      screens.push({lang,width,...metrics});
      await p.screenshot({path:dir+'/sections-'+lang+'/'+role+'-'+String(i).padStart(2,'0')+'.png'});
    }

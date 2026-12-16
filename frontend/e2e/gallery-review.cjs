@@ -14,7 +14,15 @@ const {chromium,expect}=require('@playwright/test');
    const paused=await index();await p.waitForTimeout(7600);expect(await index()).toBe(paused);
    await dots.first().press('Enter');await tools.getByLabel('Previous photo').click();expect(await index()).toBe(4);
    await tools.getByLabel('Next photo').click();expect(await index()).toBe(0);
-   await p.setViewportSize({width:390,height:844});
+   for(const viewport of [1440,390]){
+     await p.setViewportSize({width:viewport,height:844});
+     for(let i=0;i<5;i++){
+       await dots.nth(i).click();expect(await index()).toBe(i);
+       await p.waitForTimeout(1100);
+       await p.locator('.civic-gallery').screenshot({path:'../reports/product-completion/closure/slides/'+(route.slice(1)||'home')+'-'+viewport+'-'+i+'.png'});
+     }
+   }
+   await dots.first().click();
    const gallery=p.locator('.civic-gallery');await gallery.scrollIntoViewIfNeeded();
    const {x,y,width}=await gallery.boundingBox();
    for(const [type,f] of [['touchStart',.85],['touchMove',.4],['touchEnd',0]])

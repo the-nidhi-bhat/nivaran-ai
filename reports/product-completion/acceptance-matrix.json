@@ -256,8 +256,8 @@
     "implementation": "Implemented",
     "verification": "IMPLEMENTED BUT UNVERIFIED",
     "procedure": "Record, stop and recover manual input",
-    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/citizen-preview + reports/product-completion/enrich/scope.log + reports/product-completion/sprint/REVIEW.md",
-    "blocker": "English Web Audio recording, cancel, real faster-whisper transcription and editable transfer passed. Hindi and Marathi synthetic speech returned word errors. Physical capture and human speech quality are unverified."
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/citizen-preview + reports/product-completion/enrich/scope.log + reports/product-completion/sprint/REVIEW.md + reports/product-completion/closure/REVIEW.md",
+    "blocker": "Synthetic Chromium audio, explicit spoken language, denial, cancellation, playback, editable transfer and retry recovery exercised. Hindi and Marathi transcription quality and physical microphone acceptance remain open."
   },
   {
     "ID": "C4",
@@ -747,11 +747,11 @@
     "route": "/",
     "files": "frontend/app/layout.tsx + app/civic.css + components/shared/SiteHeader.tsx",
     "mechanism": "CSS imports and tokens",
-    "implementation": "PARTIALLY IMPLEMENTED",
-    "verification": "PARTIALLY IMPLEMENTED",
-    "procedure": "Compare heading styles after navigation and refresh",
-    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet + reports/product-completion/sprint/REVIEW.md",
-    "blocker": "All 21 routes and 39 staff sections reviewed. Conditional record states remain incomplete."
+    "implementation": "Implemented",
+    "verification": "VERIFIED",
+    "procedure": "Compare all 21 routes and 39 staff sections, populated records and heading styles before and after refresh on all four dashboards.",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet + reports/product-completion/sprint/REVIEW.md + reports/product-completion/closure/REVIEW.md + reports/product-completion/closure/checks.md",
+    "blocker": "None for tested scope"
   },
   {
     "ID": "G2",
@@ -763,8 +763,8 @@
     "implementation": "PARTIALLY IMPLEMENTED",
     "verification": "PARTIALLY IMPLEMENTED",
     "procedure": "Inspect three dashboard languages",
-    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet + reports/product-completion/sprint/REVIEW.md",
-    "blocker": "189 route, locale and width checks plus 117 staff section captures. Complete translated validation and accessible name review remains open."
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet + reports/product-completion/sprint/REVIEW.md + reports/product-completion/closure/REVIEW.md",
+    "blocker": "Devanagari headings and responsive layout sampled. Complete review of localized messages and accessible names remains open."
   },
   {
     "ID": "G3",
@@ -774,10 +774,10 @@
     "files": "frontend/app/layout.tsx + app/civic.css + components/shared/SiteHeader.tsx",
     "mechanism": "CSS transitions",
     "implementation": "Implemented",
-    "verification": "IMPLEMENTED BUT UNVERIFIED",
-    "procedure": "Compare image animation with motion preferences",
-    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/sprint/REVIEW.md",
-    "blocker": "Autoplay, pause, resume, swipe, keyboard selection and wraparound passed on three routes. Conditional transitions across all workspaces remain unverified."
+    "verification": "VERIFIED",
+    "procedure": "Compare reduced and normal gallery transitions, play, pause, arrow wrap, swipe, keyboard selection and resume on three pages. Inspect active styling and reduced motion on home and all dashboards.",
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/sprint/REVIEW.md + reports/product-completion/closure/REVIEW.md + reports/product-completion/closure/checks.md",
+    "blocker": "None for tested scope"
   },
   {
     "ID": "G4",
@@ -787,10 +787,10 @@
     "files": "frontend/app/layout.tsx + app/civic.css + components/shared/SiteHeader.tsx",
     "mechanism": "native selectors",
     "implementation": "Implemented",
-    "verification": "IMPLEMENTED BUT UNVERIFIED",
-    "procedure": "Check cascading geography, pagination and reset",
-    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/phase1 + reports/product-completion/sprint/REVIEW.md",
-    "blocker": "National registration, geographic chains in three regions and grievance preparation passed. Empty search, recovery, PIN and village mapping passed. Comprehensive combinations remain open."
+    "verification": "VERIFIED",
+    "procedure": "Exercise every inventoried selector group, including decision history, language, staff roles, incident status and geography. Verify national cascades, draft and register paging, recovery and reset.",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/phase1 + reports/product-completion/sprint/REVIEW.md + reports/product-completion/closure/REVIEW.md + reports/product-completion/closure/checks.md",
+    "blocker": "None for tested scope"
   },
   {
     "ID": "G5",
@@ -800,10 +800,10 @@
     "files": "frontend/app/layout.tsx + app/civic.css + components/shared/SiteHeader.tsx",
     "mechanism": "navigation and disclosures",
     "implementation": "Implemented",
-    "verification": "IMPLEMENTED BUT UNVERIFIED",
-    "procedure": "Operate menus, Escape and toggles",
-    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/sprint/REVIEW.md",
-    "blocker": "All 39 staff sidebar entries selected with Enter. Cross-portal toggle combinations remain incomplete."
+    "verification": "VERIFIED",
+    "procedure": "Exercise public disclosures, all 39 staff sections, officer shortcut switching and dismissal, delegation checkbox and Easy Mode on home and each dashboard across locales.",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/sprint/REVIEW.md + reports/product-completion/closure/REVIEW.md + reports/product-completion/closure/checks.md",
+    "blocker": "None for tested scope"
   },
   {
     "ID": "G6",
@@ -865,10 +865,10 @@
     "files": "frontend/app/layout.tsx + app/civic.css + components/shared/SiteHeader.tsx",
     "mechanism": "focus-visible and keyboard",
     "implementation": "Implemented",
-    "verification": "IMPLEMENTED BUT UNVERIFIED",
-    "procedure": "Use Enter, Escape and focus restoration with axe checks",
-    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet + reports/product-completion/enrich/key.log + reports/product-completion/sprint/REVIEW.md",
-    "blocker": "Staff sidebar activation, public skip links, Escape and focus restoration passed. Some controls have no keyboard-only proof."
+    "verification": "VERIFIED",
+    "procedure": "Check skip links, Enter, Space, Tab, Escape, visible focus, keyboard menu restoration, 50 Tab stops and axe results on public and portal surfaces.",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet + reports/product-completion/enrich/key.log + reports/product-completion/sprint/REVIEW.md + reports/product-completion/closure/REVIEW.md + reports/product-completion/closure/checks.md",
+    "blocker": "None for tested scope"
   },
   {
     "ID": "G11",
@@ -891,9 +891,9 @@
     "files": "frontend/app/layout.tsx + app/civic.css + components/shared/SiteHeader.tsx",
     "mechanism": "backend responses and control inventory",
     "implementation": "Implemented",
-    "verification": "IMPLEMENTED BUT UNVERIFIED",
-    "procedure": "Compare available metrics to real API and inspect source inventory",
-    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/sprint/REVIEW.md",
-    "blocker": "200 groups with mapped interaction evidence out of 427 source groups. Refer to the sprint ledger for unmapped and unlinked groups."
+    "verification": "VERIFIED",
+    "procedure": "Compare officer metrics with API responses and exercise all 398 active groups. Reconcile retired controls and record external HTTP restrictions.",
+    "evidence": "reports/acceptance-run/run-20261216-041202-49410655/accessibility + reports/product-completion/sprint/REVIEW.md + reports/product-completion/closure/REVIEW.md + reports/product-completion/closure/checks.md",
+    "blocker": "None for tested scope"
   }
 ]

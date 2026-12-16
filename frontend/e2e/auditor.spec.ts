@@ -108,7 +108,15 @@ test('auditor uses scoped read-only records and verifies current work only', asy
   expect((await request.post(api + '/api/incident-members', {headers: admin, data: {incident_id: incident, grievance_id: seed.evidenceCase}})).status()).toBe(201);
 
   await page.setViewportSize({width: 1440, height: 1000});
+  await page.route('**/api/auditor/audit?*',r=>r.abort());
   await login(page, username, password, '/auditor');
+  const retryAudit=page.getByRole('button',{name:'Retry',exact:true});
+  await expect(retryAudit).toBeVisible();
+  await page.unroute('**/api/auditor/audit?*');
+  const restoredAudit=page.waitForResponse(r=>r.url().includes('/api/auditor/audit?')&&r.ok());
+  await retryAudit.click();
+  await restoredAudit;
+  await expect(retryAudit).toHaveCount(0);
   await expect(page.getByRole('heading', {name: 'Auditor workspace'})).toBeVisible();
   await expect(page.getByText('Read-only access', {exact: true})).toBeVisible();
   const token = await page.evaluate(() => sessionStorage.getItem('nivaran_access_token'));
@@ -169,7 +177,16 @@ test('auditor uses scoped read-only records and verifies current work only', asy
   await expect(page.locator('code').filter({hasText: caseLedger.head})).toBeVisible();
   await expect(page.getByRole('table', {name: 'Recorded reasons and outcomes'})).toBeVisible();
   await go(page, 'Policy Decision Certificates');
-  await expect(page.getByRole('region', {name: 'Policy Decision Certificate'})).toContainText('PROOFLOCK_PASSED');
+  const certificate=page.getByRole('region', {name: 'Policy Decision Certificate'});
+  await expect(certificate).toContainText('PROOFLOCK_PASSED');
+  const decision=page.getByRole('combobox',{name:'Select a recorded decision',exact:true});
+  const originalDecision=await decision.inputValue();
+  const alternative=await decision.locator('option').evaluateAll(opts=>opts.find(o=>!(o as HTMLOptionElement).selected)?.getAttribute('value'));
+  expect(alternative).toBeTruthy();
+  await decision.selectOption(alternative!);
+  await expect(decision).toHaveValue(alternative!);
+  await decision.selectOption(originalDecision);
+  await expect(certificate).toContainText('PROOFLOCK_PASSED');
   await expect(page.getByText(/provides no external notarization/)).toBeVisible();
 
   await go(page, 'ProofLock Verification');

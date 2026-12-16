@@ -6,7 +6,7 @@ UI-004	app/page.tsx	39	Link	pass	nav22
 UI-005	app/page.tsx	46	Link	pass	nav22
 UI-006	app/page.tsx	52	summary	pass	nav22
 UI-007	app/page.tsx	54	Link	pass	nav22
-UI-008	app/page.tsx	61	a	unverified	-
+UI-008	app/page.tsx	61	a	pass	extra.log#9 effect passed
 UI-009	app/page.tsx	64	summary	pass	nav22
 UI-010	app/page.tsx	67	summary	pass	nav22
 UI-011	app/page.tsx	70	summary	pass	nav22
@@ -18,33 +18,33 @@ UI-016	app/page.tsx	83	summary	pass	nav22
 UI-017	app/page.tsx	83	Link	pass	nav22
 UI-018	app/page.tsx	84	summary	pass	nav22
 UI-019	app/page.tsx	85	Link	pass	nav22
-UI-020	app/citizen/page.tsx	263	Button	unverified	-
-UI-021	app/citizen/page.tsx	263	Link	unverified	-
+UI-020	app/citizen/page.tsx	263	Button	pass	closure28/candidate.log citizen-preview 4 / draft pagination, retry, Setu and account gate
+UI-021	app/citizen/page.tsx	263	Link	pass	deep.log#9 destination rendered
 UI-022	app/citizen/page.tsx	277	form	pass	release16 / citizen-preview
 UI-023	app/citizen/page.tsx	279	textarea	pass	nat18
 UI-024	app/citizen/page.tsx	284	summary	pass	speech18
-UI-025	app/citizen/page.tsx	287	Button	unverified	-
+UI-025	app/citizen/page.tsx	287	Button	pass	deep.log#7 effect passed
 UI-026	app/citizen/page.tsx	289	select	pass	nat18
 UI-027	app/citizen/page.tsx	297	input	pass	release16 / citizen-preview
 UI-028	app/citizen/page.tsx	299	input	pass	release20 repeat / lifecycle
-UI-029	app/citizen/page.tsx	303	Button	unverified	-
+UI-029	app/citizen/page.tsx	303	Button	pass	closure28/candidate.log citizen-preview 2 / assisted revision, readback, receipt and revoke
 UI-030	app/citizen/page.tsx	310	input	pass	release20 repeat / lifecycle
 UI-031	app/citizen/page.tsx	312	Button	pass	release20 repeat / lifecycle
-UI-032	app/citizen/page.tsx	313	Button	unverified	-
-UI-033	app/citizen/page.tsx	336	Button	unverified	-
+UI-032	app/citizen/page.tsx	313	Button	pass	closure28/candidate.log lifecycle 1 / advisory cancellation and application
+UI-033	app/citizen/page.tsx	336	Button	pass	closure28/candidate.log lifecycle 1 / advisory cancellation and application
 UI-034	app/citizen/page.tsx	342	textarea	pass	release20 repeat / lifecycle
 UI-035	app/citizen/page.tsx	343	Button	pass	release20 repeat / lifecycle
-UI-036	app/citizen/page.tsx	348	Button	unverified	-
-UI-037	app/citizen/page.tsx	349	Button	unverified	-
+UI-036	app/citizen/page.tsx	348	Button	pass	extra.log#30 effect passed
+UI-037	app/citizen/page.tsx	349	Button	pass	extra.log#31 effect passed
 UI-038	app/citizen/page.tsx	366	input	pass	release16 / citizen-preview
 UI-039	app/citizen/page.tsx	368	Button	pass	release20 repeat / lifecycle
 UI-040	app/citizen/page.tsx	369	Button	pass	release16 / citizen-preview
 UI-041	app/citizen/page.tsx	370	Button	pass	release16 / citizen-preview
-UI-042	app/citizen/page.tsx	371	Button	unverified	-
-UI-043	app/citizen/page.tsx	378	textarea	unverified	-
-UI-044	app/citizen/page.tsx	379	Button	unverified	-
+UI-042	app/citizen/page.tsx	371	Button	pass	extra.log#32 effect passed
+UI-043	app/citizen/page.tsx	378	textarea	pass	closure28/candidate.log citizen-preview 2 / assisted revision, readback, receipt and revoke
+UI-044	app/citizen/page.tsx	379	Button	pass	closure28/candidate.log citizen-preview 2 / assisted revision, readback, receipt and revoke
 UI-045	app/citizen/page.tsx	393	Link	pass	release20 repeat / lifecycle
-UI-046	app/citizen/page.tsx	394	Link	unverified	-
+UI-046	app/citizen/page.tsx	394	Link	pass	closure28/candidate.log citizen-preview 2 / assisted revision, readback, receipt and revoke
 UI-047	app/login/page.tsx	27	Link	pass	nav24
 UI-048	app/login/page.tsx	28	Link	pass	nav24
 UI-049	app/login/page.tsx	30	Link	pass	nav24
@@ -54,7 +54,7 @@ UI-052	app/login/page.tsx	42	form	pass	release16 / regional
 UI-053	app/login/page.tsx	57	input	pass	release16 / regional
 UI-054	app/login/page.tsx	62	Link	pass	release16 / phase1
 UI-055	app/login/page.tsx	62	Link	pass	release16 / phase1
-UI-056	app/login/page.tsx	62	Link	unverified	-
+UI-056	app/login/page.tsx	62	Link	pass	extra.log#1 destination rendered
 UI-057	app/portals/page.tsx	40	Link	pass	nav22
 UI-058	app/portals/page.tsx	47	Link	pass	nav24
 UI-059	app/portals/page.tsx	49	button	pass	auth25
@@ -63,11 +63,11 @@ UI-061	app/register/page.tsx	22	form	pass	nat18
 UI-062	app/register/page.tsx	38	Button	pass	nat18
 UI-063	app/register/page.tsx	51	input	pass	interaction-review-17 / registration persistence
 UI-064	app/register/page.tsx	52	input	pass	release16 / phase1
-UI-065	app/register/page.tsx	54	input	unverified	-
+UI-065	app/register/page.tsx	54	input	pass	probe.log#4 input retained
 UI-066	app/register/page.tsx	60	Link	pass	nav22
 UI-067	app/track/page.tsx	182	form	pass	release16 / citizen-phase2
-UI-068	app/track/page.tsx	184	input	unverified	-
-UI-069	app/track/page.tsx	185	input	unverified	-
+UI-068	app/track/page.tsx	184	input	pass	probe.log#7 input retained
+UI-069	app/track/page.tsx	185	input	pass	probe.log#8 input retained
 UI-070	app/track/page.tsx	186	button	pass	release16 / citizen-phase2
 UI-071	app/track/page.tsx	230	button	pass	release20 repeat / lifecycle
 UI-072	app/track/page.tsx	239	button	pass	release16 / citizen-phase2
@@ -78,207 +78,202 @@ UI-076	app/track/page.tsx	252	textarea	pass	release16 / citizen-phase2
 UI-077	app/track/page.tsx	255	select	pass	release16 / citizen-phase2
 UI-078	app/track/page.tsx	262	input	pass	release16 / citizen-phase2
 UI-079	app/track/page.tsx	266	button	pass	release16 / citizen-phase2
-UI-080	app/track/page.tsx	267	button	unverified	-
-UI-081	app/track/page.tsx	277	summary	unverified	-
+UI-080	app/track/page.tsx	267	button	pass	closure28/candidate.log citizen-phase2 1 / sync edit, tracking, disclosure and cancel
+UI-081	app/track/page.tsx	277	summary	pass	closure28/candidate.log citizen-phase2 1 / sync edit, tracking, disclosure and cancel
 UI-082	app/account/recovery/page.tsx	18	form	pass	release16 / phase1
 UI-083	app/account/recovery/page.tsx	28	input	pass	release16 / phase1
-UI-084	app/account/recovery/page.tsx	35	Link	unverified	-
-UI-085	app/account/security/page.tsx	38	Link	unverified	-
-UI-086	app/account/security/page.tsx	39	Link	unverified	-
+UI-084	app/account/recovery/page.tsx	35	Link	pass	extra.log#2 destination rendered
+UI-085	app/account/security/page.tsx	38	Link	pass	extra.log#19 destination rendered
+UI-086	app/account/security/page.tsx	39	Link	pass	extra.log#37 destination rendered
 UI-087	app/account/security/page.tsx	40	Button	pass	release16 / phase1
-UI-088	app/account/security/page.tsx	46	Button	unverified	-
+UI-088	app/account/security/page.tsx	46	Button	pass	deep.log#5 effect passed
 UI-089	app/account/security/page.tsx	50	Button	pass	release16 / phase1
-UI-090	app/account/security/page.tsx	66	form	unverified	-
+UI-090	app/account/security/page.tsx	66	form	pass	more.log#2 effect passed
 UI-091	app/account/security/page.tsx	83	form	pass	release20 repeat / phase1
 UI-092	app/account/security/page.tsx	100	Button	pass	release16 / phase1
-UI-093	app/account/staff/page.tsx	37	Link	unverified	-
+UI-093	app/account/staff/page.tsx	37	Link	pass	extra.log#38 destination rendered
 UI-094	app/account/staff/page.tsx	37	Link	pass	release20 repeat / phase1
 UI-095	app/account/staff/page.tsx	40	form	pass	release16 / regional
 UI-096	app/account/staff/page.tsx	66	input	pass	release16 / regional
 UI-097	app/account/staff/page.tsx	67	input	pass	release16 / regional
 UI-098	app/account/staff/page.tsx	70	select	pass	release16 / regional
-UI-099	app/account/staff/page.tsx	74	select	unverified	-
-UI-100	app/account/staff/page.tsx	77	Button	unverified	-
-UI-101	app/account/staff/page.tsx	80	input	unverified	-
-UI-102	app/account/staff/page.tsx	81	input	unverified	-
-UI-103	app/account/staff/page.tsx	90	form	unverified	-
-UI-104	app/account/staff/page.tsx	101	input	unverified	-
-UI-105	app/citizen/dashboard/page.tsx	31	Button	unverified	-
-UI-106	app/citizen/dashboard/page.tsx	43	Link	unverified	-
+UI-099	app/account/staff/page.tsx	74	select	pass	extra.log#39 selection retained
+UI-100	app/account/staff/page.tsx	77	Button	pass	deep.log#13 effect passed
+UI-101	app/account/staff/page.tsx	80	input	pass	extra.log#40 checked state changed
+UI-102	app/account/staff/page.tsx	81	input	pass	extra.log#41 input retained
+UI-103	app/account/staff/page.tsx	90	form	pass	more.log#4 effect passed
+UI-104	app/account/staff/page.tsx	101	input	pass	extra.log#42 effect passed
+UI-105	app/citizen/dashboard/page.tsx	31	Button	pass	deep.log#1 effect passed
+UI-106	app/citizen/dashboard/page.tsx	43	Link	pass	extra.log#14 destination rendered
 UI-107	app/citizen/dashboard/page.tsx	56	Link	pass	release20 repeat / lifecycle
-UI-108	app/citizen/dashboard/page.tsx	57	Link	unverified	-
-UI-109	app/citizen/dashboard/page.tsx	58	Link	unverified	-
-UI-110	app/citizen/dashboard/page.tsx	59	Link	unverified	-
-UI-111	app/citizen/dashboard/page.tsx	66,73	Button	unverified	-
-UI-112	app/citizen/dashboard/page.tsx	68	Button	unverified	-
-UI-113	app/citizen/dashboard/page.tsx	69	Button	unverified	-
-UI-114	app/citizen/dashboard/page.tsx	76	Link	unverified	-
+UI-108	app/citizen/dashboard/page.tsx	57	Link	pass	extra.log#13 destination rendered
+UI-109	app/citizen/dashboard/page.tsx	58	Link	pass	closure28/candidate.log citizen-preview 4 / draft pagination, retry, Setu and account gate
+UI-110	app/citizen/dashboard/page.tsx	59	Link	pass	closure28/candidate.log citizen-preview 4 / draft pagination, retry, Setu and account gate
+UI-111	app/citizen/dashboard/page.tsx	66,73	Button	pass	deep.log#2 effect passed
+UI-112	app/citizen/dashboard/page.tsx	68	Button	pass	closure28/candidate.log citizen-preview 4 / draft pagination, retry, Setu and account gate
+UI-113	app/citizen/dashboard/page.tsx	69	Button	pass	closure28/candidate.log citizen-preview 4 / draft pagination, retry, Setu and account gate
+UI-114	app/citizen/dashboard/page.tsx	76	Link	pass	extra.log#15 destination rendered
 UI-115	app/citizen/grievances/page.tsx	64	input	pass	release16 / citizen-phase2
 UI-116	app/citizen/grievances/page.tsx	68	select	pass	release16 / citizen-phase2
-UI-117	app/citizen/grievances/page.tsx	79	Button	unverified	-
-UI-118	app/citizen/grievances/page.tsx	91	Link	unverified	-
-UI-119	app/citizen/grievances/page.tsx	100	Button	unverified	-
-UI-120	app/citizen/grievances/page.tsx	102	Button	unverified	-
-UI-121	app/citizen/notifications/page.tsx	62	Button	unverified	-
-UI-122	app/citizen/notifications/page.tsx	69	Link	unverified	-
+UI-117	app/citizen/grievances/page.tsx	79	Button	pass	deep.log#3 effect passed
+UI-118	app/citizen/grievances/page.tsx	91	Link	pass	extra.log#17 destination rendered
+UI-119	app/citizen/grievances/page.tsx	100	Button	pass	extra.log#25 effect passed
+UI-120	app/citizen/grievances/page.tsx	102	Button	pass	extra.log#24 effect passed
+UI-121	app/citizen/notifications/page.tsx	62	Button	pass	deep.log#4 effect passed
+UI-122	app/citizen/notifications/page.tsx	69	Link	pass	extra.log#16 destination rendered
 UI-123	app/citizen/notifications/page.tsx	71	Button	pass	release16 / citizen-phase2
-UI-124	app/citizen/notifications/page.tsx	86	Button	unverified	-
-UI-125	app/citizen/notifications/page.tsx	88	Button	unverified	-
+UI-124	app/citizen/notifications/page.tsx	86	Button	pass	extra.log#22 effect passed
+UI-125	app/citizen/notifications/page.tsx	88	Button	pass	extra.log#21 effect passed
 UI-126	app/citizen/profile/page.tsx	104	form	pass	release16 / citizen-phase2
 UI-127	app/citizen/profile/page.tsx	106	input	pass	release16 / citizen-phase2
-UI-128	app/citizen/profile/page.tsx	109	select	unverified	-
-UI-129	app/citizen/profile/page.tsx	124	Button	unverified	-
-UI-130	app/citizen/profile/page.tsx	132	Link	unverified	-
-UI-131	app/citizen/profile/page.tsx	133	Button	unverified	-
-UI-132	components/account/AccountGate.tsx	65	Link	unverified	-
+UI-128	app/citizen/profile/page.tsx	109	select	pass	probe.log#20 selection retained
+UI-129	app/citizen/profile/page.tsx	124	Button	pass	extra.log#20 effect passed
+UI-130	app/citizen/profile/page.tsx	132	Link	pass	extra.log#18 destination rendered
+UI-131	app/citizen/profile/page.tsx	133	Button	pass	extra.log#34 effect passed
+UI-132	components/account/AccountGate.tsx	65	Link	pass	extra.log#3 destination rendered
 UI-133	components/account/AccountGate.tsx	66	Link	pass	release20 repeat / phase1
-UI-134	components/account/AccountGate.tsx	67	Link	unverified	-
-UI-135	components/account/AccountGate.tsx	71	Link	unverified	-
-UI-136	components/account/AccountGate.tsx	72	Button	unverified	-
-UI-137	components/account/AccountGate.tsx	73	Link	unverified	-
+UI-134	components/account/AccountGate.tsx	67	Link	pass	extra.log#4 destination rendered
+UI-135	components/account/AccountGate.tsx	71	Link	pass	closure28/candidate.log citizen-preview 4 / draft pagination, retry, Setu and account gate
+UI-136	components/account/AccountGate.tsx	72	Button	pass	deep.log#6 effect passed
+UI-137	components/account/AccountGate.tsx	73	Link	pass	deep.log#10 destination rendered
 UI-138	components/account/AuthFrame.tsx	19	a	pass	refs26
 UI-139	components/account/AuthFrame.tsx	22	Button	pass	interaction-review-17 / registration persistence
 UI-140	components/account/AuthFrame.tsx	26	Link	pass	nav22
 UI-141	components/account/AuthFrame.tsx	27	Link	pass	nav22
 UI-142	components/account/AuthFrame.tsx	47	input	pass	nat18
 UI-143	components/account/AuthFrame.tsx	48	Button	pass	release16 / phase1
-UI-144	components/account/StaffPortal.tsx	30	Link	unlinked	-
-UI-145	components/account/StaffPortal.tsx	31	Link	unlinked	-
-UI-146	components/account/StaffPortal.tsx	32	Button	unlinked	-
-UI-147	components/account/StaffPortal.tsx	38	Button	unlinked	-
 UI-148	components/admin/Governance.tsx	22	summary	pass	release16 / regional
 UI-149	components/admin/Governance.tsx	23	form	pass	release16 / regional
 UI-150	components/admin/Governance.tsx	34	select	pass	release16 / regional
-UI-151	components/admin/Governance.tsx	39	input	unverified	-
-UI-152	components/admin/Governance.tsx	41	input	unverified	-
+UI-151	components/admin/Governance.tsx	39	input	pass	closure28/supp2.log#62 conditional-review.cjs
+UI-152	components/admin/Governance.tsx	41	input	pass	closure28/supp2.log#63 conditional-review.cjs
 UI-153	components/admin/Governance.tsx	46	Button	pass	release16 / regional
 UI-154	components/admin/Governance.tsx	57	Link	pass	release16 / regional
 UI-155	components/admin/Governance.tsx	77	form	pass	release16 / regional
 UI-156	components/admin/Governance.tsx	86	select	pass	release16 / regional
 UI-157	components/admin/Governance.tsx	103	summary	pass	release16 / regional
 UI-158	components/admin/Governance.tsx	105	Button	pass	release16 / regional
-UI-159	components/admin/Governance.tsx	145	Button	unverified	-
-UI-160	components/admin/Governance.tsx	155	Link	unverified	-
+UI-159	components/admin/Governance.tsx	145	Button	pass	closure28/candidate.log regional 2 / manual geography retry after both automatic retries
+UI-160	components/admin/Governance.tsx	155	Link	pass	extra.log#43 destination rendered
 UI-161	components/admin/Governance.tsx	186	form	pass	release16 / regional
 UI-162	components/admin/Governance.tsx	201	select	pass	release16 / regional
 UI-163	components/admin/Governance.tsx	205	input	pass	release16 / regional
-UI-164	components/admin/Governance.tsx	207	select	unverified	-
-UI-165	components/admin/Governance.tsx	210	textarea	unverified	-
-UI-166	components/admin/Governance.tsx	212	input	unverified	-
+UI-164	components/admin/Governance.tsx	207	select	pass	probe.log#42 selection retained
+UI-165	components/admin/Governance.tsx	210	textarea	pass	probe.log#43 input retained
+UI-166	components/admin/Governance.tsx	212	input	pass	probe.log#44 checked state changed
 UI-167	components/admin/Grievances.tsx	57	input	pass	release16 / regional
-UI-168	components/admin/Grievances.tsx	58	select	unverified	-
-UI-169	components/admin/Grievances.tsx	61	select	unverified	-
-UI-170	components/admin/Grievances.tsx	64	select	unverified	-
-UI-171	components/admin/Grievances.tsx	67	input	unverified	-
-UI-172	components/admin/Grievances.tsx	68	input	unverified	-
-UI-173	components/admin/Grievances.tsx	69	input	unverified	-
+UI-168	components/admin/Grievances.tsx	58	select	pass	probe.log#29 selection retained
+UI-169	components/admin/Grievances.tsx	61	select	pass	probe.log#30 selection retained
+UI-170	components/admin/Grievances.tsx	64	select	pass	probe.log#31 selection retained
+UI-171	components/admin/Grievances.tsx	67	input	pass	probe.log#32 input retained
+UI-172	components/admin/Grievances.tsx	68	input	pass	probe.log#33 input retained
+UI-173	components/admin/Grievances.tsx	69	input	pass	probe.log#34 input retained
 UI-174	components/admin/Grievances.tsx	70	select	pass	release16 / regional
-UI-175	components/admin/Grievances.tsx	73	Button	unverified	-
+UI-175	components/admin/Grievances.tsx	73	Button	pass	extra.log#50 effect passed
 UI-176	components/admin/Grievances.tsx	97	Button	pass	release16 / regional
-UI-177	components/admin/Grievances.tsx	100	Button	unverified	-
-UI-178	components/admin/Grievances.tsx	102	Button	unverified	-
+UI-177	components/admin/Grievances.tsx	100	Button	pass	closure28/supp2.log#65 conditional-review.cjs
+UI-178	components/admin/Grievances.tsx	102	Button	pass	closure28/supp2.log#64 conditional-review.cjs
 UI-179	components/admin/Grievances.tsx	118	form	pass	release16 / regional
 UI-180	components/admin/Grievances.tsx	130	select	pass	release16 / regional
-UI-181	components/admin/Grievances.tsx	136	input	unverified	-
-UI-182	components/admin/Grievances.tsx	150,152	Button	unverified	-
-UI-183	components/admin/Grievances.tsx	180	Button	unverified	-
-UI-184	components/admin/Operations.tsx	36	Button	unverified	-
-UI-185	components/admin/Operations.tsx	38	Button	unverified	-
-UI-186	components/admin/Operations.tsx	61	Button	unverified	-
-UI-187	components/admin/Overview.tsx	69	Button	unverified	-
-UI-188	components/admin/Overview.tsx	70	Button	unverified	-
-UI-189	components/admin/Overview.tsx	71	Button	unverified	-
-UI-190	components/admin/Overview.tsx	88	Button	unverified	-
-UI-191	components/admin/Overview.tsx	176	Button	unverified	-
-UI-192	components/admin/Overview.tsx	186	input	unverified	-
-UI-193	components/admin/RegionalAdmin.tsx	47	Button	unverified	-
-UI-194	components/admin/RegionalAdmin.tsx	77	Link	unverified	-
+UI-181	components/admin/Grievances.tsx	136	input	pass	extra.log#51 checked state changed
+UI-182	components/admin/Grievances.tsx	150,152	Button	pass	extra.log#49 effect passed
+UI-183	components/admin/Grievances.tsx	180	Button	pass	closure28/candidate.log regional 2 / certificate and return
+UI-184	components/admin/Operations.tsx	37	Button	pass	closure28/candidate.log regional-admin.spec.ts / incident status, lookup, reopen, member case and escalation
+UI-185	components/admin/Operations.tsx	39	Button	pass	closure28/candidate.log regional-admin.spec.ts / incident status, lookup, reopen, member case and escalation
+UI-186	components/admin/Operations.tsx	62	Button	pass	closure28/candidate.log regional-admin.spec.ts / incident status, lookup, reopen, member case and escalation
+UI-187	components/admin/Overview.tsx	69	Button	pass	extra.log#44 effect passed
+UI-188	components/admin/Overview.tsx	70	Button	pass	extra.log#45 effect passed
+UI-189	components/admin/Overview.tsx	71	Button	pass	extra.log#46 effect passed
+UI-190	components/admin/Overview.tsx	88	Button	pass	extra.log#47 effect passed
+UI-191	components/admin/Overview.tsx	176	Button	pass	extra.log#53 effect passed
+UI-192	components/admin/Overview.tsx	186	input	pass	probe.log#52 input retained
+UI-193	components/admin/RegionalAdmin.tsx	47	Button	pass	extra.log#48 effect passed
+UI-194	components/admin/RegionalAdmin.tsx	77	Link	pass	extra.log#36 destination rendered
 UI-195	components/admin/RegionalAdmin.tsx	83	Button	pass	auth25
 UI-196	components/admin/RegionalAdmin.tsx	95	Link	pass	release20 repeat / phase1
 UI-197	components/admin/RegionalAdmin.tsx	96	button	pass	sections16
-UI-198	components/admin/RegionalAdmin.tsx	107	Button	unverified	-
-UI-199	components/admin/RegionalAdmin.tsx	135	a	unverified	-
-UI-200	components/admin/RegionalAdmin.tsx	137	Button	unverified	-
-UI-201	components/admin/shared.tsx	78	Button	unverified	-
-UI-202	components/admin/shared.tsx	89	textarea	unverified	-
-UI-203	components/auditor/AuditorPortal.tsx	57	Link	unverified	-
+UI-198	components/admin/RegionalAdmin.tsx	107	Button	pass	deep.log#12 effect passed
+UI-199	components/admin/RegionalAdmin.tsx	135	a	pass	extra.log#35 destination rendered
+UI-200	components/admin/RegionalAdmin.tsx	137	Button	pass	probe.log#27 pressed state changed
+UI-201	components/admin/shared.tsx	78	Button	pass	deep.log#14 effect passed
+UI-202	components/admin/shared.tsx	89	textarea	pass	probe.log#38 input retained
+UI-203	components/auditor/AuditorPortal.tsx	57	Link	pass	extra.log#56 destination rendered
 UI-204	components/auditor/AuditorPortal.tsx	60	Button	pass	auth25
 UI-205	components/auditor/AuditorPortal.tsx	71	button	pass	sections16
-UI-206	components/auditor/AuditorPortal.tsx	73	Link	unverified	-
-UI-207	components/auditor/AuditorPortal.tsx	102	Button	unverified	-
-UI-208	components/auditor/AuditorPortal.tsx	112	a	unverified	-
-UI-209	components/auditor/AuditorPortal.tsx	114	Button	unverified	-
-UI-210	components/auditor/Cases.tsx	30	form	unverified	-
-UI-211	components/auditor/Cases.tsx	34	input	unverified	-
-UI-212	components/auditor/Cases.tsx	40	Button	unverified	-
-UI-213	components/auditor/Cases.tsx	159	select	unverified	-
-UI-214	components/auditor/Explorer.tsx	50	Button	unverified	-
-UI-215	components/auditor/Explorer.tsx	56	Button	unverified	-
-UI-216	components/auditor/Explorer.tsx	65	summary	unverified	-
+UI-206	components/auditor/AuditorPortal.tsx	73	Link	pass	extra.log#55 destination rendered
+UI-207	components/auditor/AuditorPortal.tsx	102	Button	pass	deep3.log#3 register restored
+UI-208	components/auditor/AuditorPortal.tsx	112	a	pass	extra.log#54 destination rendered
+UI-209	components/auditor/AuditorPortal.tsx	114	Button	pass	probe.log#57 pressed state changed
+UI-210	components/auditor/Cases.tsx	30	form	pass	deep3.log#4 case views loaded
+UI-211	components/auditor/Cases.tsx	34	input	pass	probe.log#66 input retained
+UI-212	components/auditor/Cases.tsx	40	Button	pass	deep3.log#5 case view selected
+UI-213	components/auditor/Cases.tsx	159	select	pass	closure28/candidate.log auditor 2 / decision selector change and restoration
+UI-214	components/auditor/Explorer.tsx	50	Button	pass	deep3.log#2 effect passed
+UI-215	components/auditor/Explorer.tsx	56	Button	pass	closure28/candidate.log auditor 2 / manual recovery
+UI-216	components/auditor/Explorer.tsx	65	summary	pass	probe.log#61 disclosure toggled
 UI-217	components/auditor/Explorer.tsx	87	form	pass	release16 / auditor
 UI-218	components/auditor/Explorer.tsx	95	input	pass	release16 / auditor
 UI-219	components/auditor/Explorer.tsx	96	input	pass	release16 / auditor
-UI-220	components/auditor/Explorer.tsx	97	input	unverified	-
-UI-221	components/auditor/Explorer.tsx	98	select	unverified	-
+UI-220	components/auditor/Explorer.tsx	97	input	pass	probe.log#59 input retained
+UI-221	components/auditor/Explorer.tsx	98	select	pass	probe.log#60 selection retained
 UI-222	components/auditor/Explorer.tsx	137	form	pass	release16 / auditor
 UI-223	components/auditor/Explorer.tsx	143	input	pass	release16 / auditor
-UI-224	components/auditor/Explorer.tsx	144	select	unverified	-
-UI-225	components/auditor/Explorer.tsx	146	input	unverified	-
-UI-226	components/auditor/Operations.tsx	20	form	unverified	-
-UI-227	components/auditor/Operations.tsx	24	input	unverified	-
-UI-228	components/auditor/Operations.tsx	52	select	unverified	-
-UI-229	components/auditor/Operations.tsx	80	Button	unverified	-
-UI-230	components/auditor/Operations.tsx	81	Button	unverified	-
-UI-231	components/auditor/shared.tsx	34	Button	unverified	-
-UI-232	components/auditor/shared.tsx	49	Button	unverified	-
-UI-233	components/auditor/shared.tsx	56	Button	unverified	-
-UI-234	components/auditor/shared.tsx	58	Button	unverified	-
+UI-224	components/auditor/Explorer.tsx	144	select	pass	probe.log#63 selection retained
+UI-225	components/auditor/Explorer.tsx	146	input	pass	probe.log#64 input retained
+UI-226	components/auditor/Operations.tsx	20	form	pass	extra.log#61 effect passed
+UI-227	components/auditor/Operations.tsx	24	input	pass	probe.log#71 input retained
+UI-228	components/auditor/Operations.tsx	52	select	pass	probe.log#73 selection retained
+UI-229	components/auditor/Operations.tsx	80	Button	pass	closure28/supp2.log#67 conditional-review.cjs
+UI-230	components/auditor/Operations.tsx	81	Button	pass	closure28/supp2.log#66 conditional-review.cjs
+UI-231	components/auditor/shared.tsx	34	Button	pass	deep3.log#1 effect passed
+UI-232	components/auditor/shared.tsx	49	Button	pass	extra.log#58 effect passed
+UI-233	components/auditor/shared.tsx	56	Button	pass	deep3.log#7 effect passed
+UI-234	components/auditor/shared.tsx	58	Button	pass	deep3.log#6 effect passed
 UI-235	components/citizen/CitizenShell.tsx	26	Button	pass	nat18
 UI-236	components/citizen/CitizenShell.tsx	33	Link	pass	release16 / citizen-phase2
-UI-237	components/citizen/CitizenShell.tsx	42	a	unverified	-
+UI-237	components/citizen/CitizenShell.tsx	42	a	pass	extra.log#11 destination rendered
 UI-238	components/citizen/CitizenShell.tsx	44	Button	pass	release20 repeat / lifecycle
-UI-239	components/citizen/CitizenShell.tsx	46	Link	unverified	-
+UI-239	components/citizen/CitizenShell.tsx	46	Link	pass	extra.log#12 destination rendered
 UI-240	components/citizen/EasyModeHome.tsx	6	Link	pass	refs26
 UI-241	components/citizen/EasyModeHome.tsx	7	Link	pass	refs26
 UI-242	components/citizen/EasyModeHome.tsx	8	Link	pass	release16 / accessibility
 UI-243	components/citizen/EasyModeHome.tsx	9	Link	pass	refs26
 UI-244	components/citizen/LanguageSwitcher.tsx	9	select	pass	sections16
-UI-245	components/citizen/SaathiConsent.tsx	3	input	unlinked	-
 UI-246	components/citizen/SaathiPanel.tsx	42	summary	pass	release16 / citizen-preview
-UI-247	components/citizen/SaathiPanel.tsx	48	Button	unverified	-
+UI-247	components/citizen/SaathiPanel.tsx	48	Button	pass	deep.log#8 effect passed
 UI-248	components/citizen/SaathiPanel.tsx	49	form	pass	release16 / citizen-preview
 UI-249	components/citizen/SaathiPanel.tsx	60	input	pass	release16 / citizen-preview
-UI-250	components/citizen/SaathiPanel.tsx	61	input	unverified	-
+UI-250	components/citizen/SaathiPanel.tsx	61	input	pass	more.log#1 input retained
 UI-251	components/citizen/SaathiPanel.tsx	62	input	pass	release16 / citizen-preview
 UI-252	components/citizen/SaathiPanel.tsx	63	input	pass	release16 / citizen-preview
 UI-253	components/citizen/SaathiPanel.tsx	67	form	pass	release16 / citizen-preview
-UI-254	components/citizen/SaathiPanel.tsx	73	input	unverified	-
-UI-255	components/citizen/SaathiPanel.tsx	82	Button	unverified	-
-UI-256	components/citizen/SaathiPanel.tsx	86	Link	unverified	-
+UI-254	components/citizen/SaathiPanel.tsx	73	input	pass	extra.log#33 input retained
+UI-255	components/citizen/SaathiPanel.tsx	82	Button	pass	closure28/candidate.log citizen-preview 2 / assisted revision, readback, receipt and revoke
+UI-256	components/citizen/SaathiPanel.tsx	86	Link	pass	closure28/candidate.log citizen-preview 2 / assisted revision, readback, receipt and revoke
 UI-257	components/citizen/SaathiPanel.tsx	90	form	pass	release16 / citizen-preview
 UI-258	components/citizen/SaathiPanel.tsx	96	input	pass	release16 / citizen-preview
-UI-259	components/citizen/SaathiPanel.tsx	98	Button	unverified	-
+UI-259	components/citizen/SaathiPanel.tsx	98	Button	pass	closure28/candidate.log citizen-preview 2 / assisted revision, readback, receipt and revoke
 UI-260	components/citizen/SetuOffline.tsx	310	form	pass	release16 / citizen-phase2
 UI-261	components/citizen/SetuOffline.tsx	312	textarea	pass	release16 / citizen-phase2
 UI-262	components/citizen/SetuOffline.tsx	315	select	pass	release16 / citizen-phase2
 UI-263	components/citizen/SetuOffline.tsx	321	input	pass	release16 / citizen-phase2
 UI-264	components/citizen/SetuOffline.tsx	331	Button	pass	release20 repeat / citizen-phase2
-UI-265	components/citizen/SetuOffline.tsx	335	Button	unverified	-
+UI-265	components/citizen/SetuOffline.tsx	335	Button	pass	closure28/candidate.log citizen-phase2 1 / sync edit, tracking, disclosure and cancel
 UI-266	components/citizen/SetuOffline.tsx	339	input	pass	release16 / citizen-phase2
 UI-267	components/citizen/SetuOffline.tsx	342	Button	pass	release16 / citizen-phase2
-UI-268	components/citizen/SetuOffline.tsx	346	Button	unverified	-
-UI-269	components/citizen/SetuOffline.tsx	360	Button	unverified	-
-UI-270	components/citizen/SetuOffline.tsx	361	Button	unverified	-
-UI-271	components/citizen/SetuOffline.tsx	362	a	unverified	-
-UI-272	components/citizen/VoiceRecorder.tsx	218	button	pass	speech18
-UI-273	components/citizen/VoiceRecorder.tsx	221	button	pass	speech18
-UI-274	components/citizen/VoiceRecorder.tsx	225	button	unverified	-
-UI-275	components/citizen/VoiceRecorder.tsx	233	audio	unverified	-
-UI-276	components/citizen/VoiceRecorder.tsx	238	input	pass	speech18
-UI-277	components/citizen/VoiceRecorder.tsx	247	button	pass	speech18
-UI-278	components/citizen/VoiceRecorder.tsx	272	textarea	pass	speech18
-UI-279	components/citizen/VoiceRecorder.tsx	282	button	pass	speech18
-UI-280	components/design-system/Primitives.tsx	6	button	unverified	-
+UI-268	components/citizen/SetuOffline.tsx	346	Button	pass	extra.log#27 effect passed
+UI-269	components/citizen/SetuOffline.tsx	360	Button	pass	extra.log#28 effect passed
+UI-270	components/citizen/SetuOffline.tsx	361	Button	pass	extra.log#29 effect passed
+UI-271	components/citizen/SetuOffline.tsx	362	a	pass	closure28/candidate.log citizen-phase2 1 / sync edit, tracking, disclosure and cancel
+UI-272	components/citizen/VoiceRecorder.tsx	198	button	pass	speech18
+UI-273	components/citizen/VoiceRecorder.tsx	201	button	pass	speech18
+UI-274	components/citizen/VoiceRecorder.tsx	205	button	pass	voice3.log / speech-review.cjs
+UI-275	components/citizen/VoiceRecorder.tsx	213	audio	pass	voice3.log / speech-review.cjs
+UI-276	components/citizen/VoiceRecorder.tsx	226	input	pass	speech18
+UI-277	components/citizen/VoiceRecorder.tsx	235	button	pass	speech18
+UI-278	components/citizen/VoiceRecorder.tsx	260	textarea	pass	speech18
+UI-279	components/citizen/VoiceRecorder.tsx	270	button	pass	speech18
+UI-280	components/design-system/Primitives.tsx	6	button	pass	more.log#3 review rendered
 UI-281	components/design-system/Primitives.tsx	53	Button	pass	release20 repeat / officer
 UI-282	components/geography/GeographicSelector.tsx	19	Button	pass	release20 repeat / phase1
 UI-283	components/geography/GeographicSelector.tsx	21	Button	pass	release20 repeat / phase1
@@ -294,47 +289,27 @@ UI-292	components/geography/GeographicSelector.tsx	138	Button	pass	refs26
 UI-293	components/geography/GeographicSelector.tsx	170	Button	pass	refs26
 UI-294	components/geography/GeographicSelector.tsx	173	summary	pass	geo22
 UI-295	components/geography/GeographicSelector.tsx	180	summary	pass	geo22
-UI-296	components/officer/AuditTimeline.tsx	60	input	unverified	-
-UI-297	components/officer/AuditTimeline.tsx	63	button	unverified	-
-UI-298	components/officer/AuditTimeline.tsx	65	button	unverified	-
-UI-299	components/officer/AuditTimeline.tsx	80,86	button	unverified	-
-UI-300	components/officer/CaseDetail.tsx	73	button	unlinked	-
-UI-301	components/officer/CaseDetail.tsx	74	button	unlinked	-
-UI-302	components/officer/CaseMemory.tsx	32	summary	unverified	-
-UI-303	components/officer/CaseMemory.tsx	53	Button	unverified	-
-UI-304	components/officer/CaseQueue.tsx	49,52	button	unlinked	-
-UI-305	components/officer/CaseQueue.tsx	66	button	unlinked	-
-UI-306	components/officer/CaseQueue.tsx	91	input	unlinked	-
-UI-307	components/officer/CaseQueue.tsx	94	select	unlinked	-
-UI-308	components/officer/CaseQueue.tsx	100	select	unlinked	-
-UI-309	components/officer/CaseQueue.tsx	106	button	unlinked	-
+UI-296	components/officer/AuditTimeline.tsx	46	input	pass	probe.log#89 input retained
+UI-298	components/officer/AuditTimeline.tsx	48	button	pass	conditional.log#4 effect passed
+UI-302	components/officer/CaseMemory.tsx	32	summary	pass	conditional.log#10 disclosure toggled
+UI-303	components/officer/CaseMemory.tsx	53	Button	pass	conditional.log#11 effect passed
 UI-310	components/officer/CommandQueue.tsx	97	form	pass	release20 repeat / officer
 UI-311	components/officer/CommandQueue.tsx	101	input	pass	release20 repeat / officer
 UI-312	components/officer/CommandQueue.tsx	108	Button	pass	release16 / officer
-UI-313	components/officer/CommandQueue.tsx	113	select	unverified	-
+UI-313	components/officer/CommandQueue.tsx	113	select	pass	extra.log#69 selection retained
 UI-314	components/officer/CommandQueue.tsx	117	select	pass	release16 / officer
 UI-315	components/officer/CommandQueue.tsx	121	select	pass	release16 / officer
 UI-316	components/officer/CommandQueue.tsx	127	button	pass	release20 repeat / officer
-UI-317	components/officer/CommandQueue.tsx	133	Button	unverified	-
-UI-318	components/officer/CommandQueue.tsx	142	button	unverified	-
-UI-319	components/officer/CommandQueue.tsx	151	button	unverified	-
-UI-320	components/officer/CommandQueue.tsx	161	Button	unverified	-
-UI-321	components/officer/CommandQueue.tsx	168	Button	unverified	-
+UI-317	components/officer/CommandQueue.tsx	133	Button	pass	officer3.log#2 effect passed
+UI-318	components/officer/CommandQueue.tsx	142	button	pass	officer3.log#4 effect passed
+UI-319	components/officer/CommandQueue.tsx	151	button	pass	officer3.log#6 effect passed
+UI-320	components/officer/CommandQueue.tsx	161	Button	pass	officer3.log#5 effect passed
+UI-321	components/officer/CommandQueue.tsx	168	Button	pass	officer3.log#3 effect passed
 UI-322	components/officer/CommandQueue.tsx	170	Button	pass	release20 repeat / officer
 UI-323	components/officer/CommandQueue.tsx	171	Button	pass	release20 repeat / officer
-UI-324	components/officer/HumanReviewWorkbench.tsx	172	button	unlinked	-
-UI-325	components/officer/HumanReviewWorkbench.tsx	209	button	unlinked	-
-UI-326	components/officer/HumanReviewWorkbench.tsx	240	button	unlinked	-
-UI-327	components/officer/HumanReviewWorkbench.tsx	274	input	unlinked	-
-UI-328	components/officer/HumanReviewWorkbench.tsx	275	input	unlinked	-
-UI-329	components/officer/HumanReviewWorkbench.tsx	277	button	unlinked	-
-UI-330	components/officer/HumanReviewWorkbench.tsx	280	button	unlinked	-
-UI-331	components/officer/HumanReviewWorkbench.tsx	283	button	unlinked	-
-UI-332	components/officer/HumanReviewWorkbench.tsx	288	button	unlinked	-
-UI-333	components/officer/HumanReviewWorkbench.tsx	291	button	unlinked	-
-UI-334	components/officer/IncidentEvidenceCard.tsx	60	Button	unverified	-
-UI-335	components/officer/IncidentEvidenceCard.tsx	99	form	unverified	-
-UI-336	components/officer/IncidentEvidenceCard.tsx	100	input	unverified	-
+UI-334	components/officer/IncidentEvidenceCard.tsx	60	Button	pass	closure28/candidate.log regional-admin.spec.ts / incident status, lookup, reopen, member case and escalation
+UI-335	components/officer/IncidentEvidenceCard.tsx	99	form	pass	closure28/candidate.log regional-admin.spec.ts / incident status, lookup, reopen, member case and escalation
+UI-336	components/officer/IncidentEvidenceCard.tsx	100	input	pass	probe.log#47 input retained
 UI-337	components/officer/IncidentEvidenceCard.tsx	104	summary	pass	release16 / regional
 UI-338	components/officer/IncidentEvidenceCard.tsx	105	form	pass	release16 / regional
 UI-339	components/officer/IncidentEvidenceCard.tsx	114	input	pass	release16 / regional
@@ -343,77 +318,72 @@ UI-341	components/officer/IncidentEvidenceCard.tsx	124	Button	pass	release16 / o
 UI-342	components/officer/IncidentEvidenceCard.tsx	129	form	pass	release16 / regional
 UI-343	components/officer/IncidentEvidenceCard.tsx	133	select	pass	release16 / regional
 UI-344	components/officer/IncidentEvidenceCard.tsx	139	form	pass	release16 / regional
-UI-345	components/officer/IncidentEvidenceCard.tsx	146	select	unverified	-
+UI-345	components/officer/IncidentEvidenceCard.tsx	146	select	pass	closure28/candidate.log regional-admin.spec.ts / incident status, lookup, reopen, member case and escalation
 UI-346	components/officer/IncidentEvidenceCard.tsx	150	textarea	pass	release16 / regional
-UI-347	components/officer/InsightsPanel.tsx	36	form	unverified	-
-UI-348	components/officer/InsightsPanel.tsx	47	textarea	unverified	-
-UI-349	components/officer/InsightsPanel.tsx	68	Button	unverified	-
-UI-350	components/officer/InsightsPanel.tsx	72	Button	unverified	-
-UI-351	components/officer/InsightsPanel.tsx	102	select	unverified	-
-UI-352	components/officer/InsightsPanel.tsx	106	Button	unverified	-
-UI-353	components/officer/InsightsPanel.tsx	113	Button	unverified	-
-UI-354	components/officer/InsightsPanel.tsx	133	Button	unverified	-
-UI-355	components/officer/InsightsPanel.tsx	134	Button	unverified	-
-UI-356	components/officer/IntelligenceState.tsx	15	Button	unverified	-
-UI-357	components/officer/NotificationsPanel.tsx	33	select	unverified	-
-UI-358	components/officer/NotificationsPanel.tsx	36	select	unverified	-
-UI-359	components/officer/NotificationsPanel.tsx	39	input	unverified	-
-UI-360	components/officer/NotificationsPanel.tsx	41	Button	unverified	-
-UI-361	components/officer/NotificationsPanel.tsx	52	Button	unverified	-
-UI-362	components/officer/NotificationsPanel.tsx	53	Button	unverified	-
-UI-363	components/officer/OfficerCommandCenter.tsx	197	a	unverified	-
-UI-364	components/officer/OfficerCommandCenter.tsx	206	a	unverified	-
-UI-365	components/officer/OfficerCommandCenter.tsx	211	summary	unverified	-
-UI-366	components/officer/OfficerCommandCenter.tsx	213	Link	unverified	-
-UI-367	components/officer/OfficerCommandCenter.tsx	214	button	unverified	-
-UI-368	components/officer/OfficerCommandCenter.tsx	220	button	unverified	-
-UI-369	components/officer/OfficerCommandCenter.tsx	224	button	unverified	-
-UI-370	components/officer/OfficerCommandCenter.tsx	240	summary	unverified	-
-UI-371	components/officer/OfficerCommandCenter.tsx	244	button	unverified	-
-UI-372	components/officer/OfficerCommandCenter.tsx	251	Link	unverified	-
-UI-373	components/officer/OfficerCommandCenter.tsx	253,292	Button	unverified	-
-UI-374	components/officer/OfficerCommandCenter.tsx	254	Link	unverified	-
-UI-375	components/officer/OfficerCommandCenter.tsx	261	a	pass	sections16
-UI-376	components/officer/OfficerCommandCenter.tsx	267	button	pass	release20 repeat / officer
-UI-377	components/officer/OfficerCommandCenter.tsx	273	a	unverified	-
-UI-378	components/officer/OfficerCommandCenter.tsx	286	Button	unverified	-
-UI-379	components/officer/OfficerCommandCenter.tsx	293	Button	unverified	-
-UI-380	components/officer/OfficerCommandCenter.tsx	296	button	unverified	-
-UI-381	components/officer/OfficerCommandCenter.tsx	312	Button	unverified	-
-UI-382	components/officer/OfficerCommandCenter.tsx	324	button	unverified	-
-UI-383	components/officer/OfficerCommandCenter.tsx	331	Button	unverified	-
-UI-384	components/officer/OfficerCommandCenter.tsx	347	Button	pass	release20 repeat / officer
-UI-385	components/officer/OfficerCommandCenter.tsx	358	Button	unverified	-
-UI-386	components/officer/OfficerCommandCenter.tsx	359	Button	pass	auth25
-UI-387	components/officer/OfficerTools.tsx	40	select	unverified	-
+UI-347	components/officer/InsightsPanel.tsx	36	form	pass	closure28/grouping3.log#12 conditional-review.cjs
+UI-348	components/officer/InsightsPanel.tsx	47	textarea	pass	closure28/grouping3.log#11 conditional-review.cjs
+UI-349	components/officer/InsightsPanel.tsx	70	Button	pass	conditional.log#13 effect passed
+UI-350	components/officer/InsightsPanel.tsx	74	Button	pass	closure28/grouping3.log#13 conditional-review.cjs
+UI-351	components/officer/InsightsPanel.tsx	104	select	pass	probe.log#49 selection retained
+UI-352	components/officer/InsightsPanel.tsx	108	Button	pass	closure28/candidate.log regional-admin.spec.ts / Persist SLA escalations
+UI-353	components/officer/InsightsPanel.tsx	115	Button	pass	conditional.log#14 effect passed
+UI-354	components/officer/InsightsPanel.tsx	135	Button	pass	conditional.log#15 effect passed
+UI-355	components/officer/InsightsPanel.tsx	136	Button	pass	conditional.log#16 effect passed
+UI-356	components/officer/IntelligenceState.tsx	15	Button	pass	conditional.log#1 effect passed
+UI-357	components/officer/NotificationsPanel.tsx	33	select	pass	probe.log#91 selection retained
+UI-358	components/officer/NotificationsPanel.tsx	36	select	pass	probe.log#92 selection retained
+UI-359	components/officer/NotificationsPanel.tsx	39	input	pass	conditional.log#17 checked state changed
+UI-360	components/officer/NotificationsPanel.tsx	41	Button	pass	conditional.log#18 effect passed
+UI-361	components/officer/NotificationsPanel.tsx	52	Button	pass	officer3.log#21 effect passed
+UI-362	components/officer/NotificationsPanel.tsx	53	Button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
+UI-363	components/officer/OfficerCommandCenter.tsx	212	a	pass	extra.log#65 effect passed
+UI-364	components/officer/OfficerCommandCenter.tsx	221	a	pass	extra.log#62 destination rendered
+UI-365	components/officer/OfficerCommandCenter.tsx	231	summary	pass	probe.log#16 disclosure toggled
+UI-366	components/officer/OfficerCommandCenter.tsx	233	Link	pass	extra.log#8 destination rendered
+UI-367	components/officer/OfficerCommandCenter.tsx	234	button	pass	extra.log#7 pressed state changed
+UI-368	components/officer/OfficerCommandCenter.tsx	240	button	pass	extra.log#63 effect passed
+UI-369	components/officer/OfficerCommandCenter.tsx	244	button	pass	extra.log#66 effect passed
+UI-370	components/officer/OfficerCommandCenter.tsx	260	summary	pass	probe.log#77 disclosure toggled
+UI-371	components/officer/OfficerCommandCenter.tsx	264	button	pass	extra.log#64 effect passed
+UI-372	components/officer/OfficerCommandCenter.tsx	271	Link	pass	extra.log#5 destination rendered
+UI-373	components/officer/OfficerCommandCenter.tsx	273,312	Button	pass	officer3.log#1 effect passed
+UI-374	components/officer/OfficerCommandCenter.tsx	274	Link	pass	deep.log#11 destination rendered
+UI-375	components/officer/OfficerCommandCenter.tsx	281	a	pass	sections16
+UI-376	components/officer/OfficerCommandCenter.tsx	287	button	pass	release20 repeat / officer
+UI-377	components/officer/OfficerCommandCenter.tsx	293	a	pass	closure28/supp2.log#74 conditional-review.cjs
+UI-378	components/officer/OfficerCommandCenter.tsx	306	Button	pass	conditional.log#3 effect passed
+UI-379	components/officer/OfficerCommandCenter.tsx	313	Button	pass	extra.log#68 effect passed
+UI-380	components/officer/OfficerCommandCenter.tsx	316	button	pass	extra.log#67 effect passed
+UI-381	components/officer/OfficerCommandCenter.tsx	332	Button	pass	probe.log#94 pressed state changed
+UI-382	components/officer/OfficerCommandCenter.tsx	344	button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
+UI-383	components/officer/OfficerCommandCenter.tsx	351	Button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
+UI-384	components/officer/OfficerCommandCenter.tsx	367	Button	pass	release20 repeat / officer
+UI-385	components/officer/OfficerCommandCenter.tsx	378	Button	pass	conditional.log#19 effect passed
+UI-386	components/officer/OfficerCommandCenter.tsx	379	Button	pass	auth25
+UI-387	components/officer/OfficerTools.tsx	40	select	pass	conditional.log#9 selected disputed fixture
 UI-388	components/officer/OperationalWorkspace.tsx	38	form	pass	release20 repeat / lifecycle
-UI-389	components/officer/OperationalWorkspace.tsx	56	select	unverified	-
+UI-389	components/officer/OperationalWorkspace.tsx	56	select	pass	officer3.log#12 selection retained
 UI-390	components/officer/OperationalWorkspace.tsx	60	textarea	pass	release20 repeat / lifecycle
-UI-391	components/officer/OperationalWorkspace.tsx	152	Button	unverified	-
+UI-391	components/officer/OperationalWorkspace.tsx	152	Button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
 UI-392	components/officer/OperationalWorkspace.tsx	160	select	pass	release16 / officer
-UI-393	components/officer/OperationalWorkspace.tsx	218	Button	unverified	-
-UI-394	components/officer/OperationalWorkspace.tsx	267	select	unverified	-
-UI-395	components/officer/OperationalWorkspace.tsx	298	Button	unverified	-
-UI-396	components/officer/OperationalWorkspace.tsx	304	Button	unverified	-
+UI-393	components/officer/OperationalWorkspace.tsx	218	Button	pass	closure28/candidate.log regional 2 / certificate and return
+UI-394	components/officer/OperationalWorkspace.tsx	267	select	pass	officer3.log#8 selection retained
+UI-395	components/officer/OperationalWorkspace.tsx	298	Button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
+UI-396	components/officer/OperationalWorkspace.tsx	304	Button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
 UI-397	components/officer/OperationalWorkspace.tsx	314	form	pass	release20 repeat / lifecycle
 UI-398	components/officer/OperationalWorkspace.tsx	321	input	pass	release20 repeat / lifecycle
-UI-399	components/officer/OperationalWorkspace.tsx	344	Button	unverified	-
+UI-399	components/officer/OperationalWorkspace.tsx	344	Button	pass	closure28/supp2.log#68 conditional-review.cjs
 UI-400	components/officer/OperationalWorkspace.tsx	363	select	pass	release16 / officer
-UI-401	components/officer/TrustTrail.tsx	102	Button	unverified	-
-UI-402	components/officer/TrustTrail.tsx	102	Button	unverified	-
-UI-403	components/officer/WorkOrders.tsx	41,43	button	unlinked	-
-UI-404	components/officer/WorkOrders.tsx	53	button	unlinked	-
-UI-405	components/officer/WorkOrders.tsx	71	input	unlinked	-
-UI-406	components/officer/WorkOrders.tsx	74	textarea	unlinked	-
-UI-407	components/officer/WorkOrders.tsx	77	button	unlinked	-
+UI-401	components/officer/TrustTrail.tsx	102	Button	pass	conditional.log#7 effect passed
+UI-402	components/officer/TrustTrail.tsx	102	Button	pass	conditional.log#6 effect passed
 UI-408	components/shared/CivicGallery.tsx	47	button	pass	gallery-review-17
 UI-409	components/shared/CivicGallery.tsx	48	button	pass	gallery-review-17
 UI-410	components/shared/CivicGallery.tsx	49	button	pass	gallery-review-17
 UI-411	components/shared/CivicGallery.tsx	50	button	pass	gallery-review-17
-UI-412	components/shared/CivicResources.tsx	20	a	unverified	-
-UI-413	components/shared/CivicResources.tsx	30	a	unverified	-
-UI-414	components/shared/ServiceGuide.tsx	33	summary	unverified	-
-UI-415	components/shared/ServiceGuide.tsx	35	Link	unverified	-
+UI-412	components/shared/CivicResources.tsx	20	a	pass	extra.log#10 effect passed
+UI-413	components/shared/CivicResources.tsx	30	a	pass	directory.log / nine destinations opened, two HTTP 403
+UI-414	components/shared/ServiceGuide.tsx	33	summary	pass	probe.log#12 disclosure toggled
+UI-415	components/shared/ServiceGuide.tsx	35	Link	pass	extra.log#6 destination rendered
 UI-416	components/shared/SiteHeader.tsx	24	a	pass	release16 / accessibility
 UI-417	components/shared/SiteHeader.tsx	26	Link	pass	nav22
 UI-418	components/shared/SiteHeader.tsx	27	Link	pass	nav22
@@ -426,3 +396,4 @@ UI-424	components/shared/SiteHeader.tsx	39	Link	pass	release16 / accessibility
 UI-425	components/shared/SiteHeader.tsx	39	Link	pass	nav22
 UI-426	components/shared/SiteHeader.tsx	39	Link	pass	nav22
 UI-427	components/shared/SiteHeader.tsx	39	Link	pass	nav22
+UI-428	components/citizen/VoiceRecorder.tsx	219	select	pass	voice3.log / speech-review.cjs

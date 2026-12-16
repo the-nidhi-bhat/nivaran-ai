@@ -20,7 +20,7 @@ const {chromium,expect}=require('@playwright/test');
   if(region!=='Chandigarh')await choose('Subdistrict');
   await choose('Locality');
   await expect(form.locator('.geo-selected')).toContainText(new RegExp(region,'i'));
-  await p.screenshot({path:'../reports/product-completion/sprint/geo-'+region.replace(' ','-')+'.png',fullPage:true});
+  await p.screenshot({path:'../reports/product-completion/closure/geo-'+region.replace(' ','-')+'.png',fullPage:true});
  }
  await p.getByRole('button',{name:'Fill sample details'}).click();
  const pass=require('node:crypto').randomBytes(24).toString('hex');
@@ -49,7 +49,7 @@ const {chromium,expect}=require('@playwright/test');
  }
  await p.getByRole('button',{name:'Continue',exact:true}).click();
  await p.getByRole('button',{name:'Save draft and continue'}).waitFor();
- await p.screenshot({path:'../reports/product-completion/sprint/geo-review.png'});
+ await p.screenshot({path:'../reports/product-completion/closure/geo-review.png'});
  console.log('incident review and language retention passed, no submission');
  await p.getByRole('button',{name:'Sign out'}).click();
  }finally{await b.close()}

@@ -10,12 +10,18 @@ const baseURL='http://127.0.0.1:3320';
   const p=await b.newPage({baseURL,reducedMotion:'reduce'});
   p.setDefaultTimeout(120000);
   p.on('pageerror',e=>errors.push(e.name));
-  p.on('response',r=>{if(r.status()>=400) errors.push([phase,new URL(r.url()).pathname,r.status()])});
+  p.on('response',r=>{
+    if(phase==='regional_admin logout' && new URL(r.url()).pathname==='/api/local-review'){
+      const endpoint=r.request().headers()['x-review-path']?.split('?')[0];
+      console.log(phase, r.status(),['/api/auth/logout','/api/auth/me','/api/admin/dashboard','/api/notifications'].includes(endpoint)?endpoint:'other');
+    }
+    if(r.status()>=400) errors.push([phase,new URL(r.url()).pathname,r.status()])});
   for(const [role,routes] of Object.entries({
    guest:['/','/about','/help','/how-it-works','/setu','/track','/portals','/register','/login?portal=citizen','/account/recovery'],
    citizen:['/citizen','/citizen/dashboard','/citizen/grievances','/citizen/profile','/citizen/notifications','/citizen/setu','/account/security'],
    regional_admin:['/admin','/account/staff'],officer:['/officer'],auditor:['/auditor']
   })){
+   if(process.env.REVIEW_ADMIN_ONLY && role!=='regional_admin')continue;
    if(process.env.REVIEW_STAFF_ONLY && ['guest','citizen'].includes(role))continue;
    if(process.env.REFRESH_CHANGED && role!=='guest')continue;
    phase=role+' login';
@@ -45,14 +51,24 @@ const baseURL='http://127.0.0.1:3320';
       await p.setViewportSize({width,height:930});
       const result=await title.evaluate(h=>[document.documentElement.scrollWidth-innerWidth,getComputedStyle(h).color,h.clientWidth,h.scrollWidth,h.innerText.length,/[०-ॿऀ-य़]/.test(h.innerText)]);
       if(result[0]>0||result[3]>result[2]+1||!result[4]||lang!=='en'&&!result[5]) findings.push([lang,width,...result]);
-      if((width===1440&&lang==='en')||(width===390&&lang==='hi')||(width===768&&lang==='mr'))await p.screenshot({path:'../reports/product-completion/sprint/'+(lang==='en'?'after':lang)+'/'+(route.split('?')[0].slice(1).replace('/','-')||'home')+'.png'});
+      if((width===1440&&lang==='en')||(width===390&&lang==='hi')||(width===768&&lang==='mr'))await p.screenshot({path:'../reports/product-completion/closure/'+(lang==='en'?'after':lang)+'/'+(route.split('?')[0].slice(1).replace('/','-')||'home')+'.png'});
      }
     }
     console.log(route,focus,JSON.stringify(findings));
    }
    if(role!=='guest'){
     phase=role+' logout';
-    if(role==='regional_admin')await p.goto('/admin');
+    if(role==='regional_admin'){
+      // The dashboard starts dependent requests after the summary resolves.
+      // Wait for each real response before ending the session under review.
+      const endpoints=['/api/admin/dashboard','/api/officer/dashboard','/api/officer/insights','/api/admin/departments','/api/officer/audit'];
+      const loaded=endpoints.map(path=>p.waitForResponse(r=>
+        r.request().headers()['x-review-path']?.split('?')[0]===path&&r.ok()));
+      await p.goto('/admin',{waitUntil:'networkidle'});
+      await Promise.all(loaded);
+      await p.locator('#admin-recent').waitFor();
+    }
+    await p.waitForLoadState('networkidle');
     await p.getByRole('button',{name:/^(Sign out|Logout)$/i}).first().click();
     if(role==='officer')await p.getByRole('dialog').getByRole('button',{name:'Logout'}).click();
     await p.waitForURL(url=>url.pathname==='/login'||url.pathname==='/portals'||url.pathname==='/');

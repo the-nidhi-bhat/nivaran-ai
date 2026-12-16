@@ -21,7 +21,7 @@ const labels: Record<string, [string, string]> = {
   'Profile and Settings':['प्रोफ़ाइल और सेटिंग्स','प्रोफाइल आणि सेटिंग्ज'],
   'Help':['सहायता','मदत'],
   'Skip to content':['मुख्य सामग्री पर जाएं','मुख्य मजकुराकडे जा'],
-  'Easy Mode':['आसान मोड','सोपा मोड'],
+  'Easy Mode':['आसान मोड','सोपे पर्याय'],
   'Normal Mode':['सामान्य मोड','सामान्य मोड'],
   'Report. Resolve. Verify.':['शिकायत करें। समाधान पाएं। सत्यापित करें।','तक्रार करा. निराकरण मिळवा. पडताळा.'],
   'A citizen-first grievance platform connecting people, public authorities and responsible AI to deliver accountable resolutions.':['नागरिकों, सार्वजनिक प्राधिकरणों और ज़िम्मेदार एआई को जोड़कर जवाबदेह समाधान देने वाला शिकायत मंच।','नागरिक, सार्वजनिक प्राधिकरणे आणि जबाबदार एआय यांना जोडून उत्तरदायी निराकरण देणारे तक्रार व्यासपीठ.'],

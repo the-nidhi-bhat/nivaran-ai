@@ -132,12 +132,23 @@ test('public routes, keyboard shortcuts and localized Easy Mode', async ({page})
     for (const width of [1280,768,390]) {
       await page.setViewportSize({width,height:844});
       expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), route).toBeLessThanOrEqual(width);
-      for (const img of await page.locator('img[loading="lazy"]').all()) {
-        await img.scrollIntoViewIfNeeded();
-        await img.evaluate(node=>(node as HTMLImageElement).decode());
-      }
-      await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
-      expect(await page.evaluate(() => [...document.images].every(img => img.naturalWidth > 0))).toBe(true);
+      // Resize may replace srcset candidates or remount lazy images. Check the
+      // live nodes on every attempt and report the exact assets still missing.
+      await expect.poll(async () => page.evaluate(async () => {
+        const images=Array.from(document.images);
+        for (const image of images) {
+          if (!image.naturalWidth) image.scrollIntoView({block:'center',behavior:'instant'});
+          await image.decode().catch(()=>{});
+        }
+        window.scrollTo({top:0,behavior:'instant'});
+        await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+        const missing:string[]=[];
+        for (const image of Array.from(document.images)) {
+          try { await image.decode(); } catch { missing.push(image.currentSrc||image.src); }
+          if (!image.complete || !image.naturalWidth) missing.push(image.currentSrc||image.src);
+        }
+        return missing;
+      }), {message:route+' at '+width,timeout:20000}).toEqual([]);
     }
     await page.screenshot({path:test.info().outputPath((route.slice(1).replace('/','-') || 'home')+'-mobile.png')});
     const scan = await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();

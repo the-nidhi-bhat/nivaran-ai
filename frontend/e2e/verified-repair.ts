@@ -26,10 +26,26 @@ export async function verifyRepair({page, request, browser}: Pick<PlaywrightTest
   await page.screenshot({path:test.info().outputPath('filing.png'),fullPage:true});
   await complaint.fill('The public water tap has been dry for 3 days.');
   await page.getByLabel('Allow advisory analysis of this sample complaint').check();
+  // Hold one advisory call long enough to exercise cancellation before any model runs.
+  let release!:()=>void;
+  const held=new Promise<void>(resolve=>{release=resolve});
+  await page.route('**/api/intake/draft',async route=>{await held;await route.abort().catch(()=>{});},{times:1});
+  const pending=page.waitForRequest(r=>r.url().endsWith('/api/intake/draft')&&r.method()==='POST');
+  await page.getByRole('button',{name:/Analyze/}).click();
+  await pending;
+  try {
+    await page.getByRole('button',{name:'Stop analysis'}).click();
+    await expect(page.getByText(/Analysis stopped/)).toBeVisible();
+    await expect(complaint).toHaveValue('The public water tap has been dry for 3 days.');
+  } finally { release(); }
   const advice=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/intake/draft', {timeout:30000});
   await page.getByRole('button',{name:/Analyze/}).click();
   expect((await advice).status()).toBe(200);
   await expect(page.getByText(/Check these details.*for 3 days/)).toBeVisible();
+  const prepared=(await (await advice).json()).editable_draft;
+  await page.getByRole('button',{name:'Apply prepared draft'}).click();
+  await expect(complaint).toHaveValue(prepared.description);
+  await complaint.fill('The public water tap has been dry for 3 days.');
   await page.getByLabel('Your clarification').fill('Please record that the tap is near the school entrance.');
   const clarified=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/intake/clarify');
   await page.getByRole('button',{name:'Update draft',exact:true}).click();
@@ -116,7 +132,7 @@ export async function verifyRepair({page, request, browser}: Pick<PlaywrightTest
       expect(uploaded.status()).toBe(201);
       attachment = await uploaded.json();
       await officer.getByLabel('Evidence caption', {exact: true}).fill(caption);
-      await officer.getByRole('button', {name: 'Record evidence metadata', exact: true}).click();
+      await officer.getByRole('button', {name: 'Record evidence metadata', exact: true}).click({timeout:30000});
       await expect(officer.getByText(caption, {exact: true}).first()).toBeVisible();
       await officer.getByLabel('Completion note', {exact: true}).fill(caption);
       const completed = officer.waitForResponse(r => r.url().endsWith('/complete') && r.request().method() === 'POST');

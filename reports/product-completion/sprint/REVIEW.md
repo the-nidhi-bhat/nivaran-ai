@@ -2,6 +2,8 @@
 
 Open [Explore Demo](http://127.0.0.1:3320/portals). Choose Launch Demo for a synthetic role. No real government assignment or dispatch is available.
 
+The figures below describe the earlier candidate. See the [follow-up review](../closure/REVIEW.md) for the updated ledger and remaining gates.
+
 ## Route register
 
 The Brave sweep checked 21 routes in English, Hindi and Marathi at 390, 768 and 1440 pixels. No page-width or heading overflow was reported. The checks included nonempty headings and Devanagari characters in translated headings. They do not verify every string, conditional dialog or screen reader announcement. Screenshots remain private on the review computer. Routes share navigation and workspace styling. The tracking, demo and registration pages were captured again after styling changes. Regional lookup was checked separately.
@@ -78,7 +80,7 @@ officer | Profile and Settings | [en](sections-en/officer-13.png) · [hi](sectio
 
 ## Control evidence
 
-The original inventory had 426 references. The current inventory has 433. Matching the same complete JSX control within the same file removed six repetitions. The [ledger](controls.tsv) contains 427 groups. 200 have individually mapped successful exercises. 199 linked groups lack individual proof. 28 groups have no route in the static import graph. Dynamic menus, form wrappers and their inputs can represent several states or one user action. These counts are a conservative source mapping, not a claim of exhaustive behavioral coverage.
+The original inventory had 426 references. The current inventory has 433. Matching the same complete JSX control within the same file removed six repetitions. The previous [ledger](../closure/baseline.tsv) contained 427 groups. 200 have individually mapped successful exercises. 199 linked groups lack individual proof. 28 groups have no route in the static import graph. Dynamic menus, form wrappers and their inputs can represent several states or one user action. These counts are a conservative source mapping, not a claim of exhaustive behavioral coverage.
 
 ## Final run
 

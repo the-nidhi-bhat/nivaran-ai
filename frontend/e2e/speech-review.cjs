@@ -1,7 +1,7 @@
 const {chromium,expect}=require('@playwright/test');
-const file=require('node:path').resolve(process.argv[2]);
+const files=process.argv.slice(2);if(!files.length)throw Error('Supply synthetic WAV paths in en, hi, mr order');
 (async()=>{
- const browser=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+file]});
+ const browser=await chromium.launch({args:['--use-fake-device-for-media-stream']});
  try{
  const context=await browser.newContext({baseURL:'http://127.0.0.1:3320',reducedMotion:'reduce'});
  const p=await context.newPage();
@@ -12,6 +12,8 @@ const file=require('node:path').resolve(process.argv[2]);
  await context.grantPermissions([]);await record.click();await box.getByRole('alert').waitFor({timeout:12000});
  await expect(p.locator('#complaint-description')).toBeEditable();console.log('denied and typing available');
  // Supply a known synthetic waveform after denial. Keep MediaRecorder and ASR real.
+ for(const [i,file] of files.entries()){
+ const lang=['en','hi','mr'][i];
  await p.evaluate(async wav=>{
    const ctx=new AudioContext();
    const buffer=await ctx.decodeAudioData(Uint8Array.from(atob(wav),c=>c.charCodeAt(0)).buffer);
@@ -27,15 +29,38 @@ const file=require('node:path').resolve(process.argv[2]);
  await box.getByRole('button',{name:'Cancel recording'}).click();await expect(box.locator('audio')).toHaveCount(0);
  console.log('cancel discarded');
  await record.click();const stop=box.locator('button').first();await stop.waitFor();
- await p.waitForTimeout(7200);await stop.click();await box.locator('audio').waitFor();
+ await p.waitForTimeout(8800);await stop.click();await box.locator('audio').waitFor();
+ const player=box.locator('audio');
+ await player.evaluate(a=>a.play());
+ await expect.poll(()=>player.evaluate(a=>a.currentTime)).toBeGreaterThan(0);
+ await player.evaluate(a=>a.pause());
+ await box.locator('select').selectOption(lang);
+ await expect(box.locator('select')).toHaveValue(lang);
  await box.getByRole('checkbox').check();
  const response=p.waitForResponse(r=>r.url().endsWith('/voice/transcribe'));
- await box.locator('button').last().click();
+ await box.getByRole('button',{name:/Transcribe/i}).click();
  const res=await response;const data=await res.json();console.log('speech',res.status(),data.status,data.real_call,data.source,data.detected_language,data.transcript);
- expect(data.real_call).toBe(true);
- await box.locator('textarea').fill('Reviewed synthetic speech sample');
- await box.locator('button').last().click();await expect(p.locator('#complaint-description')).toHaveValue('Reviewed synthetic speech sample');
+ expect(data.real_call).toBe(true);expect(data.language_hint).toBe(lang);expect(data.submitted).toBe(false);
+ await expect(box.locator('textarea')).toHaveValue(data.transcript);
+ await box.screenshot({path:'../reports/acceptance-run/probe27/views/voice-'+lang+'.png'});
+ if(i===0){
+   await box.locator('textarea').fill('Preserve my review');
+   await p.route('**/voice/transcribe',r=>r.abort(),{times:1});
+   await box.getByRole('button',{name:/Transcribe/i}).click();
+   await box.getByRole('alert').waitFor();
+   await expect(box.locator('textarea')).toHaveValue('Preserve my review');
+   console.log('failed retry retained edited transcript');
+ }
+ const description=p.locator('#complaint-description');
+ const prior=await description.inputValue();
+ const edited='Reviewed synthetic speech sample '+lang;
+ await box.locator('textarea').fill(edited);
+ await box.locator('button').last().click();await expect(description).toHaveValue([prior,edited].filter(Boolean).join('\n'));
  console.log('editable transfer passed');
+ if(await player.count())await box.getByRole('button',{name:'Clear recording'}).click();
+ await expect(player).toHaveCount(0);
+ console.log(lang,'preview playback and reset passed');
+ }
  await p.getByRole('button',{name:'Sign out'}).click();
  }finally{await browser.close()}
 })().catch(e=>{console.error(e.message.slice(0,400));process.exitCode=1})

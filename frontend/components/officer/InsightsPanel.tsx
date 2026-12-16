@@ -54,7 +54,9 @@ export function RootCauseRadar({token, cases, onExpired, onChanged, onSelectCase
   const {t} = useOfficerCopy();
   const {result, retry} = useInsights(token, 0, onExpired);
   const [approved, setApproved] = useState<Record<string, string>>({});
-  const [incident, setIncident] = useState<string>();
+  // Reopen even when a manual search replaced the previously approved record.
+  const [incident, selectIncident] = useState<{id:string; revision:number}>();
+  const setIncident = (id:string) => selectIncident(previous => ({id, revision:(previous?.revision ?? 0) + 1}));
   const analysis = result?.data?.incident_analysis;
   const candidates = result?.data?.incident_candidates;
   return <div id="radar" className="operational-workspace">
@@ -75,7 +77,7 @@ export function RootCauseRadar({token, cases, onExpired, onChanged, onSelectCase
         setApproved(previous => ({...previous, [candidate.candidate_id]: id})); setIncident(id); onChanged();
       }}/>}
     </div>)}
-    <IncidentEvidenceCard key={incident ?? 'manual'} initialIncident={incident} adminKey={token} grievanceId={grievanceId} cases={cases}
+    <IncidentEvidenceCard key={incident?.revision ?? 'manual'} initialIncident={incident?.id} adminKey={token} grievanceId={grievanceId} cases={cases}
       onSelectCase={onSelectCase} departmentName={departmentName} onExpired={onExpired} onChanged={onChanged}/>
   </div>;
 }

@@ -7,7 +7,7 @@ const executablePath='C:/Program Files/BraveSoftware/Brave-Browser/Application/b
  const context=await b.newContext({baseURL,viewport:{width:1440,height:930},reducedMotion:'reduce'});
  const p=await context.newPage();
  p.setDefaultTimeout(120000);p.setDefaultNavigationTimeout(140000);
- const shot=name=>p.screenshot({path:'../reports/product-completion/sprint/after/'+name+'.png'});
+ const shot=name=>p.screenshot({path:'../reports/product-completion/closure/after/'+name+'.png'});
  p.on('pageerror',e=>console.log('browser error',e.name));
  p.on('response',r=>{if(r.status()>=400)console.log('HTTP',r.status(),new URL(r.url()).pathname)});
  await p.addInitScript(()=>{

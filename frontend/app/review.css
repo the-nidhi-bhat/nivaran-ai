@@ -108,3 +108,31 @@ body .public-page #verification{max-width:none;padding:clamp(1.25rem,4vw,3rem);b
 body .public-page #verification h1{font-size:clamp(1.85rem,4vw,3rem);line-height:1.25;margin-block:.5rem;color:#102f46}
 body .public-page #verification p{max-width:56ch}
 body .public-page #verification+section{padding:clamp(1rem,3vw,2.5rem);box-shadow:0 12px 36px #102f460d}
+
+/* Keep labels next to long registers and expose the active row to keyboard users. */
+body .v4-table-region{scroll-padding-top:4.5rem;scrollbar-gutter:stable}
+body .v4 .v4-table tbody tr:nth-child(even):not(:focus-within):not([data-selected=true]){background-color:#f6f9fc}
+body .v4 .v4-table tbody tr[data-selected=true]{background:#e2f2f4;box-shadow:inset 4px 0 #15736b}
+body .v4 .v4-table th{font-weight:650;text-align:start}
+@media(min-width:800px){
+ body .v4-table-region:has(tbody tr:nth-child(11)){max-height:min(70vh,47rem);overflow:auto;overscroll-behavior-inline:contain}
+ body .v4-table-region:has(tbody tr:nth-child(11)) thead th{position:sticky;top:0;z-index:1;background:#e6eef6;box-shadow:0 1px #c2d4e3}
+ body .auditor-shell .v4-table-region:has(tbody tr:nth-child(11)) thead th{background:#deefed;color:#123f43}
+}
+body .citizen-shell .citizen-list>li:focus-within{background:#edf8f4}
+body .citizen-shell .citizen-list>li{padding-inline:.65rem;border-radius:.4rem}
+body .voice-box{border:1px solid #bddbd2;border-radius:1rem;padding:clamp(.85rem,2vw,1.4rem);background:#f5fbf9}
+body .voice-box .field{display:grid;gap:.45rem;font-weight:600}
+body .voice-box :is(button,select){min-height:44px}
+body .voice-box select{width:100%;max-width:23rem;padding:.6rem .85rem;border-radius:.6rem;border:1px solid #74938d;color:#103f43;background:white}
+body .voice-box .micro{line-height:1.6}
+body .v4 :is(input,textarea)::placeholder{color:#566878;opacity:1}
+body .v4 :is(button,select):disabled{cursor:not-allowed}
+@media(prefers-reduced-motion:no-preference){
+ body .v4 :is(button,.v4-button,.easy-tile,.public-shortcut):active:not(:disabled){transform:translateY(1px)}
+ body .v4 :is(.citizen-list li,.v4-table tbody tr,.v4-field input,.v4-field select){transition:background-color .18s ease,border-color .18s ease}
+}
+/* Keep collapsed staff navigation at its intrinsic height on short pages. */
+@media(max-width:780px){
+  body .admin-shell .admin-layout{grid-template-rows:auto minmax(min-content,1fr)}
+}

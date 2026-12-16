@@ -17,6 +17,7 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
   const [requesting,setRequesting]=useState(false);
   const [recording, setRecording] = useState(false);
   const [duration,setDuration] = useState(0);
+  const [spoken,setSpoken]=useState<Locale>(locale);
   const [detected,setDetected] = useState('');
   const began = useRef(0);
   const [preview, setPreview] = useState('');
@@ -99,8 +100,9 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
       if (preview) URL.revokeObjectURL(preview);
       setPreview('');
       setAudioBlob(null);
-      const s = await navigator.mediaDevices.getUserMedia({audio: true});
+      const s = await navigator.mediaDevices.getUserMedia({audio: {channelCount:{ideal:1},echoCancellation:{ideal:true},noiseSuppression:{ideal:true}}});
       if (!active.current) {s.getTracks().forEach(track => track.stop());return;}
+      setSpoken(locale);
       setConsent(false);
       stream.current = s;
       chunks.current = [];
@@ -142,9 +144,9 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
         if (detail.includes('format') || detail.includes('mime') || detail.includes('codec')) return t.voice_bad_format;
         if (detail.includes('duration') || detail.includes('long') || detail.includes('large')) return t.voice_too_large;
         if (detail.includes('empty') || detail.includes('speech') || detail.includes('silent')) return t.voice_no_speech;
-        return e.message || t.voice_bad_format;
+        return t.voice_bad_format;
       }
-      return e.message || t.voice_error_generic;
+      return t.voice_error_generic;
     }
     if (data?.status === 'MODEL_UNAVAILABLE' || data?.status === 'EMPTY_AUDIO') return t.voice_no_speech;
     return t.voice_error_generic;
@@ -155,41 +157,19 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
     setBusy(true);
     setError('');
     setMessage(t.voice_uploading);
-    setTranscript('');
-    setNeedsReview(false);
     try {
       setMessage(t.voice_transcribing);
-      const data = await postVoiceTranscribe(audioBlob, true, locale);
-      setDetected(data.detected_language ?? '');
+      const data = await postVoiceTranscribe(audioBlob, true, spoken);
       const text = (data.editable_transcript || data.transcript || '').trim();
-      if (data.status === 'MODEL_UNAVAILABLE') {
-        setError(t.voice_error_generic);
+      if (!data.real_call || data.status !== 'OK' || !text) {
+        setError(data.status === 'EMPTY_AUDIO' ? t.voice_no_speech : t.voice_error_generic);
         setMessage('');
         return;
       }
-      const noSpeech = data.status === 'EMPTY_AUDIO' || (!text && !data.real_call);
-      if (noSpeech) {
-        setError(data.message || t.voice_no_speech);
-        setMessage('');
-        return;
-      }
-      if (data.status === 'MODEL_UNAVAILABLE' || data.status === 'ERROR') {
-        setError(data.message || mapVoiceError(new Error(data.error || 'error'), data));
-        if (text) {
-          setTranscript(text);
-          setNeedsReview(true);
-        }
-        setMessage('');
-        return;
-      }
-      if (!text) {
-        setError(data.message || t.voice_no_speech);
-        setMessage('');
-        return;
-      }
+      setDetected(spoken);
       setTranscript(text);
-      setNeedsReview(Boolean(data.needs_review ?? true));
-      setMessage(data.message || (data.needs_review ? t.voice_needs_review : ''));
+      setNeedsReview(true);
+      setMessage('');
     } catch (e) {
       setError(mapVoiceError(e));
       setMessage('');
@@ -234,6 +214,14 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
 
       {audioBlob && !recording && (
         <div style={{marginTop: 10, display: 'grid', gap: 8}}>
+          <label className="field">
+            {{en:'Language spoken in this recording',hi:'रिकॉर्डिंग में बोली गई भाषा',mr:'रेकॉर्डिंगमध्ये बोललेली भाषा'}[locale]}
+            <select value={spoken} disabled={busy || disabled} onChange={e=>setSpoken(e.target.value as Locale)}>
+              <option value="en">English</option>
+              <option value="hi">हिन्दी</option>
+              <option value="mr">मराठी</option>
+            </select>
+          </label>
           <label className="check" style={{alignItems: 'flex-start', gap: 8}}>
             <input
               type="checkbox"
@@ -247,7 +235,7 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
             <button type="button" className="button small" onClick={transcribe} disabled={!canTranscribe}>
               <Upload size={15} aria-hidden="true"/> {busy ? t.voice_transcribing : t.voice_transcribe}
             </button>
-            <span className="micro">{t.voice_no_auto}</span>
+            <span className="micro">{transcript ? {en:'Transcribing again replaces your edits.',hi:'फिर से लिप्यंतरण करने पर आपके बदलाव हट जाएँगे।',mr:'पुन्हा लिप्यंतरण केल्यास तुम्ही केलेले बदल हटतील.'}[locale] : t.voice_no_auto}</span>
           </div>
         </div>
       )}
@@ -266,7 +254,7 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
 
       {transcript && (
         <div style={{marginTop: 10, display: 'grid', gap: 8}}>
-          {detected && <p className="micro">{['Detected language','पहचानी गई भाषा','ओळखलेली भाषा'][{en:0,hi:1,mr:2}[locale]]} · {detected}</p>}
+          {detected && <p className="micro">{['Transcription language','लिप्यंतरण की भाषा','लिप्यंतरणाची भाषा'][{en:0,hi:1,mr:2}[locale]]} · {{en:'English',hi:'हिन्दी',mr:'मराठी'}[detected] ?? detected}</p>}
           <label className="field" style={{display: 'grid', gap: 4}}>
             <span className="micro"><strong>{t.voice_transcript_label}</strong>{needsReview ? ` — ${t.voice_needs_review}` : ''}</span>
             <textarea

@@ -3,7 +3,7 @@ const {chromium,expect}=require('@playwright/test');
  const b=await chromium.launch({args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1']});
  try{
  const p=await b.newPage({baseURL:'http://127.0.0.1:3320',viewport:{width:390,height:844},reducedMotion:'reduce'});
- const capture=name=>p.screenshot({path:'../reports/product-completion/sprint/interaction/'+name+'.png'});
+ const capture=name=>p.screenshot({path:'../reports/product-completion/closure/interaction/'+name+'.png'});
  p.setDefaultTimeout(90000);await p.goto('/');await p.waitForLoadState('networkidle');
  const menu=p.locator('.service-menu');
  await menu.press('Enter');await expect(menu).toHaveAttribute('aria-expanded','true');
