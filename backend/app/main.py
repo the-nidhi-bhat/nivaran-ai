@@ -1307,10 +1307,17 @@ def create_app(db_path=None,data_dir=None):
                 raise HTTPException(422, f'Audio too long (max {int(max_seconds)} seconds)')
 
             from .voice.transcribe import VoiceTranscriber
-            transcriber = VoiceTranscriber(model_size=os.environ.get('NIVARAN_WHISPER_MODEL', 'small'))
+            # Reuse weights only. Recordings, hints and results are request-local.
+            model_size = os.environ.get('NIVARAN_WHISPER_MODEL', 'small')
+            indic_dir = os.environ.get('NIVARAN_INDIC_MODEL_DIR', '').strip()
+            transcriber = getattr(app.state, 'voice_engine', None)
+            if transcriber is None or (transcriber.model_size, transcriber.indic_dir) != (model_size, indic_dir):
+                transcriber = VoiceTranscriber(model_size=model_size, indic_dir=indic_dir)
             asr_language = None if lang == 'auto' else lang
             inference_started = time.perf_counter()
             result = transcriber.transcribe(tmp_path, language=asr_language)
+            if result.real_call:
+                app.state.voice_engine = transcriber
             detected_language = (
                 result.detected_language
                 if result.detected_language in {'en', 'hi', 'mr'} else None
