@@ -1,3 +1,4 @@
+import {serviceLabel} from '../shared/service-labels';
 import {useAccountCopy} from '@/components/account/copy';
 import {useOfficerCopy} from '@/components/officer/officer-copy';
 
@@ -163,11 +164,14 @@ const messages: Record<string, [string, string]> = {
   'The server returns up to 200 escalation records. Risk reasons appear in the deadline monitor when available.': ['सर्वर अधिकतम 200 चेतावनी अभिलेख देता है। उपलब्ध जोखिम कारण समयसीमा मॉनिटर में दिखते हैं।','सर्व्हर 200 पर्यंत सूचना नोंदी देतो. उपलब्ध जोखीम कारणे मुदत निरीक्षणात दिसतात.'],
 };
 
+
 export function useAdminCopy() {
   const account = useAccountCopy();
   const officer = useOfficerCopy();
   return {...account, t: (label: string) => {
     if (account.locale === 'en') return label;
+    const service=serviceLabel(label,account.locale);
+    if(service!==label)return service;
     const localized = Object.prototype.hasOwnProperty.call(messages, label) ? messages[label][account.locale === 'hi' ? 0 : 1] : undefined;
     const common = account.t(label);
     return localized ?? (common !== label ? common : officer.t(label));

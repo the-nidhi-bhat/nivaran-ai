@@ -100,13 +100,17 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
       if (preview) URL.revokeObjectURL(preview);
       setPreview('');
       setAudioBlob(null);
-      const s = await navigator.mediaDevices.getUserMedia({audio: {channelCount:{ideal:1},echoCancellation:{ideal:true},noiseSuppression:{ideal:true}}});
+      const s = await navigator.mediaDevices.getUserMedia({audio: {channelCount:{ideal:1},autoGainControl:{ideal:true},echoCancellation:{ideal:true},noiseSuppression:{ideal:true}}});
       if (!active.current) {s.getTracks().forEach(track => track.stop());return;}
       setSpoken(locale);
       setConsent(false);
       stream.current = s;
       chunks.current = [];
-      const r = new MediaRecorder(s);
+      // Prefer wideband mono speech. Keep the browser default on other recorders.
+      const opus='audio/webm;codecs=opus';
+      const r = MediaRecorder.isTypeSupported?.(opus)
+        ? new MediaRecorder(s,{mimeType:opus,audioBitsPerSecond:128000})
+        : new MediaRecorder(s);
       rec.current = r;
       r.ondataavailable = e => { if (e.data.size) chunks.current.push(e.data); };
       r.onstop = () => {
@@ -167,7 +171,7 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
         return;
       }
       setDetected(spoken);
-      setTranscript(text);
+      setTranscript(text.normalize("NFC"));
       setNeedsReview(true);
       setMessage('');
     } catch (e) {
@@ -209,6 +213,11 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
         </div>
       </div>
 
+      {!audioBlob && !recording && <p className="micro">
+        {{en:'Speak in short sentences. Pause between sentences and say names and numbers slowly.',
+          hi:'छोटे वाक्यों में बोलें। हर वाक्य के बाद रुकें और नाम व संख्याएँ धीरे बोलें।',
+          mr:'लहान वाक्यांत बोला. प्रत्येक वाक्यानंतर थांबा. नावे आणि अंक सावकाश उच्चारा.'}[locale]}
+      </p>}
       {(recording||preview) && <p className="micro">{['Recording duration','रिकॉर्डिंग अवधि','रेकॉर्डिंग कालावधी'][{en:0,hi:1,mr:2}[locale]]} · {duration} s</p>}
       {preview && <audio controls src={preview} aria-label={t.voice_play_label} style={{width: '100%', marginTop: 8}}/>}
 
@@ -252,12 +261,18 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
         </p>
       )}
 
-      {transcript && (
+      {detected && (
         <div style={{marginTop: 10, display: 'grid', gap: 8}}>
+          {detected !== 'en' && <p role="status" className="micro">
+            {{en:'Speech recognition can miss words. Listen again and check the location, dates and any words such as “not” before using this text.',
+              hi:'कुछ शब्द छूट सकते हैं। रिकॉर्डिंग दोबारा सुनें और स्थान, तारीख तथा “नहीं” जैसे शब्द जाँच लें।',
+              mr:'काही शब्द सुटू शकतात. रेकॉर्डिंग पुन्हा ऐका आणि ठिकाण, तारीख व “नाही” यांसारखे शब्द तपासा.'}[locale]}
+          </p>}
           {detected && <p className="micro">{['Transcription language','लिप्यंतरण की भाषा','लिप्यंतरणाची भाषा'][{en:0,hi:1,mr:2}[locale]]} · {{en:'English',hi:'हिन्दी',mr:'मराठी'}[detected] ?? detected}</p>}
           <label className="field" style={{display: 'grid', gap: 4}}>
             <span className="micro"><strong>{t.voice_transcript_label}</strong>{needsReview ? ` — ${t.voice_needs_review}` : ''}</span>
             <textarea
+              lang={detected || spoken}
               value={transcript}
               onChange={e => setTranscript(e.target.value)}
               rows={4}

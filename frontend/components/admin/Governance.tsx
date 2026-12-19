@@ -85,7 +85,7 @@ function ServiceAreaForm({directory}: {directory: Directory}) {
     }}>
       <Field label={t('Department')}><select name="department" required defaultValue="">
         <option value="">{t('Select a department')}</option>
-        {directory.departments.map(dept => <option key={dept.department_id} value={dept.department_id}>{dept.department_name}</option>)}
+        {directory.departments.map(dept => <option key={dept.department_id} value={dept.department_id}>{t(dept.department_name)}</option>)}
       </select></Field>
       <GeographicSelector value={value} onChange={setValue} legend={t('Authorized jurisdiction')} disabled={busy}/>
       {value.region && !valid && <Alert error>{t('Choose a location within your assigned jurisdiction.')}</Alert>}
@@ -120,7 +120,7 @@ export function Departments() {
       <p>{t('Synthetic department directory. Department records are read-only. Active grievance counts are available in Analytics.')}</p>
       <Records title="Department directory" headers={['Department ID', 'Department', 'Responsibility', 'Jurisdiction type', 'Active direct staff']}
         rows={data.departments.map(item => ({id: item.department_id, cells: [
-          item.department_id, item.department_name, item.service_scope, item.jurisdiction_type,
+          item.department_id, t(item.department_name), t(item.service_scope), t(item.jurisdiction_type),
           assignments ? assignments.filter(staff => staff.is_active && staff.department_assignment === item.department_id).length : t('Unavailable'),
         ]}))}/>
     </Card>
@@ -165,7 +165,7 @@ export function Categories() {
       headers={['Category ID', 'Category', 'Subcategory', 'Department', 'Baseline SLA days', 'Safety rules', 'Automatic closure']}
       rows={data.category_master.map(item => ({
         id: item.category_id,
-        cells: [item.category_id, item.category, item.subcategory, item.responsible_department_id, item.baseline_sla_days,
+        cells: [item.category_id, t(item.category), t(item.subcategory), item.responsible_department_id, item.baseline_sla_days,
           <>{item.sensitive && <Badge tone="amber">{t('Sensitive')}</Badge>} {item.identity_hiding && <Badge>{t('Identity protected')}</Badge>}
             {(item.sensitive || item.identity_hiding) && <span> {t('Human review required')}</span>}</>,
           t(item.auto_resolution_allowed && !item.sensitive && !item.identity_hiding ? 'Conditional on ProofLock' : 'Restricted')],
@@ -200,7 +200,7 @@ function PolicyForm({catalogue, deadlines}: {catalogue: Catalogue; deadlines: bo
     }}>
       <Field label={t('Category')}><select name="category" defaultValue="" required>
         <option value="">{t('Select a category')}</option>
-        {catalogue.category_master.map(item => <option key={item.category_id} value={item.category_id}>{item.category_id} · {item.subcategory}</option>)}
+        {catalogue.category_master.map(item => <option key={item.category_id} value={item.category_id}>{item.category_id} · {t(item.subcategory)}</option>)}
       </select></Field>
       <Field label={t('SLA days')}><input type="number" name="days" min={1} max={365} required={deadlines}/></Field>
       {!deadlines && <>
@@ -226,7 +226,7 @@ export function PolicyManagement({deadlines = false}: {deadlines?: boolean}) {
   return <Data source={source}>{data => <>
     {deadlines && <Card title={t('Category SLA baselines')} id="admin-sla-baselines">
       <Records title="Category SLA baselines" headers={['Category ID', 'Subcategory', 'Department', 'Baseline SLA days']}
-        rows={data.category_master.map(item => ({id: item.category_id, cells: [item.category_id, item.subcategory, item.responsible_department_id, item.baseline_sla_days]}))}/>
+        rows={data.category_master.map(item => ({id: item.category_id, cells: [item.category_id, t(item.subcategory), item.responsible_department_id, item.baseline_sla_days]}))}/>
       <p>{t('SLA Rescue uses deterministic risk rules. Escalations shows current records and explicitly labeled simulation.')}</p>
     </Card>}
     <Card title={t('Current regional policy versions')} id="current-policy-versions">

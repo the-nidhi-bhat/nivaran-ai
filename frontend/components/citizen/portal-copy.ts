@@ -206,6 +206,7 @@ const labels: Record<string, [string, string]> = {
   'Human review is required.':['मानवीय समीक्षा आवश्यक है।','मानवी तपासणी आवश्यक आहे.'],
   'Resolution approved after review.':['समीक्षा के बाद समाधान स्वीकृत।','तपासणीनंतर निराकरण मंजूर.'],
   'Corrective work opened.':['सुधारात्मक कार्य शुरू हुआ।','सुधारात्मक काम सुरू झाले.'],
+  'Citizen':['नागरिक','नागरिक'],
   'Case update':['केस अपडेट','केस अपडेट'],
 };
 

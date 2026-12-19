@@ -41,7 +41,11 @@ const files=process.argv.slice(2);if(!files.length)throw Error('Supply synthetic
  await box.getByRole('button',{name:/Transcribe/i}).click();
  const res=await response;const data=await res.json();console.log('speech',res.status(),data.status,data.real_call,data.source,data.detected_language,data.transcript);
  expect(data.real_call).toBe(true);expect(data.language_hint).toBe(lang);expect(data.submitted).toBe(false);
- await expect(box.locator('textarea')).toHaveValue(data.transcript);
+ await expect(box.locator('textarea')).toHaveValue(data.transcript.normalize('NFC'));
+ await expect(box.locator('textarea')).toHaveAttribute('lang',lang);
+ await box.locator('textarea').fill('');
+ await expect(box.locator('textarea')).toBeEditable();
+ await box.locator('textarea').fill(data.transcript);
  await box.screenshot({path:'../reports/acceptance-run/probe27/views/voice-'+lang+'.png'});
  if(i===0){
    await box.locator('textarea').fill('Preserve my review');

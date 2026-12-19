@@ -12,9 +12,10 @@ import {useAdminCopy} from './copy';
 import {useCaseSet} from './Overview';
 
 function useOperationContext() {
+  const {t}=useAdminCopy();
   const {token, user, expire, refresh, openCase} = useAdmin();
   const directory = useAdminData<Directory>('/api/admin/departments');
-  const names = new Map(directory.result?.data?.departments.map(item => [item.department_id, item.department_name]));
+  const names = new Map(directory.result?.data?.departments.map(item => [item.department_id, t(item.department_name)]));
   return {token, user: {...user, department_assignment: null}, onExpired: expire, onChanged: refresh, onSelectCase: openCase,
     departmentName: (id?: string | null) => id ? names.get(id) ?? id : '—'};
 }

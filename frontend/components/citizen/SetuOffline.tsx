@@ -304,7 +304,7 @@ export default function SetuOffline({token, userId, expire}: {token: string; use
     </div>
 
     <Card title={{en:'Prepare a local draft',hi:'डिवाइस पर मसौदा बनाएँ',mr:'डिव्हाइसवर मसुदा तयार करा'}[locale]} id="setu-editor">
-      
+
       {!categories?.data ? categories?.error ? <Alert error>{t('The service could not complete the request. Try again.')}</Alert> :
         <Skeleton label={t('Loading results.')}/> :
         <form method="post" className="citizen-form" noValidate onSubmit={event => {event.preventDefault(); void persistLocal();}}>

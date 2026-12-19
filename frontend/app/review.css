@@ -136,3 +136,38 @@ body .v4 :is(button,select):disabled{cursor:not-allowed}
 @media(max-width:780px){
   body .admin-shell .admin-layout{grid-template-rows:auto minmax(min-content,1fr)}
 }
+
+/* Public section navigation and portal directory */
+.service-header .service-links a[aria-current]{color:#094d91;box-shadow:inset 0 -3px #145797}
+.civic-home section[id]{scroll-margin-top:8.5rem}
+.easy-switch{display:inline-flex;width:30px;border-radius:20px;background:#526780;padding:3px}
+.easy-switch i{width:14px;height:14px;display:grid;place-items:center;background:white;border-radius:50%;color:#104c8b}
+[aria-pressed=true] .easy-switch{background:#bcdafa}
+[aria-pressed=true] .easy-switch i{margin-left:auto}
+body .v4.role-page{padding:1.4rem 0 3rem;background:#f4f7fa}
+.role-page .portal-directory{width:min(65rem,92%);margin:auto}
+.portal-trail,.portal-directory .demo-label,.portal-row a{display:flex;align-items:center;gap:.6rem}
+.portal-trail{font-size:.9rem;color:#466078}
+.role-page .portal-directory h1{font-weight:700;font-family:inherit;font-size:clamp(1.75rem,3vw,2.35rem);line-height:1.3;letter-spacing:-.025em;margin:1.2rem 0;color:#102f50}
+.role-page .portal-directory .demo-label{flex-wrap:wrap;background:#e5eff9;border-left:4px solid #17548a;padding:.7rem 1rem;color:#123e69;font-size:1rem;gap:.2rem 1rem}
+.portal-directory .demo-label span{font-weight:400}
+.portal-list{margin:1.25rem 0;background:white;border:1px solid #cbd8e4;border-top:4px solid #103e6c}
+.portal-row{display:grid;grid-template-columns:2rem 1fr auto auto;align-items:center;gap:1.5rem;padding:1.25rem 1.6rem;color:#104d80}
+.portal-row+ .portal-row{border-top:1px solid #d5dfe9}
+.portal-row:hover,.portal-row:focus-within{background:#f6faff}
+.portal-row>svg{width:29px;height:29px;stroke-width:1.7}
+.role-page .portal-row h2{margin:0;font:inherit;font-size:1.15rem;font-weight:700;color:#102f50;line-height:1.45;letter-spacing:0}
+.role-page .portal-row p,.role-page .portal-directory>p:last-child{margin:.2rem 0 0;color:#41586e;font-size:.95rem;line-height:1.55}
+.role-page .portal-row :is(a,button){justify-content:center;min-height:44px;font-size:.96rem;font-weight:600;text-decoration:none;transition:background-color .18s}
+.role-page .portal-row a:hover{text-decoration:underline}
+.portal-row button{padding:.6rem 1rem;background:#124e89;color:white;border:0;border-radius:5px;cursor:pointer;font-family:inherit}
+.portal-row button:hover{background:#073761}
+.portal-row button:disabled{opacity:.7;cursor:wait}
+@media(max-width:48rem){
+ .portal-row{grid-template-columns:auto 1fr auto;gap:.75rem;padding:1rem}
+ .portal-row div{grid-column:2/-1}
+ .portal-row a{grid-column:1/3}
+ .portal-row button{grid-column:3}
+ .portal-row>svg{width:23px}
+ .civic-home section[id]{scroll-margin-top:1rem}
+}

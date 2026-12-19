@@ -50,5 +50,3 @@ const AxeBuilder=require('@axe-core/playwright').default;
  expect(errors).toEqual([]);
  }finally{await b.close()}
 })().catch(e=>{console.error(e.message.slice(0,400),e.stack.split('\n').at(-1));process.exitCode=1});
-
-

@@ -47,6 +47,7 @@ const baseURL='http://127.0.0.1:3320';
      await picker.selectOption(lang);
      await expect(p.locator('html')).toHaveAttribute('lang',lang,{timeout:15000});
      await p.evaluate(()=>document.fonts.ready);
+     if(process.env.REVIEW_SYNTHETIC_COPY==='1') await require('./locale-review.cjs').audit(p,route,lang);
      for(const width of [390,768,1440]){
       await p.setViewportSize({width,height:930});
       const result=await title.evaluate(h=>[document.documentElement.scrollWidth-innerWidth,getComputedStyle(h).color,h.clientWidth,h.scrollWidth,h.innerText.length,/[०-ॿऀ-य़]/.test(h.innerText)]);

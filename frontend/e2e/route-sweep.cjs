@@ -60,4 +60,3 @@ const baseURL='http://127.0.0.1:3320';
   console.log('errors',JSON.stringify(errors));expect(errors).toEqual([]);
  }finally{await b.close()}
 })().catch(e=>{console.error(e.name,e.stack.split('\n').filter(l=>l.includes('route-sweep.cjs')).at(-1));process.exitCode=1});
-

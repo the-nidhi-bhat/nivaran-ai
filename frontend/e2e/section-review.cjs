@@ -27,6 +27,7 @@ const fs=require('node:fs');
      await expect(p.locator('html')).toHaveAttribute('lang',lang);
      await p.setViewportSize({width,height:900});
      await p.evaluate(()=>document.fonts.ready);
+     if(process.env.REVIEW_SYNTHETIC_COPY==='1') await require('./locale-review.cjs').audit(p,role+i,lang);
      const metrics=await h.evaluate(el=>({title:el.innerText,overflow:document.documentElement.scrollWidth-innerWidth,controls:document.querySelectorAll('main button,main select,main input,main textarea').length}));
      if(role!=='officer' && width<=780){
        const gap=await p.locator('.admin-sidebar').evaluate(e=>e.clientHeight-e.querySelector('.v4-navigation').clientHeight);

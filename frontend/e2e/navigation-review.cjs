@@ -50,7 +50,7 @@ const {chromium,expect}=require('@playwright/test');
   await visit(from);await follow(selector,id);
  }
  for(const name of ['citizen','admin','auditor','officer']){
-   await visit('/portals');await follow('.role-card a[href="/login?portal='+name+'"]',58);
+   await visit('/portals');await follow('.portal-row a[href="/login?portal='+name+'"]',58);
    const btn=p.getByRole('button',{name:'Use demo username'});
    await btn.press('Enter');await expect(p.locator('input[name=password]')).toBeFocused();
    expect(await p.locator('input[name=identifier]').inputValue()).toMatch(/^demo-/);

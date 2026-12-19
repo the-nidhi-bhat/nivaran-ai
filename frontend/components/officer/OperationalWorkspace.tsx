@@ -1,5 +1,6 @@
 'use client';
 
+import {serviceLabel} from '../shared/service-labels';
 import {portalFetch} from '@/lib/api';
 import {useCallback, useRef, useState, type ReactNode} from 'react';
 import {Alert, Badge, Button, Card, EmptyState, Field, Skeleton} from '@/components/design-system/Primitives';
@@ -86,7 +87,7 @@ export default function OperationalWorkspace({section, token, user, list, select
   const latest = currentOrders.at(-1);
   const order = section === 'work-orders' && orderChoice?.gid === gid
     ? currentOrders.find(item => item.work_order_id === orderChoice?.id) ?? latest : latest;
-  const department = (id?: string | null) => departments?.find(item => item.department_id === id)?.department_name ?? id ?? '—';
+  const department = (id?: string | null) => serviceLabel(departments?.find(item => item.department_id === id)?.department_name ?? id ?? '—',locale);
   const assignee = (value?: number | null) => value === user.user_id ? user.profile.display_name || user.username
     : value == null ? t('Unassigned') : `${t('Officer ID')} ${value}`;
   const casePath = `/api/officer/grievances/${encodeURIComponent(gid ?? '')}`;

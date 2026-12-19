@@ -43,7 +43,7 @@ export default function AuditTimeline({events,onRetry,filter,onFilterChange}:Aud
   const controls=(
     <div className="audit-controls">
       <label className="field audit-filter"><span>{t("Filter by grievance, actor or rule")}</span>
-        <input value={filter} onChange={e=>onFilterChange(e.target.value)} placeholder="e.g. NIV-… or AUTO_CLOSE" maxLength={80} type="search"/>
+        <input value={filter} onChange={e=>onFilterChange(e.target.value)} placeholder={t('e.g. NIV-… or AUTO_CLOSE')} maxLength={80} type="search"/>
       </label>
       <button type="button" className="button secondary small audit-refresh" onClick={onRetry} title={t("Reload the audit trail")}>
         <RefreshCw size={15}/> {t("Refresh audit")}
