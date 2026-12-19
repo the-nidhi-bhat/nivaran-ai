@@ -16,8 +16,8 @@ async function login(page: Page, username: string, password: string, destination
   await page.goto('/');
   const portal = destination.split('/')[1];
   await page.locator('.service-access a[href="/portals"]').click();
-  await expect(page.locator('.portal-picker a')).toHaveCount(4);
-  await page.locator(`.portal-picker a[href="/login?portal=${portal}"]`).click();
+  await expect(page.locator('.portal-row a')).toHaveCount(4);
+  await page.locator(`.portal-row a[href="/login?portal=${portal}"]`).click();
   await expect(page.getByRole('link', {name: 'Change portal'})).toBeVisible();
   await expect(page).toHaveURL('/login?portal=' + portal);
   await page.screenshot({path: test.info().outputPath(portal + '-login.png')});

@@ -202,7 +202,8 @@ export default function OfficerCommandCenter() {
   const number = new Intl.NumberFormat(locale);
   const displayCount = (value?: number) => value === undefined ? '—' : number.format(value);
   const identity = user?.profile.display_name || user?.username;
-  const department = departments?.data?.find(item => item.department_id === user?.department_assignment)?.department_name ?? user?.department_assignment;
+  const assignedDepartment = departments?.data?.find(item => item.department_id === user?.department_assignment)?.department_name ?? user?.department_assignment;
+  const department = assignedDepartment ? serviceLabel(assignedDepartment,locale) : undefined;
   const jurisdiction = places?.map(place => (locale !== 'en' ? place.names?.name_local : undefined) || place.names?.name_en || place.code).join(' · ');
   const title = sections.find(([id]) => id === section)?.[1] ?? 'Dashboard';
 
@@ -299,7 +300,7 @@ export default function OfficerCommandCenter() {
               <span className="command-avatar"><UserRound size={26} aria-hidden="true"/></span>
               <div>
                 <p>{t('Welcome')}, <strong>{identity}</strong></p>
-                <div><span>{department ? serviceLabel(department,locale) : t(user?.role === 'regional_admin' ? 'Regional administrator' : 'Officer')}</span>
+                <div><span>{department || t(user?.role === 'regional_admin' ? 'Regional administrator' : 'Officer')}</span>
                   {jurisdiction && <span>{jurisdiction}</span>}</div>
               </div>
               <div className="command-welcome-controls">
