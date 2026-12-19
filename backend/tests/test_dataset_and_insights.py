@@ -198,3 +198,22 @@ def test_incident_rejects_distinct_known_localities_in_same_subdistrict():
     b = {"geographic_scope": dict(common, locality_code="B")}
     assert _validated_geo_match(a, b) is None
     assert _validated_geo_match(a, a) == "validated_locality"
+
+
+def test_controlled_grouping_metrics():
+    from scripts.measure_case_memory import grouping
+    result = grouping()
+    assert result["precision"] == result["recall"] == 1
+    assert result["controlled_pairs"] == 2
+
+
+def test_rolling_sla_excludes_unresolved_and_same_day_outcomes():
+    from scripts.evaluate_sla_history import evaluate
+    def row(start, end):
+        return dict(submission_date=f"2026-01-{start:02d}", resolution_date=f"2026-01-{end:02d}",
+                    sla_days=1, category_id="C003")
+    # Only the first two outcomes (both on time) are knowable at prediction.
+    rows = [row(1,2), row(2,3), row(3,9), row(4,10), row(9,12)]
+    report = evaluate(rows)
+    assert report["training"] == 2 and report["evaluation"] == 1
+    assert report["rolling_category_brier"] == report["rolling_overall_brier"] == 1

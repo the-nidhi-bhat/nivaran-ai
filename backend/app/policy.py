@@ -26,6 +26,7 @@ class ClosureEvidence:
     officer_completion_verified: bool
     citizen_confirmed_fixed: bool
     has_unresolved_dispute: bool = False
+    simulated_routing_verified: bool = False
 
 @dataclass(frozen=True)
 class Decision:
@@ -68,6 +69,8 @@ def evaluate_auto_close(
     policy: Optional[CategoryPolicy],
     evidence: ClosureEvidence,
     category_confidence: Optional[float],
+    *,
+    citizen_category_confirmed: bool = False,
 ) -> Decision:
     """Conservatively allow auto-closure only with complete verified evidence."""
     if policy is None:
@@ -78,26 +81,39 @@ def evaluate_auto_close(
         return Decision(False, 'IDENTITY_PROTECTED_HUMAN', 'Identity-protected case requires a human.', True, True)
     if not policy.auto_resolution_allowed:
         return Decision(False, 'AUTO_RESOLUTION_DISABLED', 'The category master forbids auto-resolution.', True)
-    if category_confidence is None or not 0 <= category_confidence <= 1 or category_confidence < MIN_CONFIDENCE:
+    if not citizen_category_confirmed and (
+        category_confidence is None
+        or not 0 <= category_confidence <= 1
+        or category_confidence < MIN_CONFIDENCE
+    ):
         return Decision(False, 'LOW_CONFIDENCE', 'Category confidence is insufficient.', True)
     if evidence.has_unresolved_dispute:
         return Decision(False, 'OPEN_DISPUTE', 'Citizen dispute prevents closure.', True)
     if not evidence.work_order_completed:
         return Decision(False, 'WORK_INCOMPLETE', 'Creating or assigning a work order is not a resolution.')
-    if not evidence.officer_completion_verified:
+    if not (evidence.officer_completion_verified or evidence.simulated_routing_verified):
         return Decision(False, 'EVIDENCE_MISSING', 'No authorized officer completion confirmation.')
     if not evidence.citizen_confirmed_fixed:
         return Decision(False, 'CITIZEN_NOT_CONFIRMED', 'Citizen has not confirmed resolution.')
     return Decision(True, 'PROOFLOCK_PASSED', 'Policy and completion checks satisfied.')
 
 
-def requires_human_review(policy: Optional[CategoryPolicy], category_confidence: Optional[float]) -> Decision:
+def requires_human_review(
+    policy: Optional[CategoryPolicy],
+    category_confidence: Optional[float],
+    *,
+    citizen_category_confirmed: bool = False,
+) -> Decision:
     if policy is None:
         return Decision(False, 'CATEGORY_UNKNOWN', 'Unknown category: officer review required.', True, True)
     if policy.sensitive:
         return Decision(False, 'SENSITIVE_HUMAN_ONLY', 'Sensitive grievance: human queue.', True, policy.identity_hiding)
     if policy.identity_hiding:
         return Decision(False, 'IDENTITY_PROTECTED_HUMAN', 'Identity-protected case: human queue.', True, True)
-    if category_confidence is None or not 0 <= category_confidence <= 1 or category_confidence < MIN_CONFIDENCE:
+    if not citizen_category_confirmed and (
+        category_confidence is None
+        or not 0 <= category_confidence <= 1
+        or category_confidence < MIN_CONFIDENCE
+    ):
         return Decision(False, 'LOW_CONFIDENCE', 'Uncertain classification: human review.', True)
     return Decision(True, 'ROUTING_PERMITTED', 'Routine category can be assigned by the workflow.')

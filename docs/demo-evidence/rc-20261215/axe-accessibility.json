@@ -1,0 +1,18 @@
+[
+  {
+    "portal": "citizen",
+    "violations": []
+  },
+  {
+    "portal": "officer",
+    "violations": []
+  },
+  {
+    "portal": "regional-admin",
+    "violations": []
+  },
+  {
+    "portal": "auditor",
+    "violations": []
+  }
+]

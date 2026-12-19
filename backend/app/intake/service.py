@@ -39,6 +39,7 @@ from typing import Sequence
 
 from app.policy import MIN_CONFIDENCE
 from app.db import DEFAULT_DATA_DIR
+from app.intake.protection import analyze_protected_disclosure
 from app.retrieval import embed, query
 from app.retrieval.index import redact
 
@@ -98,6 +99,7 @@ class IntakeInput:
 
     raw_description: str
     language_hints: str | Sequence[str] | None = None
+    clarification: str = ""
 
 
 # -------------------------------------------------------------------------
@@ -174,7 +176,7 @@ class IntakeService:
         flags_by_id = _load_protected_categories(self._data_dir)
         protected_cat_ids = {
             cid for cid, flags in flags_by_id.items()
-            if flags["sensitive"] or flags["identity_hiding"] or not flags["auto_resolution_allowed"]
+            if flags["sensitive"] or flags["identity_hiding"]
         }
         desc_lower = intake.raw_description.lower()
 
@@ -232,9 +234,10 @@ class IntakeService:
                 "advisory_sentiment": classifier_result.get("advisory_sentiment", False),
             }
             # Propagate policy-ready flags from the classifier
-            is_protected = classifier_result.get("sensitive", False) or \
-                          classifier_result.get("identity_hiding", False) or \
-                          not classifier_result.get("auto_resolution_allowed", True)
+            is_protected = (
+                classifier_result.get("sensitive", False)
+                or classifier_result.get("identity_hiding", False)
+            )
             source_mode = classifier_result.get("retrieval_status", "E5_SEMANTIC")
         # -----------------------------------------------------------------
         # Step 7: Resolve the shared retrieval context when the classifier is unavailable
@@ -271,26 +274,44 @@ class IntakeService:
         # Step 8: Build the draft output — consistent keys regardless of path
         # -----------------------------------------------------------------
         from app.intake.classifier import (
-            _deterministic_multilingual_match, _load_category_master, protected_phrase_matches,
+            _deterministic_multilingual_match, _load_category_master, _local_intents,
         )
 
         master = _load_category_master(self._data_dir)
-        disclosures = set(protected_phrase_matches(redacted, master))
-        if disclosures:
+        disclosure = analyze_protected_disclosure(redacted, master)
+        if disclosure["requires_restricted_review"]:
             is_protected = True
             resolution.update(
-                candidate_category_id=next(iter(disclosures)) if len(disclosures) == 1 else None,
+                candidate_category_id=disclosure["effective_category_id"],
                 candidate_confidence=0.0,
                 abstention_reason="SENSITIVE_HUMAN_ONLY",
             )
         elif classifier_result and classifier_result.get("is_protected"):
             is_protected = True
             resolution["abstention_reason"] = "SENSITIVE_HUMAN_ONLY"
-        elif resolution.get("abstention_reason") == "INSUFFICIENT_INFORMATION" and not has_prompt_injection:
+        elif not has_prompt_injection and (
+            resolution.get("abstention_reason") == "INSUFFICIENT_INFORMATION"
+            or (source_mode == "lexical_fallback" and not is_protected
+                and resolution.get("abstention_reason") == "LOW_CONFIDENCE"
+                and any("\u0900" <= char <= "\u097f" for char in redacted)
+                and not resolution.get("candidate_confidence"))
+        ):
+            # BM25 is a ranking signal, never a probability. Preserve the
+            # Devanagari fallback only for unscored translated lexical matches.
+            # A measured low score or a conflicting match must still abstain.
             routine = _deterministic_multilingual_match(redacted, master)
-            if routine and routine not in protected_cat_ids:
+            if (routine and routine not in protected_cat_ids
+                    and resolution.get("candidate_category_id") in (None, routine)):
                 is_protected = False
                 resolution.update(candidate_category_id=routine, candidate_confidence=0.88, abstention_reason=None)
+        # A tap is common to both supply and contamination. Refine only the
+        # advisory label, preserving the original low-confidence hold and score.
+        if (not is_protected and not has_prompt_injection and source_mode == "lexical_fallback"
+                and resolution.get("candidate_category_id") == "C004"
+                and resolution.get("abstention_reason") == "LOW_CONFIDENCE"
+                and _local_intents(redacted) == {"C005"}
+                and "C005" in flags_by_id and "C005" not in protected_cat_ids):
+            resolution["candidate_category_id"] = "C005"
         # A waste noun alone cannot distinguish missed collection from open dumping.
         waste_ids = {row["subcategory"]: row["category_id"] for row in master
                      if row.get("subcategory") in {"Missed waste collection", "Open dumping / litter"}}
@@ -298,10 +319,10 @@ class IntakeService:
                 and resolution.get("candidate_category_id") in waste_ids.values()):
             text = redacted.casefold()
             collection = any(term in text for term in (
-                "missed collection", "not collected", "not picked up", "aali nahi", "आली नाही",
+                "missed collection", "missed pickup", "gaadi nahi", "gadi aali nahi", "गाड़ी नहीं आई", "not collected", "not picked up", "aali nahi", "आली नाही",
                 "उचलला नाही", "collection झाले नाही", "उठाया नहीं",
             ))
-            dumping = any(term in text for term in ("open dumping", "dump kart", "कचरा टाक", "illegal dumping"))
+            dumping = any(term in text for term in ("open dumping", "dump kart", "kachra tak", "कचरा फेंक", "कूड़ा फेंक", "कचरा टाक", "illegal dumping"))
             if collection != dumping:
                 subcategory = "Missed waste collection" if collection else "Open dumping / litter"
                 resolution.update(candidate_category_id=waste_ids[subcategory], abstention_reason=None)
@@ -313,6 +334,40 @@ class IntakeService:
                 question = questions.get(language, "Was collection missed, or was waste dumped here?")
                 resolution.update(candidate_category_id=None, candidate_confidence=0.0,
                                   abstention_reason="AMBIGUOUS", open_questions=[question])
+        # Missing retrieval evidence also sets a conservative hold. Keep that
+        # hold intact while asking for details, never infer a location or role.
+        no_match = resolution.get("abstention_reason") == "INSUFFICIENT_INFORMATION"
+        if not has_prompt_injection and (not is_protected or no_match):
+            from app.intake.extract import extract_facts, clarify_intent
+
+            phrases, questions = extract_facts(redacted, intake.language_hints, ask_location=False,
+                                               clarification=redact(intake.clarification))
+            resolution["extracted_facts"] = list(dict.fromkeys([
+                *resolution.get("extracted_facts", []), *(fact.value for fact in phrases),
+            ]))
+            for fact in phrases:
+                if fact.field == "affected_population":
+                    resolution["affected_population"] = [fact.value]
+            if questions:
+                resolution["open_questions"] = list(dict.fromkeys([
+                    *resolution.get("open_questions", []), *questions,
+                ]))
+            if redacted.casefold().strip(" .!?।") in {
+                "water", "water issue", "water problem", "पानी", "पाणी", "पानी की समस्या", "पाण्याची समस्या",
+            }:
+                hints = intake.language_hints
+                language = hints if isinstance(hints, str) else next(iter(hints or ()), "en")
+                question = {
+                    "hi": "क्या पाइप लीक हो रहा है, पानी नहीं आ रहा है या पानी गंदा है?",
+                    "mr": "पाइप गळतोय, पाणी येत नाही की पाणी दूषित आहे?",
+                }.get(language, "Is a pipe leaking, is supply interrupted, or is the water dirty?")
+                resolution.update(candidate_category_id=None, candidate_confidence=0.0,
+                                  abstention_reason="AMBIGUOUS", open_questions=[question])
+            reason, prompt = clarify_intent(redacted, intake.language_hints)
+            if prompt:
+                resolution.update(candidate_category_id=None, candidate_confidence=0.0,
+                                  abstention_reason=reason,
+                                  open_questions=[prompt, *resolution.get("open_questions", [])])
         candidate_category_id = resolution.get("candidate_category_id")
         raw_score = resolution.get("candidate_confidence", 0.0)
         candidate_confidence = raw_score

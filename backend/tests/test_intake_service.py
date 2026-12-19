@@ -383,3 +383,46 @@ def test_mixed_waste_intent(service, monkeypatch, text, expected):
         assert draft["abstention_reason"] == "AMBIGUOUS" and "कचरा" in draft["open_questions"][0]
     if expected == "C010":
         assert draft["is_protected"]
+
+
+@pytest.mark.parametrize("language,text,duration,people", [
+    ("en", "Water pipe leaking for 3 days affecting 20 families", "for 3 days", "20 families"),
+    ("hi", "पानी ३ दिन से नहीं आया, २० परिवार प्रभावित", "३ दिन से", "२० परिवार"),
+    ("mr", "३ दिवसांपासून पाणी नाही, २० कुटुंबे प्रभावित", "३ दिवसांपासून", "२० कुटुंबे"),
+])
+def test_explicit_phrases(service, language, text, duration, people):
+    draft = service.build_structured_draft(IntakeInput(text, language))
+    assert duration in draft["extracted_facts"]
+    assert people in draft["affected_population"]
+
+
+def test_ambiguous_supply_and_conflicting_duration(service):
+    draft = service.build_structured_draft(IntakeInput("पाणी", "mr"))
+    assert draft["candidate_category_id"] is None
+    assert "गळतोय" in draft["open_questions"][0]
+    assert draft["abstention_reason"] == "AMBIGUOUS"
+    draft = service.build_structured_draft(IntakeInput("Pipe leaking for 3 days or for 5 days", "en"))
+    assert "How long has this issue lasted?" in draft["open_questions"]
+    assert "for 3 days" not in draft["extracted_facts"]
+
+
+@pytest.mark.parametrize("lang,text,part", [
+    ("hi", "पानी आ रहा है लेकिन पानी नहीं है", "अभी"),
+    ("mr", "पाणी नाही पण पाणी येत आहे", "अजूनही"),
+    ("en", "No water but supply restored", "still"),
+    ("mr", "कचरा आणि streetlight बंद", "प्रथम"),
+    ("hi", "कचरा और गड्ढे", "पहले"),
+    ("en", "Pothole and pipe leaking", "first"),
+    ("mr", "मदत करा", "सेवा"),
+])
+def test_clarification_intent(service, lang, text, part):
+    draft = service.build_structured_draft(IntakeInput(text, lang))
+    assert draft["candidate_category_id"] is None
+    assert part in draft["open_questions"][0]
+
+
+def test_mixed_quantity_conflict():
+    from app.intake.extract import extract_facts
+    facts, prompts = extract_facts("३ days or 72 hours, २ परिवार or 5 homes", "hi")
+    assert [f.value for f in facts] == ["३ days"]
+    assert len(prompts) == 1 and "परिवार" in prompts[0]

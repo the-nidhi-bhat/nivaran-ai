@@ -7,21 +7,21 @@ Backend base: `http://127.0.0.1:8000`; Next.js browser clients use `NEXT_PUBLIC_
 | Method | Endpoint | Who | Behavior |
 |---|---|---|---|
 | GET | `/` | Public local | Legacy static fallback page; not an API workflow |
-| GET | `/health` | Public local | Reports configured/importable integration capabilities; it does not claim model weights are loaded or external services are connected |
+| GET | `/health` | Public local | Reports configured/importable integration capabilities and geography mode/scope/connection status; it exposes no filesystem paths or credentials and does not claim model weights are loaded or external services are connected |
 | GET | `/api/categories` | Public local | 30 policy categories, nonprivate fields |
 | GET | `/api/departments` | Public local | 20 **synthetic** department records + source metadata |
 | GET | `/api/citizen/dashboard` | Authenticated citizen | Account-scoped counts, recent grievances, and local notification count; no-store |
 | GET | `/api/citizen/grievances` | Authenticated citizen | Account-scoped grievance history, including multiple drafts; supports `status`, `page`, and `limit` |
 | POST | `/api/intake/draft` | Public | Returns an editable recommendation and a durable LangGraph checkpoint paused before confirmation; does not create a grievance |
 | POST | `/api/intake/clarify` | Public | Re-runs the advisory draft with citizen-provided clarification; does not create a grievance |
-| POST | `/api/grievances` | Citizen, optionally with own account session | Creates a persisted SERVER DRAFT only; returns `grievance_id` and private `citizen_token`; unresolved geography is kept unassigned |
-| PATCH | `/api/grievances/{gid}` | Owning citizen session or legacy tracking token | Edits an owned draft; a confirmed unresolved case may update incident location only and remains in human review |
-| POST | `/api/grievances/{gid}/confirm` | Owning citizen session or legacy tracking token | Explicitly confirms a draft; captures the current jurisdiction-scoped policy version and SLA snapshot; unresolved jurisdiction creates no work order or staff assignment |
-| GET | `/api/grievances/{gid}` | Owning citizen session or legacy tracking token | Returns the caller's case status, safe audit, work-order state, and ProofLock-oriented resolution status |
+| POST | `/api/grievances` | Citizen, optionally with own account session | Creates a persisted SERVER DRAFT only; returns `grievance_id` and private `citizen_token`; protected-category conflicts and unresolved geography are retained for review, not silently routed |
+| PATCH | `/api/grievances/{gid}` | Owning citizen session or legacy tracking token | Edits an owned draft; safety and geography checks run again; a confirmed unresolved case may update incident location only and remains in human review |
+| POST | `/api/grievances/{gid}/confirm` | Owning citizen session or legacy tracking token | Explicitly confirms a draft; captures the current jurisdiction-scoped policy version and SLA snapshot; protected conflicts, quarantined geography, or unresolved jurisdiction create no routine work order or staff assignment |
+| GET | `/api/grievances/{gid}` | Owning citizen session or legacy tracking token | Returns the caller's case status, persisted safe `review_reason` when held for human review, safe audit, work-order state, and ProofLock-oriented resolution status |
 | POST | `/api/grievances/{gid}/evidence` | Owning citizen session or legacy tracking token | Adds idempotent text metadata about citizen evidence; binary uploads and external URLs are not accepted |
 | GET | `/api/grievances/{gid}/evidence` | Owning citizen session or legacy tracking token | Reads evidence metadata for that case only |
 | POST | `/api/grievances/{gid}/feedback` | Owning citizen session or legacy tracking token | Backward-compatible `fixed` feedback plus `resolution=partial`; partial or disputed outcomes cannot close the case |
-| GET | `/api/officer/queue` | Authenticated officer, regional admin, or auditor | Only in-scope cases; supports `search`, `status`, `category_id`, `department_id`, `overdue`, `page`, and `limit`; protected cases remain sanitized |
+| GET | `/api/officer/queue` | Authenticated officer, regional admin, or auditor | Only in-scope cases; supports `search`, `status`, `category_id`, `department_id`, `overdue`, `page`, and `limit`; the category filter uses effective policy category, while responses include selected and effective IDs separately; protected cases remain sanitized |
 | GET | `/api/officer/dashboard` | Authenticated officer or regional admin | Scoped status, SLA, notification, and personal workload counts |
 | GET | `/api/officer/grievances/{gid}/workbench` | Authorized officer, regional admin, or delegated protected reviewer | Policy reasons, retrieval-based AI advisory, hybrid Case Memory (BM25-only fallback when E5 is unavailable), review status, work orders, and sanitized Trust Trail |
 | POST | `/api/officer/work-orders/{order_id}/claim` | Authorized officer | Atomically claims an unassigned in-scope work order; completion is restricted to its assignee when claimed |
@@ -107,6 +107,14 @@ Response (IDs and tracking secrets are randomly generated):
 ```json
 {"grievance_id":"NIV-...","citizen_token":"SECRET_PRIVATE_TOKEN","status":"DRAFT","next_step":"Citizen confirmation required before routing.","jurisdiction_status":"UNRESOLVED"}
 ```
+The response also includes the citizen-selected `category_id`,
+server-derived `effective_category_id`, and `protected_disclosure_review`.
+The selected category remains the citizen's choice; it is not model confidence.
+The server uses the Category Master and deterministic multilingual safety
+signals to flag a detected or unresolved protected disclosure. Such a draft is
+preserved for restricted human review after confirmation, without routine
+assignment or mock dispatch. These language signals are a conservative
+defense-in-depth measure, not universal semantic understanding.
 `jurisdiction_status` is `RESOLVED` or `UNRESOLVED`. Unresolved/invalid identifiers, or an unavailable geography reference, are not guessed: confirmation remains in `HUMAN_REVIEW` with no work order. A citizen may supply validated incident-location identifiers while the draft is editable; after confirmation, only an unresolved case's location may be edited, and it still requires explicit staff review.
 
 The optional `workflow_thread_id` on `POST /api/grievances` links a draft to a paused `POST /api/intake/draft` LangGraph checkpoint. The thread must exist, still await citizen confirmation, and match the submitted description and broad location. The intake response's `graph_execution.thread_id` is an opaque correlation identifier, not authorization or proof of consent. Only the authenticated owner's or verified tracking-token holder's `POST /api/grievances/{gid}/confirm` resumes the linked graph after deterministic routing is persisted. Agent graph requests cannot submit a confirmation event or perform grievance/work-order mutations. Linked confirmation responses include sanitized `workflow_execution` status and audit-node names; operational persistence remains authoritative if advisory graph continuation reports an error.
@@ -125,7 +133,7 @@ Authenticated account owners may omit `citizen_token`. `resolution` may be `reso
 
 Evidence metadata accepts `idempotency_key`, `evidence_type` (`text`, `photo`, `document`, `audio`, `other`), and a bounded `caption`. Private binary evidence is available only through `/api/private-evidence/cases/{gid}` and `/api/private-evidence/{eid}/versions/{version}`: WAV, PNG, JPEG and PDF formats are signature and filename validated, SHA-256 hashed, quota bounded and versioned in private local storage. Public responses never expose binary content or private evidence paths.
 
-Regional administrators may delegate protected review only to an active officer or regional administrator role they are authorized to provision. The delegation is validated against the grantor's and reviewer's explicit V2 geographic scopes, cannot be granted to oneself, and is auditable/revocable. It grants only protected review, dispute-clearance, and completion-assertion actions in that scope; it never grants auditor mutations or automatic closure. The review context omits account identity; identity-hiding complaint text is withheld.
+Regional administrators may delegate protected review only to an active officer or regional administrator role they are authorized to provision. The delegation is validated against the grantor's and reviewer's explicit scopes resolved by the configured geography source, cannot be granted to oneself, and is auditable/revocable. It grants only protected review, dispute-clearance, and completion-assertion actions in that scope; it never grants auditor mutations or automatic closure. The review context omits account identity; identity-hiding complaint text is withheld.
 
 Operational requests use `Authorization: Bearer <access_token>`. `X-Demo-Admin-Key` is not an authorization mechanism; requests that rely on it are unauthenticated.
 
@@ -171,7 +179,11 @@ Supporting-case items expose only historical grievance ID, category/status metad
 
 ## Geographic reference API (`/geography`)
 
-Read-only reference endpoints backed by the frozen Session 2 V2 SQLite snapshot. Set `NATIONAL_DB_PATH` to override the default snapshot path. Connections use the SQLite URI `mode=ro&immutable=1` plus `PRAGMA query_only=ON`; the API never writes to the snapshot. If the snapshot cannot be opened, routes return `503` instead of falling back to guessed data.
+Read-only reference endpoints backed by the generated synthetic Nanded demo snapshot when `NATIONAL_DB_PATH` is unset. The snapshot is generated from the repository fixture by `python scripts/build_demo_geography.py` (also generated at backend startup if absent); it is not official geography or nationwide coverage. `NATIONAL_DB_PATH`, when present, is an explicit operator-controlled override. Connections use SQLite `mode=ro&immutable=1` plus `PRAGMA query_only=ON`; the API never writes to either dataset. A missing, empty, unreadable, or incompatible explicit override returns `503` and never falls back to demo data.
+
+`GET /health` reports geography `mode` (`synthetic_demo` or `operator_override`), `scope`, `connection_status`, `read_only`, and required table count. `operator_supplied` scope does not itself assert nationwide coverage. The synthetic snapshot contains all 10 runtime geography tables and only synthetic identifiers/records.
+
+Schema validation checks the ten tables and columns required by runtime queries. In particular, `pincode_mappings.active` is not required: the authorized full-dataset schema does not provide it, and pincode endpoints do not filter on it. This compatibility does not relax active checks on hierarchy records, locality-district mappings, quarantine registry entries, or authorization scopes.
 
 Stable identifiers are `geo_id` (numeric reference key) and the entity business code (`official_code`, `district_code`, `subdistrict_code`, `locality_code`, `ward_code`, `pri_code`, `village_code`, `pincode`). Codes are scoped to their entity type. Lists and searches accept `page` (>= 1) and `limit` (1..100, default 50) and include:
 
@@ -247,7 +259,7 @@ These account endpoints authenticate identities and return only the authenticate
 | POST | `/api/auth/bootstrap-admin` | Bootstrap secret | Creates the first `regional_admin` once; disabled unless configured. |
 | POST | `/api/auth/staff` | `regional_admin` session | Creates an `officer`, `regional_admin`, or `auditor`; no public staff registration or session issuance. |
 
-Registration accepts `username`, `email`, `password` (12–128 characters), optional `display_name`, `preferred_language` (`en`, `hi`, `mr`), and optional profile `district_code`, `subdistrict_code`, and `locality_code`. Public registration always assigns `citizen`; role and department selection are not accepted. Staff provisioning additionally requires an explicit `role` and an `authorized_region_code`, `authorized_district_code`, `authorized_subdistrict_code`, or `authorized_locality_code`; officers require a valid `department_assignment`. A regional administrator may provision only delegated roles and scopes within its own assignment and staff limit. Duplicate username/email returns 409. Unknown or parent-mismatched geographic codes return 422; if the frozen V2 reference DB is unavailable while validating a supplied location, the request returns 503.
+Registration accepts `username`, `email`, `password` (12–128 characters), optional `display_name`, `preferred_language` (`en`, `hi`, `mr`), and optional profile `district_code`, `subdistrict_code`, and `locality_code`. Public registration always assigns `citizen`; role and department selection are not accepted. Staff provisioning additionally requires an explicit `role` and an `authorized_region_code`, `authorized_district_code`, `authorized_subdistrict_code`, or `authorized_locality_code`; officers require a valid `department_assignment`. A regional administrator may provision only delegated roles and scopes within its own assignment and staff limit. Duplicate username/email returns 409. Unknown or parent-mismatched geographic codes return 422; if the configured read-only geography source is unavailable while validating a supplied location, the request returns 503. The synthetic demo identifiers validate only against the synthetic demo fixture and are not official jurisdiction proof.
 
 Successful registration/login/bootstrap returns:
 ```json
@@ -298,7 +310,7 @@ Regional policy versions may change only SLA days, default priority, and policy 
 Protected operational routes and staff agent/business actions require an authenticated bearer session. Citizen agent workflow actions retain the authorized account-session or legacy tracking-token rules. The former `X-Demo-Admin-Key` header never grants access. Authorization is deny-by-default:
 
 - Citizen account sessions can read and mutate only cases owned by that account. A legacy tracking token remains valid for unowned legacy cases, but cannot override a different account owner.
-- Staff access requires an explicit authorized geography. Incident location, resolved against the V2 reference data, determines operational scope; profile/residence, free-text `broad_location`, and unresolved identifiers do not grant access.
+- Staff access requires an explicit authorized geography. Incident location, resolved against the configured read-only geography source, determines operational scope; profile/residence, free-text `broad_location`, and unresolved identifiers do not grant access. The default synthetic demo identifiers are not proof of real-world jurisdiction.
 - Officers additionally require a matching department assignment. Regional administrators are limited to their explicitly assigned jurisdiction and delegated staff provisioning limits.
 - Auditors can read in-scope cases and sanitized protected-case views, but cannot perform operational mutations. Protected or identity-hiding cases are denied to officers and regional administrators unless an active, explicit protected-review delegation covers the case; protected cases remain excluded from general case-memory retrieval.
 - Delegated protected reviewers may use only the protected-review context, human review/dispute-clearance, and completion-assertion operations in the delegated jurisdiction. Delegation does not enable automatic closure or ordinary case-memory access.
@@ -306,11 +318,13 @@ Protected operational routes and staff agent/business actions require an authent
 - Work-order assignments, transfer history, completion evidence captions, corrective actions, incident status changes, and notification acknowledgements are persisted and audited. Evidence is metadata-only; officer completion remains an assertion and does not replace citizen confirmation.
 - Queue, audit, insights, notification, incident, evidence, and agent/business-tool operations apply the same case-level checks; collection responses are filtered to authorized cases. Mutations also enforce valid workflow state and the deterministic policy/ProofLock boundary.
 
-These controls provide explicit regional and department scoping, not a claim of complete cross-jurisdiction authorization for every future integration. The frozen V2 geography service is the source for validating identifiers; a missing, ambiguous, or unresolved scope fails closed.
+These controls provide explicit regional and department scoping, not a claim of complete cross-jurisdiction authorization for every future integration. The configured geography service validates identifiers; the default is synthetic Nanded demo data, while an operator may explicitly configure an authorized dataset. A missing, ambiguous, or unresolved scope fails closed.
 
 Authentication tables are created by the repeatable additive `auth_schema_migrations` migration on application startup. It does not rebuild or rewrite existing grievance tables or tracking tokens. An incompatible pre-existing authentication table is rejected explicitly instead of being overwritten.
 
-Draft creation, editing and confirmation return 422 when a recognized protected disclosure requires stronger Category Master safeguards than the selected category provides. The client can retain the editable text and ask the citizen to select an appropriately protected category before retrying.
+Draft creation, editing and confirmation preserve a legitimate complaint when a protected disclosure conflicts with the citizen-selected category. The server persists the selected `category_id` separately from the `effective_category_id` and `protected_disclosure_review` decision; the citizen's selection is not treated as model confidence. A detected or meaningfully uncertain conflict is retained as a draft and, after explicit citizen confirmation, enters `HUMAN_REVIEW` without ordinary assignment, work-order creation, or mock dispatch. The citizen can inspect the resulting status and safe review reason. These deterministic multilingual signals are conservative defense in depth, not universal semantic understanding.
+
+Geography is resolved by the shared server-side boundary at filing and edit time, revalidated at confirmation and before corrective work creation. Inactive, mismatched, quarantined, or unresolved geography cannot authorize routine routing. A confirmed case with an invalid or quarantined location is retained for human review and receives no routine work order. The geography validation endpoint and all filing adapters use the same routing eligibility rules.
 
 Administrator bootstrap has a separate per-client attempt budget. The sixth attempt within the 15-minute window receives 429 and a Retry-After header.
 
@@ -325,3 +339,70 @@ GET /api/notifications returns case-scoped citizen_portal records to citizens. O
 Acknowledgment state belongs to the notification. The first authorized caller records the action. The same caller can retry idempotently. A different eligible operational user receives 409 after the alert has been acknowledged.
 
 The authenticated owning citizen receives repair_evidence (work-order ID, evidence ID, type, caption and timestamp) and repair_files (work-order ID, evidence ID and immutable version) in the grievance detail response. The tracking page retrieves file bytes through the existing authenticated private-evidence version route. Legacy tracking does not enumerate private attachments. The officer queue returns is_assigned and is_assigned_to_me for operational staff. The dashboard count excludes citizen inbox updates.
+
+### Routine dispatch audit
+
+The existing citizen confirmation transaction records AI_SYSTEM / ROUTINE_DISPATCH
+with WORK_ORDER_VERIFIED for an eligible new initial work order after checking
+the stored jurisdiction and mapped department. The event describes local dispatch
+only. It contains no complaint text. Conflicting readback rejects confirmation
+with 409 and rolls back the draft transition. Exhausted transient dispatch retries
+return 503. A repeat after committed confirmation retains the existing 409 behavior.
+No new endpoint, body field or database migration is required.
+
+The existing structured extraction string list can include explicit short
+duration and household-count phrases. Multiple conflicting quantities produce
+a clarification question. These hints never populate geographic scope or
+authorize action. Trust Trail actor_role now preserves AI_SYSTEM for routine
+dispatch. The audit includes the verified work order ID under the existing
+case access rules.
+
+## Disclosure holds
+
+A protected_disclosure_review hold applies even if the selected category is routine. Staff queue and workbench results mask protected landmarks, including for delegated reviewers. Regional records suppress protected locality and exclude it from search. Auditor summaries withhold the original held description.
+
+## Optional synthetic routing correction
+
+`POST /api/grievances/{gid}/confirm` accepts an optional strict boolean
+`simulate_routing_correction`. Default false preserves ordinary dispatch. The
+direct citizen confirmation must pass the existing ownership, sufficiency,
+Category Master, protection and geography checks. The action supports only
+citizen-selected “Complaint routed to wrong department” cases with an exact
+supported single-issue description and no required officer evidence types.
+An example is “My complaint was routed to the wrong department.” An unsupported
+request follows ordinary routing or review and has no simulated receipt.
+
+A successful correction returns `simulated_service=SIMULATED_ROUTING_VERIFIED`
+and `status=AWAITING_CITIZEN`. The local mock queue moves from MISROUTED to
+the policy department. The additive SQLite table `simulated_routing_v1` stores
+the order key, prior and current queue and verification timestamp. Writes,
+assertion deadline and AI_SYSTEM audit are transactional. No external dispatch
+or physical repair occurs. A repeated confirmation returns the existing 409.
+SQLite busy/locked errors allow at most three attempts within confirmation.
+
+The service leaves `officer_verified=0`. Only this verified simulated order
+can supply an alternative to officer evidence during citizen feedback. The
+backend rechecks the stored receipt, order, assertion actor and policy. The
+citizen still decides whether to accept or dispute. All physical work and
+corrective orders continue to require the ordinary evidence workflow.
+
+## Model and case-memory compatibility
+
+No new endpoint or required request field. Health adds
+`capabilities.advisory.provider`, `external_grievance_inference` in that
+object and `enabled` and `loaded` under `capabilities.semantic_rag`.
+Legacy dependency flags do not prove successful inference or trace receipt.
+The optional private classifier reports mode `local_classifier`. It can
+suggest a category or abstain. The default remains disabled with local
+deterministic intake. Hosted model trials have no application endpoint.
+
+Officer case-memory supporting cases may include `resolution_signals`, an
+array of controlled terms present in the historical resolution of a closed
+or resolved synthetic case. An empty list indicates no such supported terms.
+No historical narrative or identity is returned. Direct confirmation can
+return the existing human review state with reason `CLARIFICATION_REQUIRED`
+for incompatible claims, conflicting quantities or instruction overrides.
+
+### Staff redaction for historical incidents
+
+A staff review grant does not authorize reading unrelated incidents. For an accessible incident, protected member descriptions and locations remain masked even when the caller has separate review privileges. The group rationale is replaced by `[PROTECTED_INCIDENT_RATIONALE_WITHHELD]` when any member is protected. The queue, review context and workbench withhold sensitive-only description text. These restrictions preserve existing field types and paths.

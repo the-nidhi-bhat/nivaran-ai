@@ -23,7 +23,7 @@ const statusNames: Record<string, string> = {
   CLOSED: 'Closed',
 };
 const tones = {ASSIGNED: 'blue', AWAITING_CITIZEN: 'blue', HUMAN_REVIEW: 'amber', PARTIALLY_RESOLVED: 'amber', REOPENED: 'red', CLOSED: 'green'} as const;
-export const protectedCase = (item: OfficerCase) => Boolean(item.sensitive || item.identity_hiding);
+export const protectedCase = (item: OfficerCase) => Boolean(item.sensitive || item.identity_hiding || item.protected_disclosure_review);
 export const caseCategory = (item: OfficerCase, locale: ReturnType<typeof useOfficerCopy>['locale']) => {
   const category = categories.find(entry => entry.category_id === item.category_id);
   return category ? categoryName(category, locale) : item.category_id;

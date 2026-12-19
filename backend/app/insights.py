@@ -12,17 +12,19 @@ def words(s: str) -> set[str]:
 
 def case_memory(complaint: dict, history: list[dict], limit: int=5):
     """Lexical retrieval fallback, NOT vector RAG. Never return identity-hidden past-case content."""
+    if any(complaint.get(f) for f in ('sensitive', 'identity_hiding', 'protected_disclosure_review')):
+        return []
     q=words(complaint['description_redacted']); results=[]
     for row in history:
-        if row['identity_hiding'] or row['sensitive']:
+        if row['identity_hiding'] or row['sensitive'] or row.get('protected_disclosure_review'):
             continue
         other=words(row['complaint_text']); similarity=len(q & other)/max(1,len(q|other))
         category_match = row['category_id']==complaint['category_id']
         loc_match = row['broad_location_taluka'].casefold()==complaint['broad_location'].casefold()
         score=round(0.65*similarity+0.25*category_match+0.10*loc_match,3)
-        if score>0:
+        if similarity > 0:
             results.append({'historical_grievance_id':row['grievance_id'],'category_id':row['category_id'],
-                'score':score,'past_status':row['status'],'resolution_text':row['resolution_text'],
+                'score':score,'past_status':row['status'],
                 'basis':'lexical_overlap + category + exact broad_taluka'})
     return sorted(results,key=lambda r:r['score'],reverse=True)[:limit]
 
@@ -45,8 +47,10 @@ def _semantic_pair_scores(
     try:
         from app.retrieval import embed
         texts = [embed.normalize_text(texts_by_id[i]) for i in ids]
-        query_vectors = embed.encode(texts, 'query')
-        passage_vectors = embed.encode(texts, 'passage')
+        import os
+        options = {"grouping": True} if os.getenv("NIVARAN_GROUPING_E5") == "1" else {}
+        query_vectors = embed.encode(texts, 'query', **options)
+        passage_vectors = embed.encode(texts, 'passage', **options)
         scores = {}
         for i in range(len(ids)):
             for j in range(i + 1, len(ids)):
@@ -55,7 +59,7 @@ def _semantic_pair_scores(
                 reverse = float(query_vectors[j] @ passage_vectors[i])
                 scores[tuple(sorted((a, b)))] = round((forward + reverse) / 2, 4)
         return scores, {'available': True, 'model': embed.MODEL_NAME}
-    except (ImportError, OSError, RuntimeError) as exc:
+    except (ImportError, OSError, RuntimeError, ValueError, IndexError, TypeError) as exc:
         return {}, {'available': False, 'reason': type(exc).__name__}
 
 
@@ -104,12 +108,17 @@ def _validated_geo_match(a: dict, b: dict) -> str | None:
 
 def incident_analysis(cases: list[dict], *, time_window_hours: int = 72) -> dict:
     """Return review-only candidates requiring semantic, temporal and V2 scope evidence."""
+    # Duplicate IDs may carry conflicting permissions or scope. Never pick
+    # one version by insertion order, even if just one version is protected.
+    counts = Counter(str(c.get('grievance_id')) for c in cases)
     eligible = [
         case for case in cases
-        if case.get('grievance_id')
+        if case.get('grievance_id') and counts[str(case['grievance_id'])] == 1
+        and case.get('category_id')
         and case.get('status') != 'DRAFT'
         and not case.get('identity_hiding')
         and not case.get('sensitive')
+        and not case.get('protected_disclosure_review')
         and (case.get('description_redacted') or '').strip()
         and _utc_datetime(case.get('created_at') or case.get('submission_date')) is not None
         and isinstance(case.get('geographic_scope'), dict)
@@ -176,7 +185,7 @@ def incident_analysis(cases: list[dict], *, time_window_hours: int = 72) -> dict
     for first_id, second_id, geo_match, span, _ in possible_pairs:
         pair = (first_id, second_id)
         similarity = semantic_scores.get(pair)
-        if similarity is None or not math.isfinite(similarity):
+        if similarity is None or not math.isfinite(similarity) or similarity > 1.00001:
             continue
         threshold = (
             _LOCALITY_SIMILARITY_THRESHOLD
@@ -202,7 +211,10 @@ def incident_analysis(cases: list[dict], *, time_window_hours: int = 72) -> dict
         if seed not in remaining:
             continue
         members = [seed]
-        for candidate in sorted(remaining - {seed}):
+        def strength(candidate):
+            pair = tuple(sorted((seed, candidate)))
+            return (-qualified.get(pair, {}).get("candidate_score", 0), candidate)
+        for candidate in sorted(remaining - {seed}, key=strength):
             if all((min(candidate, member), max(candidate, member)) in qualified for member in members):
                 members.append(candidate)
         remaining.difference_update(members)
@@ -337,7 +349,13 @@ def sla_watch(cases: list[dict], *, as_of: datetime|None=None, data_dir=None):
     medians = baseline.get('median_resolution_days_by_category', {})
     alerts = []
     for case in cases:
-        if case.get('status') in {'DRAFT', 'CLOSED'} or case.get('sensitive') or case.get('identity_hiding') or not case.get('due_at'):
+        if (
+            case.get('status') in {'DRAFT', 'CLOSED'}
+            or case.get('sensitive')
+            or case.get('identity_hiding')
+            or case.get('protected_disclosure_review')
+            or not case.get('due_at')
+        ):
             continue
         try:
             due = datetime.fromisoformat(case['due_at'])

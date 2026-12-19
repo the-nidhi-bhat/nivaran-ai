@@ -36,13 +36,8 @@ export function AuditorDashboard({summary, onAudit}: {summary: AuditSummary; onA
     ['Dispute and partial response events', sum(event => disputes.has(event.action))],
     ['Corrective action events', sum(event => corrective.has(event.action))],
     ['Overdue grievances', overdue.result?.data?.pagination.total],
-    ['Citizen-verified resolutions', undefined], ['Recorded incidents', undefined],
   ];
   return <>
-    <div className="admin-metrics">{metrics.map(([label, amount]) => <div className="admin-metric" key={label}>
-      <span>{t(label)}</span><strong className={amount === undefined ? 'admin-unknown' : undefined}>{amount === undefined ? t('Unavailable') : count(amount)}</strong>
-    </div>)}</div>
-    {events.result?.error ? <Alert error>{t('The service could not complete the request. Try again.')} <Button onClick={events.retry}>{t('Retry')}</Button></Alert> : null}
     <div className="admin-grid">
       <Card title={t('Authorized grievance status')} id="audit-status-distribution">
         <ul className="admin-chart">{Object.entries(summary.status_counts).map(([status, value]) => <li key={status}>
@@ -55,6 +50,10 @@ export function AuditorDashboard({summary, onAudit}: {summary: AuditSummary; onA
         <Button variant="primary" onClick={onAudit}>{t('Audit Explorer')}</Button>
       </Card>
     </div>
+    <div className="admin-metrics">{metrics.map(([label, amount]) => <div className="admin-metric" key={label}>
+      <span>{t(label)}</span><strong className={amount === undefined ? 'admin-unknown' : undefined}>{amount === undefined ? t('Unavailable') : count(amount)}</strong>
+    </div>)}</div>
+    {events.result?.error ? <Alert error>{t('The service could not complete the request. Try again.')} <Button onClick={events.retry}>{t('Retry')}</Button></Alert> : null}
   </>;
 }
 
@@ -165,7 +164,7 @@ export function Health() {
       {id: 'schema', cells: [t('Schema version'), value.schema_version]},
       {id: 'authorization', cells: [t('Regional authorization schema'), t(value.regional_authorization_ready ? 'Ready' : 'Unavailable')]},
       {id: 'geo', cells: [t('Geographic reference service'), t(geography.result?.data ? 'Ready' : geography.result?.error ? 'Unavailable' : 'Loading results…')]},
-      {id: 'insights', cells: [t('Analysis mode'), analysis.result?.data?.analysis_mode ?? t('Unavailable')]},
+      {id: 'insights', cells: [t('Analysis mode'), t(analysis.result?.data?.analysis_mode ?? 'Unavailable')]},
       {id: 'delivery', cells: [t('External delivery'), t(value.external_delivery)]},
     ]}/>}</Data>
     <p>{t('Audit integrity is checked per case. Private retrieval diagnostics are unavailable.')}</p>

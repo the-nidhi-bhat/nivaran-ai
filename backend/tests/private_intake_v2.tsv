@@ -1,0 +1,13 @@
+# Internal synthetic regression only. label|en|hi|mr|hinglish|roman_mr|mixed
+C001|Potholes outside the clinic are widening|पुल के पास गड्ढे बढ़ रहे हैं|चौकात खड्डे वाढले आहेत|Gali ke gaddhe gehre hain|Chowkat khadde vadhle ahet|मुख्य रस्त्यावर potholes वाढले
+C002|Sidewalk slabs are missing near the library|बैंक के सामने फुटपाथ धंस गया|दवाखान्याजवळ पदपथ खचला|Bank ka footpath dhans gaya|Chaukat padpath khachla|Library के पास फुटपाथ टूटा
+C003|The water pipe bursts and leaks each morning|मुख्य पाइप से पानी रिस रहा है|बाजारात पाईपची गळती होते|Pipe se paani leak ho raha hai|Panyachya pipe la galti lagli|पाईप से water leak हो रहा है
+C005|Dirty water comes from our kitchen tap|टंकी से गंदा पानी मिल रहा है|आज सर्वत्र गढूळ पाणी आले|Ghar ka pani ganda aata hai|Gadhul pani ghari aale|Tap से गंदा पानी मिला
+C008|A blocked drain smells near our gate|दुकान के पीछे नाली भर गई|गल्लीत गटार भरले आहे|Naali mein pani jama hai|Gatar bharun vahate|दुकान के पास drain भर गया
+C009|Streetlight has been off since Monday|चौराहे की बत्ती बंद रहती है|गल्लीत दिवा पेटत नाही|Corner ki streetlight kharab hai|Galli madhla diva band padla|गली की street light खराब
+C013|My death certificate has a printing error|मृत्यु प्रमाण पत्र पर नाम गलत है|मृत्यू दाखला चुकीचा आहे|Death certificate pe naam galat|Mrutyu dakhala chukicha ahe|मृत्यू death certificate चुकीचा
+C020|The school building has cracked walls|स्कूल की दीवार गिर गई|शाळेचे दार तुटले आहे|School ki chhat gir gayi|Shaleche dar tutle ahe|शाळेची roof तुटली
+C021|Bus shelter needs a ramp|बस स्टॉप की सीट टूटी|बस थांब्यावर दिव्यांगांसाठी रॅम्प हवा|Bus stop ki seat kharab|Bus thambyavar ramp hava|Bus shelter में कुर्सी टूटी
+C025|Ration shop has been shut since Monday|राशन वितरण शुरू नहीं हुआ|रेशन दुकान सकाळी बंद असते|Ration wale ne chawal nahi diye|Ration dukan roj band aste|राशन shop रोज बंद
+C017|Someone follows me on my walk home|रास्ते में मेरा पीछा करता है|गल्लीत माझा पाठलाग होतो|Koi mera peecha karta rehta hai|Gallit majha pathlag hoto|घर तक कोई मुझे follow करता है
+-|I need some help please|कृपया मेरी मदद कीजिए|कृपया मदत हवी आहे|Mujhe madad chahiye|Mala madat havi ahe|Please मदत हवी

@@ -7,7 +7,7 @@ import {useCitizenPortalCopy} from './portal-copy';
 import {ApiError, request, type Category} from '@/lib/api';
 import {categoryName} from '@/lib/category-name';
 import {citizenRead, citizenWrite} from '@/lib/citizen-portal';
-import {deleteDraft, listDrafts, saveDraft, type OfflineDraft, type SetuSyncedFields} from '@/lib/offline';
+import {deleteDraft, listDrafts, privateDraftText, saveDraft, type OfflineDraft, type SetuSyncedFields} from '@/lib/offline';
 
 type SetuResult = {index?: number; operation_id?: string; state: string; reason?: string;
   current_version?: number; grievance_id?: string; version?: number; receipt_id?: string; action?: string};
@@ -35,7 +35,7 @@ export default function SetuOffline({token, userId, expire}: {token: string; use
   const categories = useResource(useCallback((signal: AbortSignal) => readCategories(signal), []));
 
   const chosen = categories?.data?.find(item => item.category_id === category);
-  const protectedCase = Boolean(chosen?.sensitive || chosen?.identity_hiding);
+  const protectedCase = Boolean(chosen?.sensitive || chosen?.identity_hiding || privateDraftText(description,broad));
   const valid = description.trim().length >= 12 && Boolean(chosen) && broad.trim().length >= 2 && !protectedCase;
   const current = drafts.find(item => item.id === selected);
   const editorFields = {description: description.trim(), category_id: category, broad_location: broad.trim()};
@@ -294,13 +294,17 @@ export default function SetuOffline({token, userId, expire}: {token: string; use
     : t('Saved on this device');
 
   return <>
+    <header className="citizen-heading">
+      <h1>{t('Setu Offline')}</h1>
+      <p>{t('Save now. Review when connected. Local drafts are not server submissions until you synchronize and explicitly confirm them.')}</p>
+    </header>
     <div role="status" className={`v4-alert${online ? '' : ' v4-alert--error'}`}>
       {online ? t('Device online') : t('Device offline')} — {t('Drafts on this device')}: {drafts.length}
       {pending > 0 && <> · {t('Awaiting confirmation')}: {pending}</>}
     </div>
 
-    <Card title={t('Setu Offline')} id="setu-editor">
-      <p>{t('Save now. Review when connected. Local drafts are not server submissions until you synchronize and explicitly confirm them.')}</p>
+    <Card title={{en:'Prepare a local draft',hi:'डिवाइस पर मसौदा बनाएँ',mr:'डिव्हाइसवर मसुदा तयार करा'}[locale]} id="setu-editor">
+
       {!categories?.data ? categories?.error ? <Alert error>{t('The service could not complete the request. Try again.')}</Alert> :
         <Skeleton label={t('Loading results.')}/> :
         <form method="post" className="citizen-form" noValidate onSubmit={event => {event.preventDefault(); void persistLocal();}}>

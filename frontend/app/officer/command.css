@@ -283,7 +283,7 @@ html[data-easy="true"] .command-sidebar :is(a, button) { min-height: 2.75rem; }
 @media (max-width: 800px) {
   .command-workspace { grid-template-columns: minmax(0, 1fr); gap: .65rem; }
   .command-primary, .command-rail { display: contents; }
-  .command-welcome { order: -5; }
+  .command-welcome, .command-next { order: -5; }
   .command-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .command-metrics { order: -4; }
   .command-rail > .v4-card { order: -3; }

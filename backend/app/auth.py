@@ -7,7 +7,7 @@ own profile.
 
 from __future__ import annotations
 
-from contextlib import closing, contextmanager
+from contextlib import closing
 from datetime import datetime, timezone
 import hashlib
 import hmac
@@ -26,7 +26,6 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request, Re
 from pydantic import BaseModel, ConfigDict, Field
 
 from .db import atomic_transaction, connect
-from .geography import database as geography_database
 from .authorization import (
     Actor,
     get_actor,
@@ -276,19 +275,6 @@ class ProfileUpdate(BaseModel):
     locality_code: str | None = Field(default=None, max_length=32)
 
 
-@contextmanager
-def _geography_connection():
-    dependency = geography_database()
-    try:
-        con = next(dependency)
-    except StopIteration as exc:
-        raise HTTPException(503, "Geographic reference database unavailable") from exc
-    try:
-        yield con
-    finally:
-        dependency.close()
-
-
 def _normalized_profile(payload: _ProfileFields | ProfileUpdate,
                         existing: dict | None = None) -> dict:
     values = {
@@ -316,47 +302,11 @@ def _normalized_profile(payload: _ProfileFields | ProfileUpdate,
 
 
 def _validate_geography(profile: dict) -> None:
-    district_code = profile["district_code"]
-    subdistrict_code = profile["subdistrict_code"]
-    locality_code = profile["locality_code"]
-    if not any((district_code, subdistrict_code, locality_code)):
-        return
-    if not district_code and (subdistrict_code or locality_code):
-        raise HTTPException(422, "district_code is required with lower-level geography")
-
-    with _geography_connection() as con:
-        district = con.execute(
-            "SELECT geo_id FROM districts WHERE district_code=? AND active=1",
-            (district_code,),
-        ).fetchone()
-        if district is None:
-            raise HTTPException(422, "Unknown district_code")
-        district_geo_id = district["geo_id"]
-
-        subdistrict_geo_id = None
-        if subdistrict_code:
-            subdistrict = con.execute(
-                """SELECT geo_id FROM subdistricts
-                   WHERE subdistrict_code=? AND district_ref=? AND active=1""",
-                (subdistrict_code, district_geo_id),
-            ).fetchone()
-            if subdistrict is None:
-                raise HTTPException(422, "subdistrict_code does not belong to district_code")
-            subdistrict_geo_id = subdistrict["geo_id"]
-
-        if locality_code:
-            query = (
-                "SELECT geo_id FROM localities "
-                "WHERE locality_code=? AND district_ref=? AND active=1"
-            )
-            params: tuple = (locality_code, district_geo_id)
-            if subdistrict_geo_id is not None:
-                query += " AND subdistrict_ref=?"
-                params += (subdistrict_geo_id,)
-            if con.execute(query, params).fetchone() is None:
-                raise HTTPException(
-                    422, "locality_code does not belong to the supplied geography"
-                )
+    resolve_geographic_scope(
+        district_code=profile["district_code"],
+        subdistrict_code=profile["subdistrict_code"],
+        locality_code=profile["locality_code"],
+    )
 
 
 def _rate_limit_keys(identifier: str, remote_addr: str) -> tuple[tuple[str, int], ...]:

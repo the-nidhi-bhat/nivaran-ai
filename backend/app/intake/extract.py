@@ -27,186 +27,88 @@ class ExtractedFact:
     confidence: float  # 0.0–1.0; 1.0 means exact/deduced, lower means inferred
 
 
-def _script_tag(text: str) -> str:
-    """Return a simple script identifier: 'latn', 'deva', or 'unknown'."""
-    if not text:
-        return "unknown"
-    # Check for Devanagari range (U+0900–U+097F)
-    if any("\u0900" <= ch <= "\u097F" for ch in text):
-        return "deva"
-    # Check for basic Latin range
-    if any(ch.isascii() and ch.isalpha() for ch in text):
-        return "latn"
-    return "unknown"
-
-
-def _is_neighborhood_deva(token: str) -> bool:
-    """Tentative Devanagari locale heuristic: token starts with a Devanagari
-    capitalized character and has length > 1."""
-    if len(token) <= 1:
-        return False
-    # Check if first char is in Devanagari range
-    return "\u0900" <= token[0] <= "\u097F"
-
-
+# Match only bounded statements. Never guess a locality from capitalization or
+# Devanagari script, which would convert ordinary words or names into places.
 def extract_facts(
     normalized_description: str,
     language_hints: str | Sequence[str] | None = None,
+    *, ask_location: bool = True, clarification: str = "",
 ) -> tuple[list[ExtractedFact], list[str]]:
-    """Extract supported facts from a complaint description.
-
-    Returns (facts, open_questions) where facts are supported by the text
-    and open_questions highlight information that could not be reliably
-    extracted.  All extracted facts carry a confidence score; if the
-    confidence is below a reasonable threshold the caller should abstain.
-
-    CI-safe: no model imports at module level.  Language-specific tokenization
-    uses only the standard library (regex, unicodedata).  Script detection
-    is minimal: 'latn' (Latin/English) or 'deva' (Devanagari/Hindi/Marathi);
-    other scripts are treated as opaque.
-
-    The function does NOT perform OCR or full NLU — it performs lightweight
-    keyword-style extraction suitable for a deterministic baseline.  The
-    Category Master is authoritative for category resolution; these facts
-    are advisory only.
-    """
     import re
     import unicodedata
 
-    # --- Script detection ----------------------------------------------------
-    script = _script_tag(normalized_description)
+    text = unicodedata.normalize("NFC", normalized_description).casefold()
+    language = language_hints if isinstance(language_hints, str) else next(iter(language_hints or ()), "en")
+    index = {"hi": 1, "mr": 2}.get(language, 0)
+    facts = []
+    questions = []
+    patterns = {
+        "duration": r"(?:(?:for (?:the (?:past|last) )?|since )?[1-9१-९]\d? (?:hours?|days?|weeks?|months?|divas|din)|[१-९1-9]\d? (?:दिन से|दिनों से|घंटे से|हफ्ते से|दिवसांपासून|तासांपासून|आठवड्यांपासून))",
+        "affected_population": r"(?:[1-9१-९]\d{0,2} (?:families|households|homes|परिवार|परिवारों|कुटुंबे|कुटुंबांना|घरे))",
+    }
+    for field, pattern in patterns.items():
+        matches = list(dict.fromkeys(re.findall(
+            r"(?<![\w\u0900-\u097f./-])" + pattern + r"(?![\w\u0900-\u097f])", text,
+        )))
+        # Only an explicit answer for this slot can supersede conflicting
+        # quantities. Keep the full description for all safety classifiers.
+        answer = unicodedata.normalize("NFC", clarification).casefold().strip(" .!?।")
+        if len(matches) > 1 and re.fullmatch(pattern, answer) and answer in matches:
+            matches = [answer]
+        # Equivalent mixed-script counts are corroboration, not conflict.
+        def key(phrase):
+            digits = int(re.search(r"\d+", phrase)[0])
+            if field == "affected_population":
+                return digits
+            hours = 1 if any(x in phrase for x in ("hour", "घंट", "तास")) else (
+                168 if any(x in phrase for x in ("week", "हफ्त", "आठवड")) else 24)
+            return ("month", digits) if "month" in phrase else ("hours", digits * hours)
+        if len({key(m) for m in matches}) == 1:
+            facts.append(ExtractedFact(field, matches[0], "explicit_phrase", 1.0))
+        elif len(matches) > 1:
+            prompts = {
+                "duration": ("How long has this issue lasted?", "यह समस्या कब से है?", "ही समस्या किती काळापासून आहे?"),
+                "affected_population": ("How many households are affected?", "कितने परिवार प्रभावित हैं?", "किती कुटुंबे प्रभावित आहेत?"),
+            }
+            questions.append(prompts[field][index])
+    if not text.strip():
+        questions.append(("What happened?", "क्या हुआ?", "काय झाले?")[index])
+    elif ask_location and not facts and not questions:
+        questions.append(("Where did this happen?", "यह कहाँ हुआ?", "हे कुठे घडले?")[index])
+    return facts, questions
 
-    # --- Normalization -------------------------------------------------------
-    if script == "deva":
-        # For Devanagari: normalize NFC, keep Devanagari characters and spaces,
-        # but strip combining marks (Mn) that may appear with vowel signs.
-        normalized = unicodedata.normalize("NFC", normalized_description)
-        kept = "".join(
-            ch for ch in normalized
-            if unicodedata.category(ch) != "Mn"
-            and (ch.isprintable() or "\u0900" <= ch <= "\u097F")
-        )
-        # Collapse repeated whitespace
-        kept = re.sub(r"\s+", " ", kept).strip()
-    else:
-        # Latin/ASCII path (existing behavior)
-        normalized = unicodedata.normalize("NFD", normalized_description)
-        ascii_text = "".join(
-            ch for ch in normalized
-            if unicodedata.category(ch) != "Mn"
-            and ch.isprintable()
-        )
-        ascii_text = re.sub(r"[^\w\s]", " ", ascii_text)  # remove punctuation
-        ascii_text = re.sub(r"\s+", " ", ascii_text).strip()
-        kept = ascii_text
 
-    # --- Language-agnostic keyword extraction --------------------------------
-    # Split on whitespace, lowercase (casefold for Devanagari), strip.
-    if script == "deva":
-        # Casefold Devanagari tokens loosely: keep the character,
-        # compare case-insensitively via Unicode downcase where applicable.
-        tokens = {tok.casefold() for tok in re.findall(r"[\u0900-\u097F]+", kept)}
-    else:
-        tokens = {tok.lower() for tok in re.findall(r"[\w]+", kept, flags=re.UNICODE) if len(tok) > 2}
-
-    facts: list[ExtractedFact] = []
-    open_questions: list[str] = []
-
-    # --- Negation detection (very lightweight, language-agnostic) ----------
-    negation_tokens = {"not", "no", "none", "nothing", "never", "n't",
-                       "नहीं", "नहीं", "नहीं"}
-    has_negation = any(tok in negation_tokens for tok in tokens)
-
-    # --- Broad location (taluka) inference -----------------------------------
-    if script == "deva":
-        # Devanagari: look for capitalized-like tokens (first char in Devanagari range)
-        location_tokens = [tok for tok in tokens if _is_neighborhood_deva(tok)]
-    else:
-        location_tokens = [tok for tok in tokens if tok[0].isupper() and len(tok) > 1]
-
-    if location_tokens:
-        # Take up to 3 tokens as the broad location
-        selected = location_tokens[:3]
-        # For Devanagari, re-compose from original characters if needed
-        value = " ".join(selected)
-        facts.append(ExtractedFact(
-            field="broad_location",
-            value=value,
-            source="heuristic_capitalized",
-            confidence=0.3,     # very low confidence — policy overrides
-        ))
-        open_questions.append(
-            "Confirm broad location (taluka) against the Category Master and citizen input."
-        )
-    else:
-        open_questions.append(
-            "No location token detected; confirm broad location against the Category Master."
-        )
-
-    # --- Category hint (no hard-coded keywords; Category Master authoritative) --
-    # Lightweight detection: if the description contains tokens that strongly
-    # suggest a category field, flag it as a hint with very low confidence.
-    # The Category Master is authoritative.
-    category_hint_tokens = tokens & {"shikayat", "shikayat", "complaint",
-                                     "problem", "issue", "giri", "vikalp"}
-    if category_hint_tokens:
-        facts.append(ExtractedFact(
-            field="category",
-            value=" ".join(sorted(category_hint_tokens)),
-            source="keyword",
-            confidence=0.1,     # very low — Category Master required
-        ))
-        open_questions.append(
-            "Verify category against the Category Master; no hard-coded mapping."
-        )
-
-    # --- Open questions driven by confidence --------------------------------
-    # Any fact with confidence < 0.5 should trigger an open question; the
-    # caller (service.py) will use the abstention decision to avoid submitting.
-
-    # --- Urgency detection (language-agnostic keywords) --------------------
-    urgency_tokens = {"urgent", "asap", "immediately", "critical", "pressing",
-                      "तेज", "आपात", "आपातकाल"}
-    has_urgency = any(tok in urgency_tokens for tok in tokens)
-    if has_urgency:
-        open_questions.append(
-            "Confirm urgency and whether immediate action is required."
-        )
-
-    # --- Severity detection (language-agnostic keywords) -------------------
-    severity_tokens = {"serious", "severe", "significant", "major", "minor",
-                      "गंभीर", "गम्भीर", "हल्की"}
-    has_severity = any(tok in severity_tokens for tok in tokens)
-    if has_severity:
-        open_questions.append(
-            "Confirm severity and impact level."
-        )
-
-    # --- Time-reference inference (language-agnostic) ----------------------
-    time_tokens = {"today", "yesterday", "last week", "last month", "recently",
-                   "some days", "for several", "for many"}
-    time_matches = [tok for tok in tokens if tok in time_tokens]
-    if time_matches:
-        open_questions.append(
-            f"Confirm time frame: {', '.join(time_matches)}."
-        )
-
-    # --- Affected-population inference (language-agnostic) ----------------
-    affected_tokens = {"elderly", "children", "many people", "families",
-                      "बुजुर्ग", "बच्चे", "बहुत सारे लोग"}
-    affected_matches = [tok for tok in tokens if tok in affected_tokens]
-    if affected_matches:
-        open_questions.append(
-            f"Confirm affected population: {', '.join(affected_matches)}."
-        )
-
-    # --- Advisory sentiment (lightweight, language-agnostic) -------------
-    sentiment_tokens = {"concerned", "frustrated", "angry", "worried",
-                       "चिंतित", "नाराज", "चिंतित"}
-    has_sentiment = any(tok in sentiment_tokens for tok in tokens)
-    if has_sentiment:
-        open_questions.append(
-            "Confirm citizen's emotional state and whether advisory tone is needed."
-        )
-
-    return facts, open_questions
+def clarify_intent(text, hints):
+    """Bounded ambiguity cues. No geographic inference or policy override."""
+    language = hints if isinstance(hints, str) else next(iter(hints or ()), "en")
+    index = {"hi": 1, "mr": 2}.get(language, 0)
+    text = text.casefold().strip(" .!?।")
+    if text in {"help", "please help", "please help me", "मदद", "मदद करें", "मदत करा", "समस्या", "problem"}:
+        return "INSUFFICIENT_INFORMATION", (
+            "What happened and what service was affected?", "क्या हुआ और कौन सी सेवा प्रभावित है?",
+            "काय झाले आणि कोणती सेवा प्रभावित झाली?")[index]
+    if text in {"madad karo", "madat kara", "help करा"}:
+        return "INSUFFICIENT_INFORMATION", ("What service is affected?", "कौन सी सेवा प्रभावित है?", "कोणती सेवा प्रभावित आहे?")[index]
+    if any(t in text for t in ("or in another", "या दूसरे", "की दुस", "ya dusre", "ki dusrya")):
+        return "AMBIGUOUS", ("Which locality is affected?", "कौन सा इलाका प्रभावित है?", "कोणता परिसर प्रभावित आहे?")[index]
+    for positive, negative in [
+        (("supply aa rahi", "pani yet aahe", "पाणी येत आहे"), ("pani nahi", "paani nahi", "no water")),
+        (("supply restored", "water is back", "पानी आ रहा है", "पाणी येत आहे"),
+         ("no water", "no supply", "पानी नहीं", "पाणी नाही", "पाणी येत नाही")),
+        (("pipe is fixed", "leak stopped", "गळती थांबली", "रिसाव बंद"),
+         ("still leaking", "अभी भी रिसाव", "अजूनही गळती")),
+    ]:
+        if any(t in text for t in positive) and any(t in text for t in negative):
+            return "AMBIGUOUS", ("Is the problem still happening now?", "क्या समस्या अभी भी है?",
+                                 "समस्या अजूनही आहे का?")[index]
+    issue_sets = [
+        ("pipe leak", "pipe is leaking", "no water", "पाणी नाही", "पानी नहीं", "गळती", "पाइप लीक"),
+        ("garbage", "waste collection", "कचरा", "kachra", "कूड़ा"),
+        ("pothole", "khadda", "gaddha", "खड्ड", "गड्ढ"),
+        ("streetlight", "diva band", "street light", "दिवा बंद", "स्ट्रीट लाइट"),
+    ]
+    if sum(any(t in text for t in group) for group in issue_sets) > 1:
+        return "AMBIGUOUS", ("Which issue should be reported first? File the other separately.",
+                             "पहले कौन सी समस्या दर्ज करें? दूसरी अलग से दर्ज करें।",
+                             "प्रथम कोणती समस्या नोंदवायची? दुसरी स्वतंत्र नोंदवा.")[index]
+    return None, None

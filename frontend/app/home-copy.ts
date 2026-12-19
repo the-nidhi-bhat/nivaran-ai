@@ -65,7 +65,7 @@ export const scenarios = [
 export const capabilities = [
   [['Multilingual intake','बहुभाषी शिकायत','बहुभाषिक तक्रार'], ['Type in English, Hindi or Marathi and receive editable advisory recommendations.','English, हिन्दी या मराठी में लिखें और संपादन योग्य सलाहकारी सुझाव प्राप्त करें।','English, हिन्दी किंवा मराठीमध्ये लिहा आणि संपादित करता येणारे सल्लागार शिफारसी मिळवा.'],['Complaint form · Editable draft','शिकायत फ़ॉर्म · संपादनीय मसौदा','तक्रार अर्ज · संपादता येणारा मसुदा']],
   [['Policy gate','नियम जांच','नियम तपासणी'],nodes[2][1],scenarios[1].path[2]],
-  [['Case Memory','केस मेमोरी','केस मेमरी'],['Officers can retrieve protected-aware hybrid E5/BM25 evidence for permitted cases.','अधिकारी अनुमत मामलों के लिए संरक्षण-जागरूक हाइब्रिड E5/BM25 साक्ष्य प्राप्त कर सकते हैं।','अधिकारी मंजूर प्रकरणांसाठी संरक्षण-जागरूक हायब्रिड E5/BM25 पुरावे मिळवू शकतात.'],['Hybrid retrieval · Advisory','हाइब्रिड खोज · सलाह','हायब्रिड शोध · सल्ला']],
+  [['Case Memory','केस मेमोरी','केस मेमरी'],['Officers can learn from similar cases they are allowed to see.','अधिकारी केवल उन मिलते-जुलते मामलों से सीख सकते हैं जिन्हें देखने की अनुमति है।','अधिकारी पाहण्याची परवानगी असलेल्या समान प्रकरणांतून शिकू शकतात.'],['Hybrid retrieval · Advisory','हाइब्रिड खोज · सलाह','हायब्रिड शोध · सल्ला']],
   [['RootCause Radar','रूटकॉज़ रडार','रूटकॉज रडार'],['Category and locality suggest related complaints. Each keeps its own reference.','श्रेणी व इलाके से संबंधित शिकायतों के सुझाव मिलते हैं। हर नंबर अलग रहता है।','वर्गवारी व परिसरानुसार संबंधित तक्रारी सुचवल्या जातात. प्रत्येकाचा क्रमांक स्वतंत्र राहतो.'],['Candidate group · Separate cases','संभावित समूह · अलग मामले','संभाव्य गट · स्वतंत्र प्रकरणे']],
   [['SLA Rescue','एसएलए रेस्क्यू','एसएलए रेस्क्यू'],scenarios[2].reason,scenarios[2].path[1]],
   [['ProofLock','प्रूफ़लॉक','प्रूफलॉक'],nodes[5][1],scenarios[0].path[2]],
@@ -73,3 +73,10 @@ export const capabilities = [
   [['Saathi assisted filing','साथी की सहायता','साथीची मदत'],['A consenting helper can draft with the citizen and must stop before final confirmation.','अनुमति प्राप्त सहायक नागरिक के साथ मसौदा बना सकता है और अंतिम पुष्टि से पहले रोकता है।','संमती असलेला मदतनीस नागरिकासोबत मसुदा बनवू शकतो आणि अंतिम पुष्टीनंतर थांबतो.'],['Citizen consent · Helper boundary','नागरिक की सहमति · सहायक सीमा','नागरिकाची संमती · मदतनीस सीमा']],
   [['Trust Trail','ट्रस्ट ट्रेल','ट्रस्ट ट्रेल'],['Authorized views show recorded events, actors and policy reasons.','अधिकृत दृश्य में घटनाएं, कार्रवाई करने वाले और नियम के कारण दिखाई देते हैं।','अधिकृत दृश्यात घटना, कृती करणारे व नियमांची कारणे दिसतात.'],['Audit timeline · Recorded action','ऑडिट क्रम · दर्ज कार्रवाई','लेखापरीक्षण क्रम · नोंदलेली कारवाई']],
 ] satisfies [Text, Text, Text][];
+
+export const portals = [
+  ['citizen', ['Citizen','नागरिक','नागरिक'], ['File, track or verify a grievance','शिकायत दर्ज करें और परिणाम जांचें','तक्रार नोंदवा आणि निकाल तपासा']],
+  ['officer', ['Officer','अधिकारी','अधिकारी'], ['Claim work and record evidence','काम लें और प्रमाण दर्ज करें','काम स्वीकारा आणि पुरावे नोंदवा']],
+  ['admin', ['Regional administrator','क्षेत्रीय प्रशासक','प्रादेशिक प्रशासक'], ['Review deadlines, incidents and staff','समय सीमा, घटनाएं और कर्मचारी देखें','मुदती, घटना आणि कर्मचारी तपासा']],
+  ['auditor', ['Auditor','लेखा परीक्षक','लेखापरीक्षक'], ['Inspect decisions and evidence in read-only mode','निर्णय और प्रमाण केवल पढ़ें','निर्णय आणि पुरावे फक्त वाचा']],
+] as const;
