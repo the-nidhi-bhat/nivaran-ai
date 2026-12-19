@@ -54,6 +54,12 @@ const files=process.argv.slice(2);if(!files.length)throw Error('Supply synthetic
    await box.getByRole('alert').waitFor();
    await expect(box.locator('textarea')).toHaveValue('Preserve my review');
    console.log('failed retry retained edited transcript');
+   await p.evaluate(()=>{navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('Denied','NotAllowedError')}});
+   await record.click();
+   await box.getByRole('alert').waitFor();
+   await expect(box.locator('textarea')).toHaveValue('Preserve my review');
+   await expect(player).toBeVisible();
+   console.log('replacement permission denial preserved recording and edit');
  }
  const description=p.locator('#complaint-description');
  const prior=await description.inputValue();

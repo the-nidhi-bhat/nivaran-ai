@@ -90,20 +90,13 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
     setRequesting(true);
     setError('');
     setMessage('');
-    setTranscript('');
-    setNeedsReview(false);
     try {
       if (!navigator.mediaDevices?.getUserMedia || !('MediaRecorder' in window)) {
         setError(t.voice_not_supported);
         return;
       }
-      if (preview) URL.revokeObjectURL(preview);
-      setPreview('');
-      setAudioBlob(null);
       const s = await navigator.mediaDevices.getUserMedia({audio: {channelCount:{ideal:1},autoGainControl:{ideal:true},echoCancellation:{ideal:true},noiseSuppression:{ideal:true}}});
       if (!active.current) {s.getTracks().forEach(track => track.stop());return;}
-      setSpoken(locale);
-      setConsent(false);
       stream.current = s;
       chunks.current = [];
       // Prefer wideband mono speech. Keep the browser default on other recorders.
@@ -122,8 +115,18 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
         setRecording(false);
         if (blob.size === 0) setError(t.voice_no_speech);
       };
-      setDuration(0);setDetected('');began.current=performance.now();
+      // Keep the previous recording and edits until the replacement actually starts.
       r.start();
+      if (preview) URL.revokeObjectURL(preview);
+      setAudioBlob(null);
+      setPreview('');
+      setTranscript('');
+      setNeedsReview(false);
+      setConsent(false);
+      setSpoken(locale);
+      setDuration(0);
+      setDetected('');
+      began.current=performance.now();
       setRecording(true);
     } catch {
       stream.current?.getTracks().forEach(track=>track.stop());
@@ -157,7 +160,7 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
   }
 
   async function transcribe() {
-    if (!audioBlob || !consent || busy || disabled) return;
+    if (!audioBlob || !consent || busy || requesting || disabled) return;
     setBusy(true);
     setError('');
     setMessage(t.voice_uploading);
@@ -189,7 +192,7 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
     setMessage(t.voice_use);
   }
 
-  const canTranscribe = Boolean(audioBlob) && consent && !busy && !recording && !disabled;
+  const canTranscribe = Boolean(audioBlob) && consent && !busy && !requesting && !recording && !disabled;
 
   return (
     <section className="voice-box" aria-label={t.voice_area_label}>
@@ -206,7 +209,7 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
             {{en:'Cancel recording',hi:'रिकॉर्डिंग रद्द करें',mr:'रेकॉर्डिंग रद्द करा'}[locale]}
           </button>}
           {audioBlob && !recording && (
-            <button type="button" className="button small secondary" onClick={clearAudio} disabled={busy || disabled}>
+            <button type="button" className="button small secondary" onClick={clearAudio} disabled={busy || requesting || disabled}>
               {t.voice_clear}
             </button>
           )}
@@ -225,7 +228,7 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
         <div style={{marginTop: 10, display: 'grid', gap: 8}}>
           <label className="field">
             {{en:'Language spoken in this recording',hi:'रिकॉर्डिंग में बोली गई भाषा',mr:'रेकॉर्डिंगमध्ये बोललेली भाषा'}[locale]}
-            <select value={spoken} disabled={busy || disabled} onChange={e=>setSpoken(e.target.value as Locale)}>
+            <select value={spoken} disabled={busy || requesting || disabled} onChange={e=>setSpoken(e.target.value as Locale)}>
               <option value="en">English</option>
               <option value="hi">हिन्दी</option>
               <option value="mr">मराठी</option>
@@ -235,7 +238,7 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
             <input
               type="checkbox"
               checked={consent}
-              disabled={busy || disabled}
+              disabled={busy || requesting || disabled}
               onChange={e => setConsent(e.target.checked)}
             />
             <span>{t.voice_consent}</span>
@@ -277,12 +280,12 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
               onChange={e => setTranscript(e.target.value)}
               rows={4}
               maxLength={4000}
-              disabled={busy || disabled}
+              disabled={busy || requesting || disabled}
               aria-label={t.voice_transcript_label}
             />
           </label>
           <div>
-            <button type="button" className="button small" onClick={useTranscript} disabled={busy || disabled || !transcript.trim()}>
+            <button type="button" className="button small" onClick={useTranscript} disabled={busy || requesting || disabled || !transcript.trim()}>
               <Check size={15} aria-hidden="true"/> {t.voice_use}
             </button>
           </div>

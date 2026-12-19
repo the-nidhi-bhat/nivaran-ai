@@ -56,9 +56,9 @@ UI-054	app/login/page.tsx	62	Link	pass	release16 / phase1
 UI-055	app/login/page.tsx	62	Link	pass	release16 / phase1
 UI-056	app/login/page.tsx	62	Link	pass	extra.log#1 destination rendered
 UI-057	app/portals/page.tsx	40	Link	pass	nav22
-UI-058	app/portals/page.tsx	47	Link	pass	nav24
-UI-059	app/portals/page.tsx	49	button	pass	auth25
-UI-060	app/portals/page.tsx	53	Link	pass	nav22
+UI-058	app/portals/page.tsx	52	Link	pass	nav24
+UI-059	app/portals/page.tsx	53	button	pass	auth25
+UI-060	app/portals/page.tsx	57	Link	pass	nav22
 UI-061	app/register/page.tsx	22	form	pass	nat18
 UI-062	app/register/page.tsx	38	Button	pass	nat18
 UI-063	app/register/page.tsx	51	input	pass	interaction-review-17 / registration persistence
@@ -178,9 +178,9 @@ UI-180	components/admin/Grievances.tsx	130	select	pass	release16 / regional
 UI-181	components/admin/Grievances.tsx	136	input	pass	extra.log#51 checked state changed
 UI-182	components/admin/Grievances.tsx	150,152	Button	pass	extra.log#49 effect passed
 UI-183	components/admin/Grievances.tsx	180	Button	pass	closure28/candidate.log regional 2 / certificate and return
-UI-184	components/admin/Operations.tsx	37	Button	pass	closure28/candidate.log regional-admin.spec.ts / incident status, lookup, reopen, member case and escalation
-UI-185	components/admin/Operations.tsx	39	Button	pass	closure28/candidate.log regional-admin.spec.ts / incident status, lookup, reopen, member case and escalation
-UI-186	components/admin/Operations.tsx	62	Button	pass	closure28/candidate.log regional-admin.spec.ts / incident status, lookup, reopen, member case and escalation
+UI-184	components/admin/Operations.tsx	38	Button	pass	closure28/candidate.log regional-admin.spec.ts / incident status, lookup, reopen, member case and escalation
+UI-185	components/admin/Operations.tsx	40	Button	pass	closure28/candidate.log regional-admin.spec.ts / incident status, lookup, reopen, member case and escalation
+UI-186	components/admin/Operations.tsx	63	Button	pass	closure28/candidate.log regional-admin.spec.ts / incident status, lookup, reopen, member case and escalation
 UI-187	components/admin/Overview.tsx	69	Button	pass	extra.log#44 effect passed
 UI-188	components/admin/Overview.tsx	70	Button	pass	extra.log#45 effect passed
 UI-189	components/admin/Overview.tsx	71	Button	pass	extra.log#46 effect passed
@@ -265,14 +265,14 @@ UI-268	components/citizen/SetuOffline.tsx	346	Button	pass	extra.log#27 effect pa
 UI-269	components/citizen/SetuOffline.tsx	360	Button	pass	extra.log#28 effect passed
 UI-270	components/citizen/SetuOffline.tsx	361	Button	pass	extra.log#29 effect passed
 UI-271	components/citizen/SetuOffline.tsx	362	a	pass	closure28/candidate.log citizen-phase2 1 / sync edit, tracking, disclosure and cancel
-UI-272	components/citizen/VoiceRecorder.tsx	198	button	pass	speech18
-UI-273	components/citizen/VoiceRecorder.tsx	201	button	pass	speech18
-UI-274	components/citizen/VoiceRecorder.tsx	205	button	pass	voice3.log / speech-review.cjs
-UI-275	components/citizen/VoiceRecorder.tsx	213	audio	pass	voice3.log / speech-review.cjs
-UI-276	components/citizen/VoiceRecorder.tsx	226	input	pass	speech18
-UI-277	components/citizen/VoiceRecorder.tsx	235	button	pass	speech18
-UI-278	components/citizen/VoiceRecorder.tsx	260	textarea	pass	speech18
-UI-279	components/citizen/VoiceRecorder.tsx	270	button	pass	speech18
+UI-272	components/citizen/VoiceRecorder.tsx	205	button	pass	speech18
+UI-273	components/citizen/VoiceRecorder.tsx	208	button	pass	speech18
+UI-274	components/citizen/VoiceRecorder.tsx	212	button	pass	voice3.log / speech-review.cjs
+UI-275	components/citizen/VoiceRecorder.tsx	225	audio	pass	voice3.log / speech-review.cjs
+UI-276	components/citizen/VoiceRecorder.tsx	238	input	pass	speech18
+UI-277	components/citizen/VoiceRecorder.tsx	247	button	pass	speech18
+UI-278	components/citizen/VoiceRecorder.tsx	277	textarea	pass	speech18
+UI-279	components/citizen/VoiceRecorder.tsx	288	button	pass	speech18
 UI-280	components/design-system/Primitives.tsx	6	button	pass	more.log#3 review rendered
 UI-281	components/design-system/Primitives.tsx	53	Button	pass	release20 repeat / officer
 UI-282	components/geography/GeographicSelector.tsx	19	Button	pass	release20 repeat / phase1
@@ -336,44 +336,44 @@ UI-359	components/officer/NotificationsPanel.tsx	39	input	pass	conditional.log#1
 UI-360	components/officer/NotificationsPanel.tsx	41	Button	pass	conditional.log#18 effect passed
 UI-361	components/officer/NotificationsPanel.tsx	52	Button	pass	officer3.log#21 effect passed
 UI-362	components/officer/NotificationsPanel.tsx	53	Button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
-UI-363	components/officer/OfficerCommandCenter.tsx	212	a	pass	extra.log#65 effect passed
-UI-364	components/officer/OfficerCommandCenter.tsx	221	a	pass	extra.log#62 destination rendered
-UI-365	components/officer/OfficerCommandCenter.tsx	231	summary	pass	probe.log#16 disclosure toggled
-UI-366	components/officer/OfficerCommandCenter.tsx	233	Link	pass	extra.log#8 destination rendered
-UI-367	components/officer/OfficerCommandCenter.tsx	234	button	pass	extra.log#7 pressed state changed
-UI-368	components/officer/OfficerCommandCenter.tsx	240	button	pass	extra.log#63 effect passed
-UI-369	components/officer/OfficerCommandCenter.tsx	244	button	pass	extra.log#66 effect passed
-UI-370	components/officer/OfficerCommandCenter.tsx	260	summary	pass	probe.log#77 disclosure toggled
-UI-371	components/officer/OfficerCommandCenter.tsx	264	button	pass	extra.log#64 effect passed
-UI-372	components/officer/OfficerCommandCenter.tsx	271	Link	pass	extra.log#5 destination rendered
-UI-373	components/officer/OfficerCommandCenter.tsx	273,312	Button	pass	officer3.log#1 effect passed
-UI-374	components/officer/OfficerCommandCenter.tsx	274	Link	pass	deep.log#11 destination rendered
-UI-375	components/officer/OfficerCommandCenter.tsx	281	a	pass	sections16
-UI-376	components/officer/OfficerCommandCenter.tsx	287	button	pass	release20 repeat / officer
-UI-377	components/officer/OfficerCommandCenter.tsx	293	a	pass	closure28/supp2.log#74 conditional-review.cjs
-UI-378	components/officer/OfficerCommandCenter.tsx	306	Button	pass	conditional.log#3 effect passed
-UI-379	components/officer/OfficerCommandCenter.tsx	313	Button	pass	extra.log#68 effect passed
-UI-380	components/officer/OfficerCommandCenter.tsx	316	button	pass	extra.log#67 effect passed
-UI-381	components/officer/OfficerCommandCenter.tsx	332	Button	pass	probe.log#94 pressed state changed
-UI-382	components/officer/OfficerCommandCenter.tsx	344	button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
-UI-383	components/officer/OfficerCommandCenter.tsx	351	Button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
-UI-384	components/officer/OfficerCommandCenter.tsx	367	Button	pass	release20 repeat / officer
-UI-385	components/officer/OfficerCommandCenter.tsx	378	Button	pass	conditional.log#19 effect passed
-UI-386	components/officer/OfficerCommandCenter.tsx	379	Button	pass	auth25
-UI-387	components/officer/OfficerTools.tsx	40	select	pass	conditional.log#9 selected disputed fixture
-UI-388	components/officer/OperationalWorkspace.tsx	38	form	pass	release20 repeat / lifecycle
-UI-389	components/officer/OperationalWorkspace.tsx	56	select	pass	officer3.log#12 selection retained
-UI-390	components/officer/OperationalWorkspace.tsx	60	textarea	pass	release20 repeat / lifecycle
-UI-391	components/officer/OperationalWorkspace.tsx	152	Button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
-UI-392	components/officer/OperationalWorkspace.tsx	160	select	pass	release16 / officer
-UI-393	components/officer/OperationalWorkspace.tsx	218	Button	pass	closure28/candidate.log regional 2 / certificate and return
-UI-394	components/officer/OperationalWorkspace.tsx	267	select	pass	officer3.log#8 selection retained
-UI-395	components/officer/OperationalWorkspace.tsx	298	Button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
-UI-396	components/officer/OperationalWorkspace.tsx	304	Button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
-UI-397	components/officer/OperationalWorkspace.tsx	314	form	pass	release20 repeat / lifecycle
-UI-398	components/officer/OperationalWorkspace.tsx	321	input	pass	release20 repeat / lifecycle
-UI-399	components/officer/OperationalWorkspace.tsx	344	Button	pass	closure28/supp2.log#68 conditional-review.cjs
-UI-400	components/officer/OperationalWorkspace.tsx	363	select	pass	release16 / officer
+UI-363	components/officer/OfficerCommandCenter.tsx	214	a	pass	extra.log#65 effect passed
+UI-364	components/officer/OfficerCommandCenter.tsx	223	a	pass	extra.log#62 destination rendered
+UI-365	components/officer/OfficerCommandCenter.tsx	233	summary	pass	probe.log#16 disclosure toggled
+UI-366	components/officer/OfficerCommandCenter.tsx	235	Link	pass	extra.log#8 destination rendered
+UI-367	components/officer/OfficerCommandCenter.tsx	236	button	pass	extra.log#7 pressed state changed
+UI-368	components/officer/OfficerCommandCenter.tsx	242	button	pass	extra.log#63 effect passed
+UI-369	components/officer/OfficerCommandCenter.tsx	246	button	pass	extra.log#66 effect passed
+UI-370	components/officer/OfficerCommandCenter.tsx	262	summary	pass	probe.log#77 disclosure toggled
+UI-371	components/officer/OfficerCommandCenter.tsx	266	button	pass	extra.log#64 effect passed
+UI-372	components/officer/OfficerCommandCenter.tsx	273	Link	pass	extra.log#5 destination rendered
+UI-373	components/officer/OfficerCommandCenter.tsx	275,314	Button	pass	officer3.log#1 effect passed
+UI-374	components/officer/OfficerCommandCenter.tsx	276	Link	pass	deep.log#11 destination rendered
+UI-375	components/officer/OfficerCommandCenter.tsx	283	a	pass	sections16
+UI-376	components/officer/OfficerCommandCenter.tsx	289	button	pass	release20 repeat / officer
+UI-377	components/officer/OfficerCommandCenter.tsx	295	a	pass	closure28/supp2.log#74 conditional-review.cjs
+UI-378	components/officer/OfficerCommandCenter.tsx	308	Button	pass	conditional.log#3 effect passed
+UI-379	components/officer/OfficerCommandCenter.tsx	315	Button	pass	extra.log#68 effect passed
+UI-380	components/officer/OfficerCommandCenter.tsx	318	button	pass	extra.log#67 effect passed
+UI-381	components/officer/OfficerCommandCenter.tsx	334	Button	pass	probe.log#94 pressed state changed
+UI-382	components/officer/OfficerCommandCenter.tsx	346	button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
+UI-383	components/officer/OfficerCommandCenter.tsx	353	Button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
+UI-384	components/officer/OfficerCommandCenter.tsx	369	Button	pass	release20 repeat / officer
+UI-385	components/officer/OfficerCommandCenter.tsx	380	Button	pass	conditional.log#19 effect passed
+UI-386	components/officer/OfficerCommandCenter.tsx	381	Button	pass	auth25
+UI-387	components/officer/OfficerTools.tsx	41	select	pass	conditional.log#9 selected disputed fixture
+UI-388	components/officer/OperationalWorkspace.tsx	39	form	pass	release20 repeat / lifecycle
+UI-389	components/officer/OperationalWorkspace.tsx	57	select	pass	officer3.log#12 selection retained
+UI-390	components/officer/OperationalWorkspace.tsx	61	textarea	pass	release20 repeat / lifecycle
+UI-391	components/officer/OperationalWorkspace.tsx	153	Button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
+UI-392	components/officer/OperationalWorkspace.tsx	161	select	pass	release16 / officer
+UI-393	components/officer/OperationalWorkspace.tsx	219	Button	pass	closure28/candidate.log regional 2 / certificate and return
+UI-394	components/officer/OperationalWorkspace.tsx	268	select	pass	officer3.log#8 selection retained
+UI-395	components/officer/OperationalWorkspace.tsx	299	Button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
+UI-396	components/officer/OperationalWorkspace.tsx	305	Button	pass	closure28/candidate.log officer-v4/check.cjs / acknowledgement, priorities, retries, disputed work and order choice
+UI-397	components/officer/OperationalWorkspace.tsx	315	form	pass	release20 repeat / lifecycle
+UI-398	components/officer/OperationalWorkspace.tsx	322	input	pass	release20 repeat / lifecycle
+UI-399	components/officer/OperationalWorkspace.tsx	345	Button	pass	closure28/supp2.log#68 conditional-review.cjs
+UI-400	components/officer/OperationalWorkspace.tsx	364	select	pass	release16 / officer
 UI-401	components/officer/TrustTrail.tsx	102	Button	pass	conditional.log#7 effect passed
 UI-402	components/officer/TrustTrail.tsx	102	Button	pass	conditional.log#6 effect passed
 UI-408	components/shared/CivicGallery.tsx	47	button	pass	gallery-review-17
@@ -384,16 +384,16 @@ UI-412	components/shared/CivicResources.tsx	20	a	pass	extra.log#10 effect passed
 UI-413	components/shared/CivicResources.tsx	30	a	pass	directory.log / nine destinations opened, two HTTP 403
 UI-414	components/shared/ServiceGuide.tsx	33	summary	pass	probe.log#12 disclosure toggled
 UI-415	components/shared/ServiceGuide.tsx	35	Link	pass	extra.log#6 destination rendered
-UI-416	components/shared/SiteHeader.tsx	24	a	pass	release16 / accessibility
-UI-417	components/shared/SiteHeader.tsx	26	Link	pass	nav22
-UI-418	components/shared/SiteHeader.tsx	27	Link	pass	nav22
-UI-419	components/shared/SiteHeader.tsx	27	Link	pass	nav22
-UI-420	components/shared/SiteHeader.tsx	28	button	pass	release16 / accessibility
-UI-421	components/shared/SiteHeader.tsx	29	button	pass	interaction-review-17 / registration persistence
-UI-422	components/shared/SiteHeader.tsx	32	Link	pass	nav22
-UI-423	components/shared/SiteHeader.tsx	39	Link	pass	release16 / accessibility
-UI-424	components/shared/SiteHeader.tsx	39	Link	pass	release16 / accessibility
-UI-425	components/shared/SiteHeader.tsx	39	Link	pass	nav22
-UI-426	components/shared/SiteHeader.tsx	39	Link	pass	nav22
-UI-427	components/shared/SiteHeader.tsx	39	Link	pass	nav22
-UI-428	components/citizen/VoiceRecorder.tsx	219	select	pass	voice3.log / speech-review.cjs
+UI-416	components/shared/SiteHeader.tsx	47	a	pass	release16 / accessibility
+UI-417	components/shared/SiteHeader.tsx	49	Link	pass	nav22
+UI-418	components/shared/SiteHeader.tsx	50	Link	pass	nav22
+UI-419	components/shared/SiteHeader.tsx	50	Link	pass	nav22
+UI-420	components/shared/SiteHeader.tsx	51	button	pass	release16 / accessibility
+UI-421	components/shared/SiteHeader.tsx	52	button	pass	interaction-review-17 / registration persistence
+UI-422	components/shared/SiteHeader.tsx	55	a	pass	nav22
+UI-423	components/shared/SiteHeader.tsx	73	Link	pass	release16 / accessibility
+UI-424	components/shared/SiteHeader.tsx	73	Link	pass	release16 / accessibility
+UI-425	components/shared/SiteHeader.tsx	73	Link	pass	nav22
+UI-426	components/shared/SiteHeader.tsx	73	Link	pass	nav22
+UI-427	components/shared/SiteHeader.tsx	73	Link	pass	nav22
+UI-428	components/citizen/VoiceRecorder.tsx	231	select	pass	voice3.log / speech-review.cjs
