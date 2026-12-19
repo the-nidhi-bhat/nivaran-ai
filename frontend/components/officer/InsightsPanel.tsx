@@ -62,7 +62,7 @@ export function RootCauseRadar({token, cases, onExpired, onChanged, onSelectCase
   return <div id="radar" className="operational-workspace">
     <Card title={t('Incident candidates')} id="radar-heading">
       <p>{t('Related grievances keep independent IDs, workflows, and citizen verification.')}</p>
-      {analysis?.analysis_mode && <Badge>{analysis.analysis_mode}</Badge>}
+      {analysis?.analysis_mode && <Badge>{t(analysis.analysis_mode)}</Badge>}
       {analysis?.semantic_available === false && <Alert>{t('Semantic grouping is unavailable. Manual incident coordination remains available.')}</Alert>}
       {analysis?.truncated && <Alert>{t('The server limited the cases considered in this analysis.')}</Alert>}
       {!candidates ? <IntelligenceState result={result} retry={retry}/> :

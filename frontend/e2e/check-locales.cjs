@@ -1,6 +1,7 @@
 // Run from frontend. Check literal translations, including conditional errors and labels.
 const ts=require('typescript');
 const fs=require('node:fs'), path=require('node:path');
+process.chdir(path.resolve(__dirname,'..'));
 const read=file=>ts.createSourceFile(file,fs.readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true);
 function walk(node,visit){visit(node);ts.forEachChild(node,child=>walk(child,visit))}
 const dirs=['account','citizen','officer','admin','auditor'];

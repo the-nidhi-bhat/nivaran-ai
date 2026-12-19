@@ -8,6 +8,7 @@ const fs=require('node:fs');
  const p=await b.newPage({baseURL:'http://127.0.0.1:3320',viewport:{width:1366,height:900},reducedMotion:'reduce'});
  p.setDefaultTimeout(90000);
  for(const role of ['admin','auditor','officer']){
+  if(process.env.OFFICER_ONLY && role!=='officer')continue;
   if(process.env.ADMIN_ONLY && role!=='admin')continue;
   await p.goto('/portals');await p.locator('[data-demo='+role+']').press('Enter');
   await p.waitForURL('/'+role);await p.waitForLoadState('networkidle');
@@ -28,6 +29,10 @@ const fs=require('node:fs');
      await p.setViewportSize({width,height:900});
      await p.evaluate(()=>document.fonts.ready);
      if(process.env.REVIEW_SYNTHETIC_COPY==='1') await require('./locale-review.cjs').audit(p,role+i,lang);
+     if(lang!=='en'){
+       await expect(p.locator('main')).not.toContainText('NO_METADATA_MATCHING_PAIRS');
+       await expect(p.locator('main')).not.toContainText('Water Supply Department');
+     }
      const metrics=await h.evaluate(el=>({title:el.innerText,overflow:document.documentElement.scrollWidth-innerWidth,controls:document.querySelectorAll('main button,main select,main input,main textarea').length}));
      if(role!=='officer' && width<=780){
        const gap=await p.locator('.admin-sidebar').evaluate(e=>e.clientHeight-e.querySelector('.v4-navigation').clientHeight);
