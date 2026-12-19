@@ -7,6 +7,7 @@ import io
 import json
 import re
 import time
+import unicodedata
 from pathlib import Path
 
 from app.voice.transcribe import VoiceTranscriber
@@ -16,8 +17,8 @@ _SAMPLE_NAME = re.compile(r"^(en|hi|mr|mix)-([0-9]{2})$")
 
 
 def normalize(text: str) -> str:
-    text = text.casefold()
-    text = re.sub(r"[^\w\s\u0900-\u097f]", " ", text)
+    text = unicodedata.normalize("NFC", text.casefold())
+    text = "".join(ch if unicodedata.category(ch)[0] in "LMN" else " " for ch in text)
     return " ".join(text.split())
 
 
@@ -31,16 +32,25 @@ def levenshtein(a: list[str], b: list[str]) -> int:
     return previous[-1]
 
 
+def scores(reference: str, hypothesis: str) -> dict:
+    """Count Unicode code points including normalized inter-word spaces."""
+    ref, hyp = normalize(reference), normalize(hypothesis)
+    if not ref:
+        raise ValueError("Reference must contain speech")
+    words = ref.split()
+    we = levenshtein(words, hyp.split())
+    ce = levenshtein(list(ref), list(hyp))
+    return {"word_edits": we, "reference_words": len(words),
+            "character_edits": ce, "reference_characters": len(ref),
+            "wer": we / len(words), "cer": ce / len(ref)}
+
+
 def wer(reference: str, hypothesis: str) -> float:
-    ref = normalize(reference).split()
-    hyp = normalize(hypothesis).split()
-    return levenshtein(ref, hyp) / max(1, len(ref))
+    return scores(reference, hypothesis)["wer"]
 
 
 def cer(reference: str, hypothesis: str) -> float:
-    ref = list(normalize(reference))
-    hyp = list(normalize(hypothesis))
-    return levenshtein(ref, hyp) / max(1, len(ref))
+    return scores(reference, hypothesis)["cer"]
 
 
 def load_local_recordings(directory: Path) -> list[dict]:
@@ -59,7 +69,7 @@ def load_local_recordings(directory: Path) -> list[dict]:
                 f"Expected exactly one supported audio file for {transcript_path.stem}"
             )
         reference = transcript_path.read_text(encoding="utf-8").strip()
-        if not reference:
+        if not normalize(reference):
             raise ValueError(f"Empty reference transcript: {transcript_path.name}")
         samples.append({
             "id": transcript_path.stem,
@@ -94,8 +104,8 @@ def summarize_rows(rows: list[dict]) -> dict:
         items = [row for row in rows if row["group"] == group]
         result[group] = {
             "samples": len(items),
-            "wer": round(sum(row["wer"] for row in items) / len(items), 4),
-            "cer": round(sum(row["cer"] for row in items) / len(items), 4),
+            "wer": round(sum(row["word_edits"] for row in items) / sum(row["reference_words"] for row in items), 4),
+            "cer": round(sum(row["character_edits"] for row in items) / sum(row["reference_characters"] for row in items), 4),
             "total_audio_seconds": round(sum(row["audio_seconds"] for row in items), 3),
             "mean_inference_latency_seconds": round(
                 sum(row["latency_seconds"] for row in items) / len(items), 4
@@ -111,6 +121,7 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=Path("reports/consented_voice_pilot"),
     )
+    parser.add_argument("--synthetic", action="store_true", help="Label supplied fixtures as synthetic and never stream external samples.")
     parser.add_argument("--local-only", action="store_true", help="Use only the supplied private audio/reference pairs.")
     parser.add_argument("--output", type=Path, default=Path("reports/human_voice_benchmark.json"))
     parser.add_argument("--limit-per-language", type=int, default=10)
@@ -118,6 +129,8 @@ def main(argv: list[str] | None = None) -> int:
     if not 1 <= args.limit_per_language <= 10:
         parser.error("--limit-per-language must be between 1 and 10")
 
+    if args.synthetic:
+        args.local_only = True
     local_samples = load_local_recordings(args.recordings_dir)
     sample_counts = {}
     for sample in local_samples:
@@ -128,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     report = {
         "status": "NOT_RUN",
-        "sample_type": "human_speech_pilot",
+        "sample_type": "synthetic" if args.synthetic else "human_speech_pilot",
         "languages": {},
         "rows": [],
     }
@@ -136,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if local_samples or args.local_only:
             samples = local_samples
-            report["source"] = "consented_team_recordings"
+            report["source"] = "synthetic" if args.synthetic else "consented_team_recordings"
         else:
             import soundfile as sf
             from datasets import Audio, load_dataset
@@ -200,8 +213,8 @@ def main(argv: list[str] | None = None) -> int:
                         "real_call": result.real_call,
                         "detected_language": result.detected_language,
                         "audio_seconds": round(audio_duration_seconds(sample["path"]), 3),
-                        "wer": round(wer(sample["reference"], result.transcript), 4),
-                        "cer": round(cer(sample["reference"], result.transcript), 4),
+                        "group": sample["group"],
+                        **scores(sample["reference"], result.transcript),
                         "latency_seconds": round(latency, 4),
                     }
                     report["rows"].append(row)
@@ -209,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
                 report["status"] = "MEASURED"
     except Exception as exc:
         report["status"] = "NOT_RUN"
-        report["reason"] = f"human pilot unavailable: {type(exc).__name__}"
+        report["reason"] = f"speech pilot unavailable: {type(exc).__name__}"
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
