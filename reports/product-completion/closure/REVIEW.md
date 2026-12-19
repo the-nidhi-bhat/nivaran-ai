@@ -1,5 +1,7 @@
 # NIVARAN AI · Windows candidate review
 
+The [integration follow-up](../../../docs/INTEGRATION_CANDIDATE.md) records 68/69. The counts below describe the earlier checkpoint.
+
 The preserved baseline is `ea7ddb7d27eb545178430fc94cd519c469515c34`. This is an internal synthetic review on Windows. Independent evaluation, production decisions and owner sign-off remain separate. No changes to the backend API, schema or authentication policy.
 
 **67 of 69 requirements verified. All 398 active control groups have individual evidence.** Of the 199 previously unverified groups, 197 passed and two were unreachable. All 28 unmapped groups were retired. The new voice selector passed. G2 remains open for conditional translations and assistive labels. C3 remains open for physical microphone verification and recognition quality. English had 0 word edits over 16 reference words, Hindi 11 over 19 and Marathi 16 over 12 using synthetic audio in Chromium. These samples give no population accuracy estimate.

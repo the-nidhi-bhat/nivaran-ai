@@ -1,5 +1,7 @@
 # Known limitations to preserve trust
 
+[Candidate limitations and demonstration boundaries](INTEGRATION_CANDIDATE.md) include the Hindi and Marathi speech errors. Always compare the edited description with the recording before filing.
+
 The Windows review uses an opt-in local demo bridge. The national reference snapshot supports selection only. Staff remain scoped to synthetic records. Speech recognition requires the optional faster-whisper dependency and cached model. The spoken-language selector is independent of the interface language. The [synthetic speech review](../reports/product-completion/closure/speech.md) records a verbatim English result for one sample. Generated Hindi and Marathi samples had substantial word errors. Verify every transcript before proceeding. Physical capture and accuracy with real speakers remain unverified.
 
 - The supplied 30/800/20 records are synthetic, not India-wide or official grievances.

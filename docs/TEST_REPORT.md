@@ -1,5 +1,7 @@
 # NIVARAN AI Fresh Regression Report
 
+[Current full-stack integration checks and reproduction steps](INTEGRATION_CANDIDATE.md)
+
 See the [December review](../reports/product-completion/closure/REVIEW.md) for the current route, interaction and acceptance evidence. Earlier results below describe their own checkpoints.
 
 ## Latest isolated four-portal acceptance — 9 December 2026

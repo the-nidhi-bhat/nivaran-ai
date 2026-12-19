@@ -2,6 +2,8 @@
   <img src="docs/assets/nivaran-banner.svg" alt="NIVARAN AI — From Complaint to Verified Resolution. CLOSED is not RESOLVED." width="100%">
 </p>
 
+[Integration candidate, local demo and release limitations](docs/INTEGRATION_CANDIDATE.md)
+
 <p align="center">
   <strong>From Complaint to Verified Resolution.</strong><br>
   <strong>CLOSED ≠ RESOLVED</strong>

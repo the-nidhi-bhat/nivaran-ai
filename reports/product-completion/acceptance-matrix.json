@@ -760,11 +760,11 @@
     "route": "/",
     "files": "frontend/app/layout.tsx + app/civic.css + components/shared/SiteHeader.tsx",
     "mechanism": "lang attribute and fonts",
-    "implementation": "PARTIALLY IMPLEMENTED",
-    "verification": "PARTIALLY IMPLEMENTED",
-    "procedure": "Inspect three dashboard languages",
-    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet + reports/product-completion/sprint/REVIEW.md + reports/product-completion/closure/REVIEW.md",
-    "blocker": "Devanagari headings and responsive layout sampled. Complete review of localized messages and accessible names remains open."
+    "implementation": "Implemented",
+    "verification": "VERIFIED",
+    "procedure": "Check Devanagari text and language switching on 21 routes and 39 staff sections. Check the Hindi and Marathi dictionaries for literal labels and conditional messages.",
+    "evidence": "reports/product-completion/enrich/retry.log + reports/product-completion/enrich/demo.log + reports/product-completion/enrich/sweep-combined.log + reports/product-completion/enrich/tablet + reports/product-completion/sprint/REVIEW.md + reports/product-completion/closure/REVIEW.md + docs/INTEGRATION_CANDIDATE.md",
+    "blocker": "None for tested scope"
   },
   {
     "ID": "G3",
