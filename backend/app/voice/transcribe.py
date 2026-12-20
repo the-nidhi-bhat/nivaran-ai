@@ -28,7 +28,7 @@ class TranscriptionResult:
     transcript: str
     detected_language: Optional[str]
     real_call: bool
-    source: str                       # "faster-whisper:<model>" | "MANUAL_FALLBACK"
+    source: str                       # Local engine identifier or MANUAL_FALLBACK
     status: str                       # OK | EMPTY_AUDIO | MODEL_UNAVAILABLE | ERROR
     avg_logprob: Optional[float] = None   # ASR uncertainty (not policy confidence)
     needs_review: bool = True         # citizen review/edit is always required
@@ -51,8 +51,15 @@ class TranscriptionResult:
 class VoiceTranscriber:
     """Local-only ASR wrapper with an explicit, non-fabricating fallback."""
 
-    def __init__(self, model_size: str = "small") -> None:
+    def __init__(self, model_size: str = "small", *, indic_dir: str = "") -> None:
         self.model_size = model_size
+        self.indic_dir = indic_dir
+        self._indic = None
+        # Never expose an operator's local model directory in responses or traces.
+        self.source = "faster-whisper:" + (
+            "local" if "/" in model_size or "\\" in model_size or Path(model_size).is_dir()
+            else model_size
+        )
         self._model = None
         self._load_error: Optional[str] = None
 
@@ -156,6 +163,26 @@ class VoiceTranscriber:
                 error="AUDIO_FILE_EMPTY",
             )
 
+        if self.indic_dir and language in {"hi", "mr"}:
+            from .indic import IndicRecognizer
+
+            try:
+                if self._indic is None:
+                    self._indic = IndicRecognizer(Path(self.indic_dir))
+                text = self._indic.transcribe(path, language)
+            except Exception as exc:
+                # Native codec and ONNX exceptions can contain full paths.
+                return TranscriptionResult(
+                    transcript="", detected_language=language, real_call=False,
+                    source="MANUAL_FALLBACK", status="MODEL_UNAVAILABLE" if self._indic is None else "ERROR",
+                    error=type(exc).__name__,
+                )
+            return TranscriptionResult(
+                transcript=text, detected_language=language, real_call=True,
+                source="indicconformer:600m-int8", status="OK" if text else "EMPTY_AUDIO",
+                error=None if text else "NO_SPEECH_DETECTED",
+            )
+
         model = self._get_model()
         if model is None:
             return TranscriptionResult(
@@ -165,11 +192,20 @@ class VoiceTranscriber:
             )
 
         try:
+            # Use only generic Marathi context. Do not prime with case facts,
+            # prior recordings or the citizen's edits.
+            options: Dict[str, Any] = {}
+            if language == "mr":
+                options.update(
+                    initial_prompt="ही मराठीत नोंदवलेली नागरिकांची तक्रार आहे. संबंधित विभागाने योग्य ती कारवाई करावी.",
+                    condition_on_previous_text=False,
+                )
             segments, info = model.transcribe(
                 str(path),
                 language=language,          # None → auto-detect (hi/mr/en)
                 beam_size=5,
                 vad_filter=True,
+                **options,
             )
             segments = list(segments)
             parts = [seg.text for seg in segments]
@@ -177,7 +213,7 @@ class VoiceTranscriber:
             if not transcript:
                 return TranscriptionResult(
                     transcript="", detected_language=getattr(info, "language", language),
-                    real_call=True, source=f"faster-whisper:{self.model_size}",
+                    real_call=True, source=self.source,
                     status="EMPTY_AUDIO", error="NO_SPEECH_DETECTED",
                 )
             probs = [seg.avg_logprob for seg in segments if getattr(seg, "avg_logprob", None) is not None]
@@ -186,7 +222,7 @@ class VoiceTranscriber:
                 transcript=transcript,
                 detected_language=getattr(info, "language", language),
                 real_call=True,
-                source=f"faster-whisper:{self.model_size}",
+                source=self.source,
                 status="OK",
                 avg_logprob=avg,
             )

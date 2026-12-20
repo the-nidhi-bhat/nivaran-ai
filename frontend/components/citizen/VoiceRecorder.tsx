@@ -53,7 +53,8 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
     const timer = window.setInterval(() => {
       const seconds = Math.floor((performance.now()-began.current)/1000);
       setDuration(seconds);
-      if (seconds>=180 && rec.current?.state==='recording') rec.current.stop();
+      // Leave headroom below the API limit of 120 seconds.
+      if (seconds>=115 && rec.current?.state==='recording') rec.current.stop();
     },500);
     return () => window.clearInterval(timer);
   },[recording]);
@@ -95,7 +96,15 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
         setError(t.voice_not_supported);
         return;
       }
-      const s = await navigator.mediaDevices.getUserMedia({audio: {channelCount:{ideal:1},autoGainControl:{ideal:true},echoCancellation:{ideal:true},noiseSuppression:{ideal:true}}});
+      // For close speech, avoid stacking browser noise and echo filters over
+      // the local recognizer. Keep automatic gain for quieter microphones.
+      const processed = spoken === 'en';
+      const s = await navigator.mediaDevices.getUserMedia({audio: {
+        channelCount: {ideal: 1},
+        autoGainControl: {ideal: true},
+        echoCancellation: {ideal: processed},
+        noiseSuppression: {ideal: processed},
+      }});
       if (!active.current) {s.getTracks().forEach(track => track.stop());return;}
       stream.current = s;
       chunks.current = [];
@@ -123,7 +132,6 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
       setTranscript('');
       setNeedsReview(false);
       setConsent(false);
-      setSpoken(locale);
       setDuration(0);
       setDetected('');
       began.current=performance.now();
@@ -196,6 +204,14 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
 
   return (
     <section className="voice-box" aria-label={t.voice_area_label}>
+          <label className="field">
+            {{en:'Spoken language',hi:'बोलने की भाषा',mr:'बोलण्याची भाषा'}[locale]}
+            <select value={spoken} disabled={recording || busy || requesting || disabled} onChange={e=>setSpoken(e.target.value as Locale)}>
+              <option value="en">English</option>
+              <option value="hi">हिन्दी</option>
+              <option value="mr">मराठी</option>
+            </select>
+          </label>
       <div className="space-between">
         <div>
           <strong>{t.voice_title}</strong>
@@ -226,14 +242,6 @@ export default function VoiceRecorder({locale, onTranscript, disabled = false}: 
 
       {audioBlob && !recording && (
         <div style={{marginTop: 10, display: 'grid', gap: 8}}>
-          <label className="field">
-            {{en:'Language spoken in this recording',hi:'रिकॉर्डिंग में बोली गई भाषा',mr:'रेकॉर्डिंगमध्ये बोललेली भाषा'}[locale]}
-            <select value={spoken} disabled={busy || requesting || disabled} onChange={e=>setSpoken(e.target.value as Locale)}>
-              <option value="en">English</option>
-              <option value="hi">हिन्दी</option>
-              <option value="mr">मराठी</option>
-            </select>
-          </label>
           <label className="check" style={{alignItems: 'flex-start', gap: 8}}>
             <input
               type="checkbox"

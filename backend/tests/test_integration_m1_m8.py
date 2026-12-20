@@ -531,3 +531,87 @@ def test_llm_category_advice_cannot_replace_deterministic_candidate(monkeypatch)
     assert update["draft"]["llm_suggested_category_id"] == "C017"
     assert update["candidate_category_id"] is None
     assert update["effective_category_id"] is None
+
+
+def test_voice_local_directory_reuses_weights_without_reusing_language(client, tmp_path, monkeypatch):
+    monkeypatch.delenv("NIVARAN_INDIC_MODEL_DIR", raising=False)
+    loaded, languages = [], []
+
+    class LocalModel:
+        def __init__(self, model_path, **options):
+            assert options["local_files_only"]
+            loaded.append(model_path)
+
+        def transcribe(self, audio_path, *, language, **options):
+            if language == "mr":
+                assert "मराठीत" in options["initial_prompt"]
+                assert options["condition_on_previous_text"] is False
+            else:
+                assert "initial_prompt" not in options
+            languages.append(language)
+            return [SimpleNamespace(text=language)], SimpleNamespace(language=language)
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=LocalModel))
+    monkeypatch.setenv("NIVARAN_WHISPER_MODEL", str(tmp_path))
+    for language in ("hi", "mr", "en"):
+        response = client.post(
+            "/api/voice/transcribe",
+            files={"audio": ("speech.wav", make_wav_bytes(duration_s=0.2), "audio/wav")},
+            data={"consent": "true", "language": language},
+        )
+        assert response.status_code == 200
+        result = response.json()
+        assert result["source"] == "faster-whisper:local"
+        assert result["editable_transcript"] == language
+        assert result["submitted"] is False and result["needs_review"] is True
+    assert loaded == [str(tmp_path.resolve())]
+    assert languages == ["hi", "mr", "en"]
+
+
+def test_voice_indic_routes_only_explicit_hindi_and_marathi(client, tmp_path, monkeypatch):
+    from app.voice import indic
+
+    loaded = []
+
+    class LocalIndic:
+        def __init__(self, root):
+            loaded.append(root)
+
+        def transcribe(self, path, language):
+            return {"hi": "सड़क", "mr": "रस्ता"}[language]
+
+    class EnglishModel:
+        def transcribe(self, path, **options):
+            assert options["language"] == "en"
+            return [SimpleNamespace(text="road")], SimpleNamespace(language="en")
+
+    monkeypatch.setattr(indic, "IndicRecognizer", LocalIndic)
+    monkeypatch.setattr(VoiceTranscriber, "_get_model", lambda self: EnglishModel())
+    monkeypatch.setenv("NIVARAN_INDIC_MODEL_DIR", str(tmp_path))
+    for language, expected in (("hi", "सड़क"), ("en", "road"), ("mr", "रस्ता")):
+        response = client.post(
+            "/api/voice/transcribe",
+            files={"audio": ("speech.wav", make_wav_bytes(duration_s=0.2), "audio/wav")},
+            data={"consent": "true", "language": language},
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["editable_transcript"] == expected
+        assert data["source"].startswith("faster-whisper:" if language == "en" else "indicconformer:")
+        assert data["needs_review"] and not data["submitted"]
+    assert loaded == [tmp_path]
+
+
+def test_voice_indic_invalid_weights_fail_closed(tmp_path):
+    (tmp_path / "encoder_int8.onnx").write_bytes(b"corrupt")
+    audio = tmp_path / "clip.wav"
+    audio.write_bytes(make_wav_bytes(duration_s=0.2))
+    result = VoiceTranscriber(indic_dir=str(tmp_path)).transcribe(audio, language="mr")
+    assert result.status == "MODEL_UNAVAILABLE" and not result.real_call
+    assert not result.transcript and str(tmp_path) not in str(result.safe_dict())
+
+
+def test_voice_ctc_blank_separates_repeated_tokens():
+    from app.voice.indic import decode_ctc
+
+    assert decode_ctc([0, 1, 1, 2, 2, 3, 2, 1, 3], ["<unk>", "▁का", "ल", "|"]) == "कालल का"
