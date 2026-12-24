@@ -48,7 +48,7 @@ function Chart({title, id, values}: {title: string; id: string; values: Array<[s
   const max = Math.max(1, ...values.map(([, value]) => value));
   return <Card title={t(title)} id={id}>
     {values.length ? <ul className="admin-chart">{values.map(([label, value]) => <li key={label}>
-      <span>{t(label)}</span><meter aria-label={t(label)} min={0} max={max} value={value}/><strong className={value === undefined ? 'admin-unknown' : undefined}>{count(value)}</strong>
+      <span>{title === 'Grievance status' ? <CaseStatus status={label}/> : t(label)}</span><meter aria-label={t(label)} min={0} max={max} value={value}/><strong className={value === undefined ? 'admin-unknown' : undefined}>{count(value)}</strong>
     </li>)}</ul> : <EmptyState>{t('No records found.')}</EmptyState>}
   </Card>;
 }
@@ -63,15 +63,6 @@ export function Dashboard({onNavigate}: {onNavigate: (section: 'grievances' | 'e
   const orders = useRegionalOrders();
   const states = summary.status_counts;
   return <>
-    <Metrics values={[
-      ['Total grievances', summary.case_count], ['Pending drafts', states.DRAFT ?? 0], ['Assigned grievances', states.ASSIGNED ?? 0],
-      ['In progress', states.IN_PROGRESS], ['Overdue grievances', operational.result?.data?.overdue_count],
-      ['Human review', states.HUMAN_REVIEW ?? 0], ['Awaiting citizen verification', states.AWAITING_CITIZEN ?? 0],
-      ['Closed grievances', states.CLOSED ?? 0], ['Citizen-verified resolutions', undefined],
-      ['Disputed grievances', summary.resolution_quality.disputed], ['Active work orders', orders.result?.data?.filter(order => order.state !== 'COMPLETED').length],
-      ['Departments in directory', departments.result?.data?.departments.length],
-      ['Active direct staff', summary.direct_staff_count], ['Open incidents', summary.open_incident_count],
-    ]}/>
     <div className="admin-grid">
       <Card title={t('Priority actions')} id="admin-priorities">
         <div className="admin-nav-actions">
@@ -83,6 +74,15 @@ export function Dashboard({onNavigate}: {onNavigate: (section: 'grievances' | 'e
       </Card>
       <Chart id="admin-status-chart" title="Grievance status" values={Object.entries(states)}/>
     </div>
+    <Metrics values={[
+      ['Total grievances', summary.case_count], ['Pending drafts', states.DRAFT ?? 0], ['Assigned grievances', states.ASSIGNED ?? 0],
+      ['Overdue grievances', operational.result?.data?.overdue_count],
+      ['Human review', states.HUMAN_REVIEW ?? 0], ['Awaiting citizen verification', states.AWAITING_CITIZEN ?? 0],
+      ['Closed grievances', states.CLOSED ?? 0],
+      ['Disputed grievances', summary.resolution_quality.disputed], ['Active work orders', orders.result?.data?.filter(order => order.state !== 'COMPLETED').length],
+      ['Departments in directory', departments.result?.data?.departments.length],
+      ['Active direct staff', summary.direct_staff_count], ['Open incidents', summary.open_incident_count],
+    ]}/>
     <Card title={t('Recent activity')} id="admin-recent">
       <Data source={activity}>{events => <AuditRecords events={events.slice(0, 6)}/>}</Data>
       <Button onClick={() => onNavigate('audit')}>{t('Audit Logs')}</Button>
@@ -149,8 +149,8 @@ export function Analytics() {
   const catalogue = useAdminData<Catalogue>('/api/admin/categories');
   const departments = useAdminData<Directory>('/api/admin/departments');
   const operational = useAdminData<OperationalSummary>('/api/officer/dashboard');
-  const categories = new Map(catalogue.result?.data?.category_master.map(item => [item.category_id, item.category]));
-  const names = new Map(departments.result?.data?.departments.map(item => [item.department_id, item.department_name]));
+  const categories = new Map(catalogue.result?.data?.category_master.map(item => [item.category_id, t(item.category)]));
+  const names = new Map(departments.result?.data?.departments.map(item => [item.department_id, t(item.department_name)]));
   return <>
     <Metrics values={[
       ['Total grievances', summary.case_count], ['Overdue grievances', operational.result?.data?.overdue_count],

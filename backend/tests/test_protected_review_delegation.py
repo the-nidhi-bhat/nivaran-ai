@@ -235,9 +235,11 @@ def test_protected_review_requires_explicit_delegation_and_stays_human(client):
     assert workbench.json()["case_memory"]["available"] is False
     assert "secret.person@example.test" not in workbench.text
     assert "9876543210" not in workbench.text
+    assert "Belagavi" not in workbench.text
 
     reviewer_queue = client.get("/api/officer/queue", headers=reviewer)
     assert case_id in {item["grievance_id"] for item in reviewer_queue.json()["cases"]}
+    assert "Belagavi" not in reviewer_queue.text
     approved = client.post(
         f"/api/officer/grievances/{case_id}/review",
         headers=reviewer,

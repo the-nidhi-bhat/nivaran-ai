@@ -14,7 +14,7 @@ import threading
 import time
 import unicodedata
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, Protocol
 
 _ALLOWED_PRIORITIES = {"CRITICAL", "HIGH", "MEDIUM", "LOW"}
 _ALLOWED_SENTIMENTS = {"negative", "neutral", "positive", "distressed", "angry", "urgent"}
@@ -42,44 +42,6 @@ def _category_labels(data_dir: str | None = None) -> dict[str, str]:
 
 def _load_allowed_categories(data_dir: str | None = None) -> set[str]:
     return set(_category_labels(data_dir))
-
-
-def _category_output_status(data: dict[str, Any] | None, allowed_categories: set[str]) -> str:
-    if not isinstance(data, dict):
-        return "invalid_json"
-    category = data.get("category_id") or data.get("category")
-    if category is None:
-        return "abstained" if "category_id" in data or "category" in data else "missing"
-    if not isinstance(category, str):
-        return "invalid_type"
-    if not category.strip():
-        return "abstained"
-    if category.strip().upper() in allowed_categories:
-        return "valid"
-    return "invalid_identifier"
-
-
-def _native_response_schema(allowed_categories: set[str]) -> dict[str, Any]:
-    return {
-        "type": "object",
-        "properties": {
-            "category_id": {"enum": [*sorted(allowed_categories), None]},
-            "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
-            "priority": {"enum": [*sorted(_ALLOWED_PRIORITIES), None]},
-            "sentiment": {"enum": [*sorted(_ALLOWED_SENTIMENTS), None]},
-            "summary": {"type": ["string", "null"]},
-            "missing_information": {"type": "array", "items": {"type": "string"}},
-            "clarifying_questions": {"type": "array", "items": {"type": "string"}},
-            "location_hint": {"type": ["string", "null"]},
-            "issue_type": {"type": ["string", "null"]},
-            "multiple_issues": {"type": ["boolean", "null"]},
-            "issues": {"type": "array", "items": {"type": "string"}},
-            "detected_language": {"enum": ["en", "hi", "mr", "mixed", "unknown", None]},
-            "risk_flags": {"type": "array", "items": {"type": "string"}},
-        },
-        "required": ["category_id"],
-        "additionalProperties": False,
-    }
 
 
 @dataclass
@@ -327,6 +289,13 @@ def _ground_structured(structured: dict[str, Any], description: str, broad_locat
 
     out["grounding_applied"] = True
     return out
+class AdvisoryProvider(Protocol):
+    """Replacement boundary. Only validated advisory output reaches the caller."""
+
+    def analyze_grievance(self, description: str, language: str = "en",
+                          broad_location: str = "") -> LLMResult: ...
+
+
 class LLMAdapter:
     """Configurable, provider-independent LLM adapter."""
 
@@ -344,6 +313,9 @@ class LLMAdapter:
         self._cache_enabled = os.getenv("NIVARAN_LLM_CACHE", "0").strip() == "1"
         self._infer_lock = threading.Lock()
 
+        if self.provider == "sparse":
+            from .candidates import VERSION
+            self.model_id = VERSION
         if not self.model_id:
             if self.provider == "local":
                 self.model_id = "Qwen/Qwen2.5-1.5B-Instruct"
@@ -679,7 +651,7 @@ class LLMAdapter:
             model_id = None
         trace("llm_inference", {
             "component": "llm_adapter",
-            "provider": result.provider if result.provider in {"none", "local", "external"} else None,
+            "provider": result.provider if result.provider in {"none", "local", "external", "sparse"} else None,
             "model_id": model_id,
             "mode": result.mode if re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", result.mode) else None,
             "real_call": result.real_call,
@@ -691,11 +663,16 @@ class LLMAdapter:
             "grounding_applied": s.get("grounding_applied"),
             "summary_grounding": s.get("summary_grounding"),
             "multiple_issues": s.get("multiple_issues"),
-            "fallback_used": not result.ok or result.mode not in {"llm_inference", "cached_advisory"},
+            "fallback_used": not result.ok or result.mode not in {"llm_inference", "cached_advisory", "local_classifier"},
         })
 
     def analyze_grievance(self, description: str, language: str = "en", broad_location: str = "") -> LLMResult:
         """Analyze a grievance description and return structured advisory extraction."""
+        if self.provider == "sparse":
+            from .candidates import private_predict
+            result = private_predict(description)
+            self._trace(result, language)
+            return result
         if self.provider == "local" and len(description) > 1500:
             result = LLMResult(False, False, self.provider, self.model_id, "input_limit_fallback", 0,
                                error="Description exceeds the local advisory input limit")

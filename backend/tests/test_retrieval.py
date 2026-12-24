@@ -5,6 +5,7 @@ CI (which installs only backend/requirements.txt). Embedding-dependent tests ski
 when sentence-transformers is absent instead of claiming a pass.
 """
 import ast
+import json
 import unicodedata
 from pathlib import Path
 
@@ -98,6 +99,36 @@ def test_model_unavailable_is_labelled_lexical_fallback(monkeypatch):
         assert "LEXICAL" in row["basis"]
         assert "NOT semantic RAG" in row["basis"]
         assert "resolution_text" not in row and "complaint_text" not in row
+
+
+def test_retrieval_trace_contains_sanitized_retrieved_ids(tmp_path, monkeypatch):
+    trace_dir = tmp_path / "traces"
+    monkeypatch.setenv("NIVARAN_TRACE_DIR", str(trace_dir))
+    monkeypatch.setenv("NIVARAN_USE_E5", "0")
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "")
+    monkeypatch.setenv("NIVARAN_OTLP_ENDPOINT", "")
+    monkeypatch.setattr(embed, "available", lambda: False)
+    monkeypatch.setattr(embed, "_encoder", None)
+    monkeypatch.setattr(embed, "model_cache_fingerprint", lambda: "test-cache-fingerprint")
+
+    result = query.search("The water supply pipe has been leaking for several days", k=5)
+    retrieved_ids = [
+        row["historical_grievance_id"] for row in result["results"]
+    ]
+    assert retrieved_ids
+
+    records = [
+        json.loads(line)
+        for line in (trace_dir / "nivaran_trace.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    retrieval_trace = next(record for record in records if record["event"] == "retrieval_search")
+    assert retrieval_trace["retrieved_case_ids"] == retrieved_ids
+    assert set(retrieval_trace) <= {
+        "ts", "event", "component", "scenario", "retrieval_status", "retrieval_mode",
+        "ranking_method", "mode", "retrieved_case_ids", "result_count", "fallback_used",
+        "latency_ms", "trace_id",
+    }
 
 
 def test_fallback_never_returns_protected_records(monkeypatch):
@@ -330,3 +361,42 @@ def test_repeated_index_loading_uses_cache(monkeypatch, tmp_path):
 def test_lexical_tokens_preserve_indic_vowels():
     from app.retrieval.query import _tokens
     assert _tokens("पाणी, पानी!") == ["पाणी", "पानी"]
+
+
+@pytest.mark.parametrize("query_text, passage", [
+    ("पानी की पाइपलाइन लीक है", "water leaking from pipeline"),
+    ("नाली जाम है", "blocked drain"),
+    ("कचरा उचलला नाही", "waste has not been collected"),
+])
+def test_local_lexical_expansion(query_text, passage):
+    scores = query._bm25_scores(query_text, [passage, "unrelated vehicle registration"])
+    assert scores[0] > 0
+    assert scores[1] == 0
+
+
+def test_one_scoped_record_retains_text_relevance_and_excludes_holds():
+    from app.retrieval import query
+    built = {
+        "records": [dict(grievance_id=str(i), category_id="C003",
+                         broad_location_taluka="A" if i < 2 else "B",
+                         protected_disclosure_review=i == 0) for i in range(22)],
+        "passages": ["blocked drain stagnant water"] * 2 + ["streetlight fault"] * 20,
+    }
+    results, _ = query._rank_candidates("blocked drain stagnant water", built, None, k=5,
+        threshold=0, strategy="bm25", allowed_locations=["A"], min_bm25_score=query.MIN_BM25_SCORE)
+    assert [r["historical_grievance_id"] for r in results] == ["1"]
+
+
+def test_nonfinite_dense_ranking_falls_back_to_real_bm25(monkeypatch):
+    np = pytest.importorskip("numpy")
+    from app.retrieval import embed
+    corpus = index.build_corpus()
+    corpus["matrix"] = np.full((len(corpus["records"]), 1), np.nan)
+    monkeypatch.setattr(embed, "enabled", lambda: True)
+    monkeypatch.setattr(embed, "encode", lambda *args: np.ones((1, 1)))
+    monkeypatch.setattr(index, "load_or_build", lambda *a, **kw: corpus)
+    result = query.search("bus shelter damaged roof Bhokar Town")
+    assert result["ranking_method"] == "bm25"
+    assert result["fallback_reason"] == "INVALID_DENSE_RANKING:ValueError"
+    assert result["results"][0]["historical_grievance_id"] == "GRV-00001"
+    assert not result["is_semantic_rag"]

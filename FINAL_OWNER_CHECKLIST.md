@@ -21,52 +21,16 @@ that any pending gate has passed.
 
 ## Private Langfuse ingestion and public synthetic trace
 
-Create a dedicated project for synthetic demo events. Use the same private
-PowerShell session for setup and the backend process. The initializer prompts
-for both keys as secure input; never paste them into source control, chat,
-screenshots, or a command line.
+The [private receipt check](FINAL_BACKEND_OWNER_ACTIONS.md) passed at 62e0f0c.
+Public sharing still requires separate approval.
 
-```powershell
-$projectHost = Read-Host "HTTPS base URL shown in your dedicated Langfuse project"
-.\scripts\Initialize-PrivateLangfuse.ps1 -ProjectBaseUrl $projectHost
-$env:LANGFUSE_TRACE_PUBLIC = "0"
-$env:NIVARAN_DB_PATH = Join-Path (Get-Location) "data\nivaran-dev.sqlite3"
-$env:NIVARAN_LLM_PROVIDER = "none"
-.\scripts\start_dev.ps1 -DbPath $env:NIVARAN_DB_PATH
-```
-
-In another local PowerShell window, send one synthetic application operation.
-Verify receipt in the private project UI and inspect fields for the allowlist;
-an SDK flush alone is not receipt evidence.
-
-```powershell
-$payload = @{
-    description = "Synthetic observability smoke: a public tap is leaking."
-    language = "en"
-} | ConvertTo-Json
-Invoke-RestMethod -Method Post `
-    -Uri "http://127.0.0.1:8000/api/intake/draft" `
-    -ContentType "application/json" -Body $payload | Out-Null
-```
-
-Only after private receipt is verified, emit the one explicitly synthetic
-public smoke trace. In the Langfuse project, copy its public share link and
-open it in a signed-out/private browser. Record a URL only after anonymous
-access succeeds. Restore sharing to off immediately; never expose ordinary
-application traces.
-
-```powershell
-$env:PYTHONPATH = "backend"
-try {
-    $env:LANGFUSE_TRACE_PUBLIC = "1"
-    .\.venv\Scripts\python.exe scripts\emit_synthetic_observability_trace.py
-} finally {
-    $env:LANGFUSE_TRACE_PUBLIC = "0"
-}
-```
-
-The script's `EXPORTED` result is a completed SDK flush, not proof of receipt
-or anonymous access. Verify both in the project UI and a signed-out browser.
+Only after explicit approval, inspect the verified synthetic replay in the
+dedicated project and confirm that it contains no private payloads. Use the
+project UI's sharing control for that one trace if available. Open the link
+in a signed-out private browser, check the trace identity and contents, then
+record the URL only if anonymous access works. Never share an ordinary trace.
+If sharing is unavailable, keep the gate open. The legacy environment switch
+does not publish anything.
 
 ## Nine consented human voice recordings and WER/CER
 

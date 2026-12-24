@@ -1,5 +1,6 @@
 'use client';
 
+import {portalFetch} from '@/lib/api';
 import Link from 'next/link';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {
@@ -9,6 +10,7 @@ import {
 } from 'lucide-react';
 import LanguageSwitcher from '@/components/citizen/LanguageSwitcher';
 import {Alert, Badge, Button, Card, Dialog, EmptyState, ResponsiveNav, Skeleton} from '@/components/design-system/Primitives';
+import {serviceLabel} from '../shared/service-labels';
 import {API, ApiError, request, type Department, type Insights, type OfficerCase} from '@/lib/api';
 import {clearSession, getSessionToken} from '@/lib/auth';
 import {useLocale} from '@/lib/locale-context';
@@ -44,6 +46,10 @@ async function jurisdictionLabel(scope: Scope, signal: AbortSignal) {
   const places = await Promise.all(geographyLevels.map(async ([key, path]) => {
     const code = scope[key];
     if (!code) return null;
+    // Synthetic operational scope is separate from the national reference codes.
+    if (key === 'district_code' && code === 'NANDED-DEMO') {
+      return {code, names:{name_en:'Nanded (demo)', name_local:'नांदेड (डेमो)'}};
+    }
     const names = await request<{name_en: string; name_local?: string}>(`/geography/${path}/${encodeURIComponent(code)}`, {signal}).catch(() => null);
     return {code, names};
   }));
@@ -100,7 +106,7 @@ export default function OfficerCommandCenter() {
   const loadUser = useCallback((signal: AbortSignal) => officerRequest<{user: OfficerUser}>('/api/auth/me', token!, signal), [token, revision]);
   const account = useCommandData(token ? loadUser : null, expire);
   const user = account?.data?.user;
-  const canAccess = Boolean(user?.is_active && (user.role === 'officer' || user.role === 'regional_admin'));
+  const canAccess = Boolean(token && !signingOut && user?.is_active && (user.role === 'officer' || user.role === 'regional_admin'));
   const loadDashboard = useCallback((signal: AbortSignal) => officerRequest<Dashboard>('/api/officer/dashboard', token!, signal), [token, revision, dataRevision]);
   const loadInsights = useCallback((signal: AbortSignal) => officerRequest<Insights>('/api/officer/insights', token!, signal), [token, revision, dataRevision]);
   const loadOrders = useCallback((signal: AbortSignal) => allQueuePages(token!, new URLSearchParams(), signal), [token, revision, dataRevision]);
@@ -120,6 +126,21 @@ export default function OfficerCommandCenter() {
   const [previewRetry, setPreviewRetry] = useState(0);
   const retryCase = useCallback((signal: AbortSignal) => loadCase(signal), [loadCase, previewRetry]);
   const detail = useCommandData(canAccess && selectedId ? retryCase : null, expire);
+
+  useEffect(() => {
+    const dismiss = (event: Event) => {
+      const target = event.target;
+      document.querySelectorAll<HTMLDetailsElement>('.command-top-nav details[open], details.command-accessibility[open]').forEach(menu => {
+        if (target instanceof Node && !menu.contains(target)) menu.open = false;
+      });
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, []);
 
   function navigate(id: string) {
     if (window.location.hash !== `#${id}`) window.history.pushState(null, '', `#${id}`);
@@ -142,7 +163,7 @@ export default function OfficerCommandCenter() {
     setSigningOut(true);
     setLogoutError(false);
     try {
-      const response = await fetch(API + '/api/auth/logout', {method: 'POST', headers: {Authorization: `Bearer ${token}`}, cache: 'no-store', signal: AbortSignal.timeout(15000)});
+      const response = await portalFetch(API + '/api/auth/logout', {method: 'POST', headers: {Authorization: `Bearer ${token}`}, cache: 'no-store', signal: AbortSignal.timeout(15000)});
       if (!response.ok && response.status !== 401) throw new ApiError('Logout failed', response.status);
       expire();
       window.location.replace('/login');
@@ -177,11 +198,13 @@ export default function OfficerCommandCenter() {
     {label: 'Disputes and corrective actions', value: followUpCount, Icon: Gavel, action: () => openQueue('Disputes and corrective actions')},
     {label: 'Notifications', value: summary?.data?.pending_notification_count, Icon: Bell, action: () => navigate('notifications')},
   ];
+  const next = [priorities[0],priorities[2],priorities[4],priorities[3]].find(item => (item.value ?? 0) > 0);
   const number = new Intl.NumberFormat(locale);
   const displayCount = (value?: number) => value === undefined ? '—' : number.format(value);
   const identity = user?.profile.display_name || user?.username;
-  const department = departments?.data?.find(item => item.department_id === user?.department_assignment)?.department_name ?? user?.department_assignment;
-  const jurisdiction = places?.map(place => (locale === 'mr' ? place.names?.name_local : undefined) || place.names?.name_en || place.code).join(' · ');
+  const assignedDepartment = departments?.data?.find(item => item.department_id === user?.department_assignment)?.department_name ?? user?.department_assignment;
+  const department = assignedDepartment ? serviceLabel(assignedDepartment,locale) : undefined;
+  const jurisdiction = places?.map(place => (locale !== 'en' ? place.names?.name_local : undefined) || place.names?.name_en || place.code).join(' · ');
   const title = sections.find(([id]) => id === section)?.[1] ?? 'Dashboard';
 
   const isDashboard = section === 'overview';
@@ -201,7 +224,12 @@ export default function OfficerCommandCenter() {
     <header>
       <div className="command-utility">
         <div>
-          <details className="command-accessibility">
+          <details className="command-accessibility" onKeyDown={event=>{
+            if(event.key==='Escape'){
+              event.currentTarget.open=false;
+              event.currentTarget.querySelector('summary')?.focus();
+            }
+          }}>
             <summary><Accessibility size={17} aria-hidden="true"/><span>{t('Accessibility')}</span></summary>
             <div>
               <Link href="/help#accessibility">{t('Accessibility')}</Link>
@@ -241,11 +269,11 @@ export default function OfficerCommandCenter() {
     </header>
     {!canAccess ? <main className="command-gate" id="officer-content" tabIndex={-1}>
       <Card title={t('Officer Command Center')} id="command-access">
-        {token === undefined || (token && !account) ? <Skeleton label={t('Verifying staff session…')}/> :
-          !token ? <><p>{t('Sign in to load this workspace.')}</p><Link className="v4-button v4-button--primary" href="/login">{t('Sign in')}</Link></> :
+        {signingOut || token === undefined || (token && !account) ? <Skeleton label={t('Verifying staff session…')}/> :
+          !token ? <><p>{t('Sign in to load this workspace.')}</p><Link className="v4-button v4-button--primary" href="/login?portal=officer">{t('Sign in')}</Link></> :
           account?.error && !(account.error instanceof ApiError && account.error.status === 403)
             ? <Alert error>{t('The session could not be verified.')}<Button onClick={refresh}>{t('Retry')}</Button></Alert>
-            : <Alert error>{t('This workspace requires an authorized staff account.')} <Link href="/login">{t('Sign in')}</Link></Alert>}
+            : <Alert error>{t('This workspace requires an authorized staff account.')} <Link href="/login?portal=officer">{t('Sign in')}</Link></Alert>}
       </Card>
     </main> : <div className="command-shell">
       <aside className="command-sidebar">
@@ -284,6 +312,9 @@ export default function OfficerCommandCenter() {
             {section === 'overview' && <>
               {(!summary || !orders || !insights) && <Skeleton label={t('Loading dashboard…')}/>}
               {(Boolean(summary?.error) || Boolean(orders?.error) || Boolean(insights?.error)) && <Alert error>{t('Some dashboard data could not be loaded.')}<Button onClick={refresh}>{t('Retry')}</Button></Alert>}
+              {next && <Button className="command-next" variant="primary" onClick={next.action}>
+                {{en:'Review next',hi:'अब जांचें',mr:'पुढे तपासा'}[locale]} · {t(next.label)} ({displayCount(next.value)}) →
+              </Button>}
               <div className="command-metrics">{metrics.map(({label, value, Icon, action, tone}) => <button type="button" key={label}
                 onClick={action} className="command-metric" data-tone={tone}>
                 <Icon size={19} aria-hidden="true"/><span>{t(label)}</span><strong>{displayCount(value)}</strong>

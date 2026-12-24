@@ -25,4 +25,22 @@ agent/node transitions, model/fallback source, category suggestion + effective c
 
 Run `scripts/Initialize-PrivateLangfuse.ps1 -ProjectBaseUrl https://YOUR-PROJECT-HOST` in the private PowerShell session that will start the backend. Use the project host shown by Langfuse. The two masked prompts set LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY for that session. LANGFUSE_BASE_URL selects the host and LANGFUSE_TRACE_PUBLIC starts at 0. Closing the session discards its environment. An already-running backend needs a controlled restart to inherit new values.
 
-The exporter uses the installed SDK’s trace_context parameter. Confirmation and feedback for the same canonical grievance use one opaque trace ID. Other instrumented requests use request-scoped IDs. The application sends allowlisted fields and keeps ordinary observations private. The local trace-correlation regression covers separate HTTP requests. The fake-SDK regression verifies redaction and the explicit synthetic-public gate. Live ingestion and anonymous viewing require verification against the configured project.
+Confirmation, case-memory reads, retry, service verification and citizen verdicts
+share an opaque case correlation ID. Pre-filing intake, retrieval and graph steps
+share a request ID. The SDK receives only allowlisted event metadata. Public
+sharing is disabled even if a legacy environment variable requests it.
+
+In the already configured private PowerShell session, run from the repository root
+
+```powershell
+.\.venv\Scripts\python.exe scripts/emit_synthetic_observability_trace.py
+```
+
+The smoke command verifies authentication before submitting a synthetic span.
+The JSON flags distinguish configuration, authentication, queuing and attempted
+flush. Only a separate observations lookup matching both the fresh trace ID and
+event name produces INGESTION_VERIFIED (exit 0). A rejected operation gives
+FAILED (exit 1). No configuration, an unsupported read API, delayed visibility
+or a silent exporter drop cannot establish ingestion (exit 2). An unsuccessful
+read does not prove the write failed. The internal trace boolean only indicates
+SDK submission without a detected exception. It is never an ingestion receipt.

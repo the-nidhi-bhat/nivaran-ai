@@ -46,7 +46,7 @@ export default function SaathiPanel({token,userId,helperConsent,onHelper,expire}
         {error && <Alert error>{error}</Alert>}
         {!helperConsent && <>
           {!wording ? <Skeleton label={t('Loading results…')}/> : !wording.data ? <Alert error>{t('Unavailable')} <Button onClick={()=>setRetry(n=>n+1)}>{t('Retry')}</Button></Alert> :
-            <form className="citizen-form" onSubmit={event=>{
+            <form method="post" className="citizen-form" onSubmit={event=>{
               event.preventDefault();
               const form=event.currentTarget;
               const data=new FormData(form);
@@ -64,7 +64,7 @@ export default function SaathiPanel({token,userId,helperConsent,onHelper,expire}
               <div><Button type="submit" disabled={busy} variant="primary">{t('Grant consent')}</Button></div>
             </form>}
           {granted && <Alert>{t('Share the consent ID privately with the helper.')} <code>{granted.consent_id}</code> · {t('Consent expires')} {date(granted.expires)}</Alert>}
-          <form className="citizen-form" onSubmit={event=>{
+          <form method="post" className="citizen-form" onSubmit={event=>{
             event.preventDefault();
             const key=id.trim();
             if (!consentPattern.test(key)) {setError(t('Check the entered fields and try again.'));return;}
@@ -87,7 +87,7 @@ export default function SaathiPanel({token,userId,helperConsent,onHelper,expire}
             </div>
           </div>}
         </>}
-        <form className="citizen-form" onSubmit={event=>{
+        <form method="post" className="citizen-form" onSubmit={event=>{
           event.preventDefault();
           const key=String(new FormData(event.currentTarget).get('helper-consent')).trim();
           if (!consentPattern.test(key)) {setError(t('Check the entered fields and try again.'));return;}

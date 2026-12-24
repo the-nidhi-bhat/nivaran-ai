@@ -17,7 +17,7 @@ export function Incidents() {
   return <>
     <Card title={t('Find a recorded incident')} id="auditor-incident-lookup">
       <p>{t('Auditors can look up a known incident ID. The auditor API does not provide a regional incident directory or recorded grouping method.')}</p>
-      <form className="admin-filters" onSubmit={event => {
+      <form method="post" className="admin-filters" onSubmit={event => {
         event.preventDefault();
         setId(String(new FormData(event.currentTarget).get('incident')).trim());
       }}>

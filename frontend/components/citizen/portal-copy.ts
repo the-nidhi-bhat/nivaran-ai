@@ -1,6 +1,12 @@
 ﻿import {useAccountCopy} from '@/components/account/copy';
 
 const labels: Record<string, [string, string]> = {
+  'Acknowledgement is persisted to this account and does not approve or close a case.':['पढ़ने की पुष्टि आपके खाते में सहेजी जाती है। इससे शिकायत मंज़ूर या बंद नहीं होती।','वाचल्याची नोंद तुमच्या खात्यात जतन होते. यामुळे तक्रार मंजूर किंवा बंद होत नाही.'],
+  'Each synchronization uses a stable operation identifier. Retries return the original receipt and do not duplicate the draft.':['दोबारा सिंक करने पर वही रसीद मिलती है और मसौदे की दूसरी प्रति नहीं बनती।','पुन्हा समक्रमण केल्यास तीच पावती मिळते. मसुद्याची दुसरी प्रत तयार होत नाही.'],
+  'Grievances reported from this citizen account. Ownership is enforced by the server.':['इस खाते से दर्ज शिकायतें यहाँ दिखती हैं। सर्वर खाते का स्वामित्व जाँचता है।','या खात्यातून नोंदवलेल्या तक्रारी येथे दिसतात. सर्व्हर खात्याची मालकी तपासतो.'],
+  'Loading results.':['परिणाम लोड हो रहे हैं।','निकाल लोड होत आहेत.'],
+  'Mark as read':['पढ़ा हुआ चिह्नित करें','वाचल्याची नोंद करा'],
+  'Save now. Review when connected. Local drafts are not server submissions until you synchronize and explicitly confirm them.':['अभी सहेजें। इंटरनेट मिलने पर मसौदा जाँचें और सिंक करें। आपकी पुष्टि के बाद ही शिकायत दर्ज होगी।','आता जतन करा. इंटरनेट मिळाल्यावर मसुदा तपासा व समक्रमित करा. तुम्ही पुष्टी केल्यावरच तक्रार नोंदवली जाईल.'],
   'Citizen Portal':['नागरिक पोर्टल','नागरिक पोर्टल'],
   'Citizen navigation':['नागरिक नेविगेशन','नागरिक मार्गक्रमण'],
   'Citizen dashboard':['नागरिक डैशबोर्ड','नागरिक डॅशबोर्ड'],
@@ -15,7 +21,7 @@ const labels: Record<string, [string, string]> = {
   'Profile and Settings':['प्रोफ़ाइल और सेटिंग्स','प्रोफाइल आणि सेटिंग्ज'],
   'Help':['सहायता','मदत'],
   'Skip to content':['मुख्य सामग्री पर जाएं','मुख्य मजकुराकडे जा'],
-  'Easy Mode':['आसान मोड','सोपा मोड'],
+  'Easy Mode':['आसान मोड','सोपे पर्याय'],
   'Normal Mode':['सामान्य मोड','सामान्य मोड'],
   'Report. Resolve. Verify.':['शिकायत करें। समाधान पाएं। सत्यापित करें।','तक्रार करा. निराकरण मिळवा. पडताळा.'],
   'A citizen-first grievance platform connecting people, public authorities and responsible AI to deliver accountable resolutions.':['नागरिकों, सार्वजनिक प्राधिकरणों और ज़िम्मेदार एआई को जोड़कर जवाबदेह समाधान देने वाला शिकायत मंच।','नागरिक, सार्वजनिक प्राधिकरणे आणि जबाबदार एआय यांना जोडून उत्तरदायी निराकरण देणारे तक्रार व्यासपीठ.'],
@@ -200,6 +206,7 @@ const labels: Record<string, [string, string]> = {
   'Human review is required.':['मानवीय समीक्षा आवश्यक है।','मानवी तपासणी आवश्यक आहे.'],
   'Resolution approved after review.':['समीक्षा के बाद समाधान स्वीकृत।','तपासणीनंतर निराकरण मंजूर.'],
   'Corrective work opened.':['सुधारात्मक कार्य शुरू हुआ।','सुधारात्मक काम सुरू झाले.'],
+  'Citizen':['नागरिक','नागरिक'],
   'Case update':['केस अपडेट','केस अपडेट'],
 };
 

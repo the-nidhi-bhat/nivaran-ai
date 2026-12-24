@@ -27,7 +27,7 @@
 - Login limits are persisted in SQLite and enforced per normalized account/client-IP pair and per client IP. Proxy forwarding headers are not trusted for rate-limit identity.
 - Browser clients send bearer tokens in `Authorization`; the API does not authenticate with cookies, so cookie-based CSRF is not applicable. Do not put bearer or tracking secrets in URLs, logs, or analytics. Any remotely reachable deployment requires TLS.
 - Public registration is citizen-only and rejects extra role fields. Staff provisioning requires an authenticated `regional_admin`; the first administrator requires a one-time `NIVARAN_AUTH_BOOTSTRAP_TOKEN` of at least 32 characters, with no default value.
-- Profile language is restricted to English, Hindi, or Marathi. Supplied district/subdistrict/locality identifiers are checked against the configured read-only V2 geography service and parent relationships.
+- Profile language is restricted to English, Hindi, or Marathi. Supplied district/subdistrict/locality identifiers are checked against the configured read-only geography source and parent relationships. The shared resolver rejects inactive, mismatched, or quarantined records from both locality mappings and the quarantine registry, including `routing_eligible=0`; it is used for filing, confirmation, work-order creation, staff provisioning, and governance scopes. The default source is a limited synthetic Nanded demo fixture, not official jurisdiction proof.
 - Role metadata supports dashboard routing. Operational authorization is enforced server-side for the current protected routes; frontend integration and production identity/security review remain outstanding.
 - Authentication schema changes use a separate, repeatable additive migration. Existing grievance rows and legacy high-entropy tracking-token verification are untouched; account passwords and tracking secrets are separate credentials.
 
@@ -67,7 +67,7 @@
 
 - Protected operational HTTP endpoints and staff agent/business actions reject the legacy `X-Demo-Admin-Key` and require a valid account bearer session. Citizen agent workflows retain the authorized account-session or legacy tracking-token rules.
 - Citizens may access account-owned cases only as the owning user. Legacy tracking secrets remain available for unowned legacy cases and do not override an account owner.
-- Staff scope comes from explicit, V2-validated geographic assignments. A case must have a resolved incident location in that scope; residence and free-text location labels are never authorization evidence.
+- Staff scope comes from explicit assignments validated by the configured read-only geography source. A case must have a resolved incident location in that scope; residence and free-text location labels are never authorization evidence. The default synthetic demo identifiers do not establish real-world jurisdiction.
 - Officers additionally require a matching assigned department. Regional administrators are constrained to their explicit jurisdiction and delegated provisioning limits. Auditors are read-only.
 - Officers and regional administrators cannot access protected or identity-hiding cases without an active explicit protected-review delegation. Auditors may read their in-scope sanitized form; general case-memory retrieval remains unavailable for protected cases.
 - Delegated reviewers can access only sanitized review context and human review, dispute-clearance, and completion-assertion operations within the delegated jurisdiction. Delegation does not enable ordinary case-memory retrieval or automatic closure.
@@ -80,6 +80,9 @@
 - Evidence records are bounded metadata (type and caption), not uploaded media or external links. They are readable only by the owning citizen credentials; there is no binary upload or public evidence endpoint.
 - An active regional administrator may explicitly grant protected-review access to an eligible officer or regional administrator only within both parties' validated jurisdictions and permitted staff roles. Self-grants, auditor grants, out-of-scope grants, and grants to inactive users are denied; the grantor can revoke the delegation. The decision, dispute-clearance and completion-assertion actions remain human operations.
 - Protected-review responses omit account identity. Identity-hiding complaint text is withheld; other protected text uses existing redaction. A delegation never grants ordinary case-memory access or automatic closure.
+- Draft creation, edits and confirmation share a server-side protected-disclosure check grounded in Category Master flags. It uses Unicode-preserving normalization and deterministic English, Hindi and Marathi patterns for selected protected families, including partial-signal holds; ambiguous signals are retained for restricted human review rather than guessed into a routine category. It is defense in depth, not universal semantic understanding, and it does not rely on an LLM as policy authority.
+- `category_id` remains the citizen's selection, `effective_category_id` records the server's category decision, and `protected_disclosure_review` persists a safety hold separately from either category confidence or `auto_resolution_allowed`. Direct citizen selection has no model-confidence score. Protected or held cases do not receive routine work orders or mock dispatch; the canonical confirmation policy is also used by agent and Setu confirmation paths. Saathi's bounded helper consent does not authorize submitting a detected protected disclosure.
+- Schema migration 6→7 adds these fields without rewriting existing grievances. Older incorrectly categorized rows are not retroactively detected by this migration and may remain exposed through legacy operational views. On a restricted local copy, run `py -3.11 scripts\assess_legacy_protected_cases.py "C:\restricted\case-database.sqlite3" > "C:\restricted\candidate-report.json"`. The utility opens SQLite read-only and emits candidate case IDs, reason codes, and existing work-order counts, never complaint text. It can identify known deterministic signals only and is not a complete semantic audit. Restrict access to both the source copy and report; an authorized human must inspect candidates in a privacy-appropriate setting and document the decision. Do not edit rows directly, erase or rewrite work orders, or fabricate audit history. This repository does not yet provide an API for retroactively applying a protected hold to an incorrectly categorized historical case; until an approved audited mechanism exists, the scan is assessment-only, unresolved candidates must not be treated as cleared, and the affected database must not be used for operational disclosure or routing.
 - Partial resolution remains an open ProofLock state. It requires a human-approved corrective workflow, a later completion assertion, and explicit citizen confirmation before an eligible routine case can close. Sensitive and identity-protected cases remain non-auto-closeable.
 
 ## Officer command center (Task 3B)
@@ -93,7 +96,7 @@
 ## Regional administration and auditor governance (Task 3C)
 
 - Regional dashboards, grievance oversight, incident groups, SLA alerts, staff lists, and policy overrides are filtered to the administrator's validated jurisdiction. Incident groups are included only when every member case is in scope; protected-member rationale is withheld.
-- Department service areas are explicit, validated geographic boundaries. Once a department has service-area configuration, officers can access only cases inside active areas; revoking every area denies access. Officer provisioning and administrator reassignment apply the same check. Geography parent identifiers are returned only when verified from the frozen V2 parent relationship.
+- Department service areas are explicit, validated geographic boundaries. Once a department has service-area configuration, officers can access only cases inside active areas; revoking every area denies access. Officer provisioning and administrator reassignment apply the same check. Geography parent identifiers are returned only when verified from the configured parent relationship.
 - Administrators may manage only direct reports and cannot expand their own delegated roles or staff limit. Deactivating a regional administrator cascades deactivation and session revocation to that administrator's provisioned descendants; each account must be explicitly reactivated.
 - Category policy overrides are validated, scoped, versioned, and audited. They can change SLA days, default priority, and policy note only; safety flags and responsible department remain sourced from Category Master. Confirmation snapshots the selected policy, and later versions never rewrite historical snapshots or due dates.
 - Auditor endpoints are read-only and jurisdiction-filtered. Audit pagination is applied in SQL; protected audit reasons and internal staff identities are redacted. Sanitized health responses omit filesystem paths, credentials, and raw runtime details.
@@ -111,7 +114,7 @@
 - LangGraph checkpoints are stored in the application SQLite database using an additive, repeatable migration. Restored staff threads are bound to their server-derived actor ID; changed complaint text or broad location is rejected.
 - Public intake creates only a paused advisory checkpoint. Linking it to a grievance requires the saved thread to be awaiting confirmation and its text/location to match the server draft. The thread ID is correlation metadata, never authorization or consent.
 - Only the existing citizen confirm route, after owner-session or high-entropy tracking-token verification, persists deterministic policy/routing and then resumes a linked graph with server-derived confirmation and persisted-operation metadata. Agent HTTP payloads cannot forge that operation.
-- The graph action node only reports an already-persisted result; it cannot create grievances, work orders, routing, or closure. No operational mutation is performed by intake or an unconfirmed graph run. Sensitive cases and unresolved jurisdiction remain in human review; no automatic closure is introduced.
+- The resumable intake graph action node only reports an already-persisted result; it cannot create grievances, work orders, routing, or closure. No operational mutation is performed by intake or an unconfirmed graph run. Sensitive cases and unresolved jurisdiction remain in human review; no automatic closure is introduced.
 - Confirmation responses expose only continuation status, error class, opaque IDs, and sanitized audit-node names. The grievance database remains authoritative if advisory continuation is unavailable.
 
 ## RootCause Radar candidate safeguards (Task 4D)
@@ -131,7 +134,7 @@
 
 - `/api/voice/transcribe` requires explicit consent, enforces upload size/duration limits, writes audio only to a temporary file, and attempts cleanup on every exit. The local `faster-whisper` loader resolves cached snapshots only (`local_files_only=true`) and passes a resolved local path to inference; absent or incomplete model files produce a manual-entry fallback, never an invented transcript.
 - ASR output is returned only as editable text requiring citizen review. It does not create, confirm, categorize-authoritatively, or route a grievance. No external speech provider is configured. No genuine labeled English/Hindi/Marathi recordings are present, so WER/CER and language-specific accuracy remain unmeasured.
-- Optional `NIVARAN_TRACE_DIR` writes local allowlisted metadata only. Optional Langfuse export is implemented but requires dedicated project keys configured by an operator; it is not configured in the default environment. Instrumented events include retrieval/model/workflow/policy/auth/tool/incident/SLA/voice outcomes and safe timing/status fields. Raw complaint text, ASR transcripts/audio, account or tracking credentials, protected identities, and private chain-of-thought are not trace fields. Normal application traces are private; only an explicitly marked synthetic smoke observation can be made public. End-to-end multi-request correlation and signed-out public trace verification remain incomplete; no public trace URL is claimed.
+- Optional `NIVARAN_TRACE_DIR` writes local allowlisted metadata only. Optional Langfuse export is implemented but requires dedicated project keys configured by an operator; it is not configured in the default environment. Instrumented events include retrieval/model/workflow/policy/auth/tool/incident/SLA/voice outcomes and safe timing/status fields. Raw complaint text, ASR transcripts/audio, account or tracking credentials, protected identities, and private chain-of-thought are not trace fields. Automatic public sharing is disabled. Only the owner can approve and share the isolated synthetic projection. End-to-end multi-request correlation and signed-out public trace verification remain incomplete; no public trace URL is claimed.
 
 ## ProofLock evidence model
 
@@ -153,3 +156,43 @@ Threat modeling, formal identity/role management, safe consent and guardian/prox
 - Private evidence supports bounded WAV, PNG, JPEG and PDF validation. Files are content-signature checked, filename constrained, quota bounded, versioned, hashed and stored outside public directories. Metadata-only evidence remains separate from binary private storage.
 - Langfuse account authorization and export are optional and require operator-managed project keys. Local traces are allowlisted and synthetic-only sharing is mandatory. No public URL is fabricated.
 - No genuine human voice recordings or independent holdout authorization were available. WER/CER and final sealed-benchmark scoring remain explicitly not_run/blocked.
+
+### Transaction-bound routine action
+
+The intake checkpoint cannot authorize writes. After citizen authorization and
+the Policy Gate, confirmation invokes a separate synchronous dispatch graph in
+the same SQLite transaction. Only two booleans enter graph state. The connection,
+case ID and scope stay in local closures. A second Category Master and scope
+check precedes each write. A unique initial-route key and readback protect
+against duplicate and mismatched work orders. SQLite busy or locked conditions
+retry at most twice inside savepoints. Failed verification aborts confirmation.
+
+The local fallback runs the same functions without LangGraph if the package is
+absent. The AI_SYSTEM certificate identifies automated dispatch. It supplies
+no physical evidence or officer assertion. Protected cases do not enter this
+tool. Local trace metadata distinguishes the dispatch engine and records no
+complaint text. The standard resumable graph remains advisory.
+
+## Disclosure holds
+
+Delegation authorizes a review decision. Protected location masking still applies. The Setu local draft filter checks for recognizable private text before writing to IndexedDB. It can miss private details and can reject harmless text. Local drafts are unencrypted. Use synthetic demonstration data only.
+
+## Synthetic routing evidence
+
+The [confirmation contract](API_CONTRACT.md#optional-synthetic-routing-correction)
+allows an explicit local simulation only for misrouted complaints. A citizen
+cannot supply a queue, service receipt, completion state or evidence flag.
+The simulated assertion is attributed to AI_SYSTEM and remains subject to the
+citizen verdict and dispute rules. The model interface accepts advisory output
+only. External inference on grievance data remains blocked. See the
+[private trace procedure](../backend/app/observability/README.md).
+
+## Hosted trial isolation
+
+There is no HTTP route for the hosted adapters. They accept only a bounded
+integer index into the hash-checked, reviewed routine section of validation v1.
+The bundled Category Master hash and both protection flags must also match.
+Keys are process-only. The ordinary adapter blocks external grievance inference.
+No hosted output can supply authorization or trigger a tool. Remote traces
+retain a closed vocabulary of codes, boolean results and bounded counters.
+Use the [operator instructions](../FINAL_OWNER_CHECKLIST.md) for private checks.

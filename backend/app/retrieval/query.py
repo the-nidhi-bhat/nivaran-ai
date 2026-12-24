@@ -62,6 +62,20 @@ _QUERY_TERMS = {
     "kachra": "litter",
     "पशुवैद्य": "veterinary",
     "pashu": "veterinary",
+    "पाणी": "water", "पानी": "water", "पाण्याच्या": "water",
+    "पाइप": "pipe", "पाईप": "pipe", "पाइपलाइन": "pipeline",
+    "गळती": "leaking", "लीक": "leaking", "leakage": "leaking",
+    "गटार": "drain", "नाली": "drain", "नाला": "drain",
+    "तुंबले": "blocked", "जाम": "blocked",
+    "बदबू": "smell", "दुर्गंधी": "smell",
+    "खड्डे": "pothole", "गड्ढे": "pothole", "potholes": "pothole",
+    "सड़क": "road", "रस्त्यावर": "road", "रस्ता": "road",
+    "दिवा": "streetlight", "स्ट्रीट": "street", "लाइट": "light",
+    "streetlight": "streetlights", "garbage": "waste",
+    "उचलला": "collected", "उठाया": "collected",
+    "नळाला": "supply", "नल": "supply", "पुरवठा": "supply",
+    "आपूर्ति": "supply", "अनियमित": "irregular",
+
 }
 
 
@@ -69,6 +83,14 @@ def _bm25_scores(query: str, passages: list[str], *, k1: float = 1.5, b: float =
     """Return Okapi BM25 scores; tokens preserve Unicode scripts."""
     query_terms = set(_tokens(query))
     query_terms.update(_QUERY_TERMS[token] for token in tuple(query_terms) if token in _QUERY_TERMS)
+    # Local lexical expansion only. Keep the original script and score only
+    # actual corpus matches. Never inject a category ID or relax thresholds.
+    if {"street", "light"} <= query_terms or "streetlight" in query_terms:
+        query_terms.update(("streetlight", "streetlights"))
+        if "बंद" in query_terms:
+            query_terms.update(("switched", "off"))
+    if "कचरा" in query_terms and "collected" in query_terms:
+        query_terms.update(("waste", "collection"))
     documents = [_tokens(passage) for passage in passages]
     if not query_terms or not documents:
         return [0.0] * len(documents)
@@ -135,7 +157,8 @@ def _rank_candidates(
     passages = built["passages"]
     indices = [
         i for i, row in enumerate(records)
-        if (not normalized_category or row["category_id"] == normalized_category)
+        if not any(row.get(flag) for flag in ("sensitive", "identity_hiding", "protected_disclosure_review"))
+        and (not normalized_category or row["category_id"] == normalized_category)
         and (
             locations is None
             or _normalized_location(row.get("broad_location_taluka", "")) in locations
@@ -150,13 +173,20 @@ def _rank_candidates(
         order = sorted(range(len(indices)), key=lambda i: (-float(scores[i]), records[indices[i]]["grievance_id"]))
         for rank, local_index in enumerate(order[:limit], start=1):
             score = float(scores[local_index])
+            if not math.isfinite(score) or score > 1.00001:
+                raise ValueError("Invalid embedding similarity")
             if score < threshold:
                 break
             source_index = indices[local_index]
             dense_ranks[source_index] = rank
             dense_scores[source_index] = score
 
-    lexical_scores = _bm25_scores(query_text, [passages[i] for i in indices])
+    # Calculate IDF before narrowing to the authorized candidate set. A single
+    # in-scope record would otherwise score below threshold even on exact text.
+    safe = [i for i, row in enumerate(records) if not any(
+        row.get(flag) for flag in ("sensitive", "identity_hiding", "protected_disclosure_review"))]
+    scores_by_index = dict(zip(safe, _bm25_scores(query_text, [passages[i] for i in safe])))
+    lexical_scores = [scores_by_index[i] for i in indices]
     lexical_order = sorted(
         range(len(indices)),
         key=lambda i: (-lexical_scores[i], records[indices[i]]["grievance_id"]),
@@ -228,6 +258,7 @@ def _rank_candidates(
             "category_id": row["category_id"],
             "broad_location_taluka": row.get("broad_location_taluka", ""),
             "past_status": row.get("status", ""),
+            "resolution_signals": row.get("resolution_signals", []),
             "score": round(float(score), 6),
             "rrf_score": round(ranking_score(source_index), 6),
             "dense_score": round(dense_score, 4) if dense_score is not None else None,
@@ -325,16 +356,20 @@ def _search(
             category_id, allowed_locations,
         )
 
-    results, rank_stats = _rank_candidates(
-        text,
-        built,
-        query_vector,
-        k=k,
-        threshold=min_cosine,
-        category_id=category_id,
-        allowed_locations=allowed_locations,
-        min_bm25_score=MIN_BM25_SCORE,
-    )
+    try:
+        results, rank_stats = _rank_candidates(
+            text,
+            built,
+            query_vector,
+            k=k,
+            threshold=min_cosine,
+            category_id=category_id,
+            allowed_locations=allowed_locations,
+            min_bm25_score=MIN_BM25_SCORE,
+        )
+    except (ValueError, IndexError, TypeError, ArithmeticError) as exc:
+        return _lexical_fallback(text, k, data_dir, f"INVALID_DENSE_RANKING:{type(exc).__name__}",
+                                 category_id, allowed_locations)
     safe_stats = {key: value for key, value in built["stats"].items() if key != "cache_path"}
     stats = {**safe_stats, **rank_stats}
     return _base(
@@ -388,7 +423,7 @@ def search(
         "retrieval_status": result.get("retrieval_status"),
         "retrieval_mode": result.get("mode"),
         "ranking_method": result.get("ranking_method"),
-        "retrieved_case_ids": [item.get("grievance_id") for item in results],
+        "retrieved_case_ids": [item.get("historical_grievance_id") for item in results],
         "result_count": len(results),
         "fallback_used": not bool(result.get("is_semantic_rag")),
         "latency_ms": round((time.perf_counter() - started) * 1000, 2),

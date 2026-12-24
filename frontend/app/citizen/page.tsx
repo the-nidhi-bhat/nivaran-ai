@@ -15,7 +15,7 @@ import {categoryName} from '@/lib/category-name';
 import {caseId, casePath, citizenRead, citizenWrite, type CitizenCase} from '@/lib/citizen-portal';
 import {geoKinds, incidentFields, resolveGeography, searchGeography, type GeographicSelection} from '@/lib/geography';
 import SaathiPanel from '@/components/citizen/SaathiPanel';
-import {deleteDraft, listDrafts, saveDraft, type OfflineDraft} from '@/lib/offline';
+import {deleteDraft, listDrafts, privateDraftText, saveDraft, type OfflineDraft} from '@/lib/offline';
 
 type Codes = Pick<CitizenCase,'district_code'|'subdistrict_code'|'locality_code'>;
 const idempotency = () => ({request_id:crypto.randomUUID(),request_secret:crypto.randomUUID()});
@@ -36,9 +36,10 @@ async function restoreLocation(value: Codes, signal: AbortSignal) {
 }
 
 function Report({token,expire,userId}:{token:string;expire:()=>void;userId:number}) {
-  const {t,locale,date,easyMode,setEasyMode} = useCitizenPortalCopy();
+  const {t,locale,date,easyMode} = useCitizenPortalCopy();
   const c = citizenText(locale);
-  const selectedDraft = useSearchParams().get('draft')?.toUpperCase() ?? '';
+  const languageIndex = langIndex[locale];
+  const selectedDraft = useSearchParams()?.get('draft')?.toUpperCase() ?? '';
   const [stage,setStage] = useState<'input'|'review'|'confirm'|'receipt'>('input');
   const [description,setDescription] = useState('');
   const [original,setOriginal] = useState('');
@@ -53,6 +54,7 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
   const [advice,setAdvice] = useState<IntakeDraftResponse>();
+  const facts = advice?.structured_extraction?.extracted_facts;
   const [answer,setAnswer] = useState('');
   const [analysis,setAnalysis] = useState(false);
   const [advisorConsent,setAdvisorConsent] = useState(false);
@@ -76,8 +78,8 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
   const heading = useRef<HTMLHeadingElement>(null);
   const categories = useResource(useCallback((signal:AbortSignal)=>readCategories(signal),[categoryRetry]));
   const chosen = categories?.data?.find(item=>item.category_id===category);
-  const protectedCase = Boolean(chosen?.sensitive || chosen?.identity_hiding);
   const broad = landmark.trim() || locationText(location).slice(0,120);
+  const protectedCase = Boolean(chosen?.sensitive || chosen?.identity_hiding || privateDraftText(description,broad));
   const canonical = {...savedCodes,...incidentFields(location)};
   const valid = description.trim().length>=12 && Boolean(chosen) && broad.length>=2;
   const statusLabel = (status:string) => stages[status]?.[langIndex[locale]] ?? status;
@@ -168,7 +170,13 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
         error instanceof Error && error.name==='AbortError'?'cancelled':'intakeFailed'));
     } finally {analysisAbort.current=undefined;setAnalysis(false);}
   }
+  const invalidFile = evidence && (!evidence.size || evidence.size>2*1024*1024 ||
+    !['image/png','image/jpeg','application/pdf','audio/wav','audio/x-wav'].includes(evidence.type));
+  const fileHelp = ['Choose a non-empty PNG, JPEG, PDF or WAV file up to 2 MiB.',
+    'PNG, JPEG, PDF या WAV फ़ाइल चुनें। फ़ाइल खाली या 2 MiB से बड़ी नहीं होनी चाहिए।',
+    'रिकामी नसलेली 2 MiB पर्यंतची PNG, JPEG, PDF किंवा WAV फाइल निवडा.'][languageIndex];
   function review() {
+    if (invalidFile) {setError(fileHelp);return;}
     if (!valid) {
       setError(c(description.trim().length<12?'needDescription':!chosen?'needCategory':'needLocation'));
       return;
@@ -258,15 +266,17 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
     <header className="citizen-heading"><h1 ref={heading} tabIndex={-1}>{title}</h1><p>{c('demo')}</p></header>
     {!online && <Alert>{c('offline')}</Alert>}
     {error && <Alert error>{error}</Alert>}{notice && <Alert>{notice}</Alert>}
+    {!helperSent && !helperConsent && <ol className="filing-progress" aria-label={c('report')}>
+      {(['input','review','confirm','receipt'] as const).map((value,i)=>
+        <li key={value} aria-current={stage===value?'step':undefined} className={i<['input','review','confirm','receipt'].indexOf(stage)?'done':''}>
+          {i+1}. {[c('report'),c('review'),c('submit'),c('receipt')][i]}
+        </li>)}
+    </ol>}
     {stage==='input' && !helperSent && <>
       <Card title={easyMode ? c('question') : c('describe')} id="citizen-description">
-        <div className="citizen-actions">
-          <Button onClick={()=>setEasyMode(true)} aria-pressed={easyMode}>{t('Easy Mode')}</Button>
-          <Button onClick={()=>setEasyMode(false)} aria-pressed={!easyMode}>{t('Normal Mode')}</Button>
-        </div>
-        <form className="citizen-form" noValidate onSubmit={event=>{event.preventDefault();review();}}>
+        <form method="post" className="citizen-form" noValidate onSubmit={event=>{event.preventDefault();review();}}>
           <fieldset disabled={busy||analysis}>
-            <Field label={c('describe')}><textarea name="description" rows={easyMode?5:7} maxLength={4000} value={description} onChange={event=>{
+            <Field label={c('describe')}><textarea id="complaint-description" name="description" rows={easyMode?5:7} maxLength={4000} value={description} onChange={event=>{
               setDescription(event.target.value);setError('');
             }}/></Field>
             {easyMode && <p>{c('hint')} {c('example')}</p>}
@@ -276,7 +286,7 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
             </details>
             {!categories?.data ? categories?.error ? <Alert error>{t('Unavailable')} <Button onClick={()=>setCategoryRetry(n=>n+1)}>{t('Retry')}</Button></Alert> :
               <Skeleton label={t('Loading results…')}/> :
-              <Field label={c('intakeCategory')}><select value={category} onChange={event=>setCategory(event.target.value)}>
+              <Field label={c('intakeCategory')}><select id="complaint-category" value={category} onChange={event=>setCategory(event.target.value)}>
                 <option value="">{c('choose')}</option>{categories.data.filter(row=>!helperConsent || !(row.sensitive||row.identity_hiding))
                   .map(row=><option key={row.category_id} value={row.category_id}>{categoryName(row,locale)}</option>)}
               </select></Field>}
@@ -284,10 +294,12 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
             <GeographicSelector value={location} onChange={value=>{setLocation(value);setSavedCodes({});}} legend={t('Incident location')} showReferences={false}/>
             <p>{t('Select the incident location independently of your residence.')}</p>
             {!canonical.district_code && <p>{t('Without a verified district, the report may require human review before assignment.')}</p>}
-            <Field label={t('Incident landmark or description')}><input maxLength={120} value={landmark} onChange={event=>setLandmark(event.target.value)}/></Field>
+            <Field label={t('Incident landmark or description')}><input id="complaint-location" maxLength={120} value={landmark} onChange={event=>setLandmark(event.target.value)}/></Field>
             {!helperConsent && !uploaded && <Field label={t('Optional private evidence (PNG, JPEG, PDF or WAV)')}>
-              <input type="file" accept="image/png,image/jpeg,application/pdf,audio/wav" onChange={event=>setEvidence(event.target.files?.[0])}/>
+              <input type="file" aria-describedby="evidence-help" aria-invalid={!!invalidFile}
+                accept="image/png,image/jpeg,application/pdf,audio/wav,audio/x-wav" onChange={event=>{setEvidence(event.target.files?.[0]);setError('');}}/>
             </Field>}
+              {!helperConsent && !uploaded && <p id="evidence-help" role={invalidFile?'alert':undefined}>{fileHelp}</p>}
             <div className="citizen-actions"><Button type="submit" variant="primary">{c('proceed')}</Button>{helperConsent && <Button disabled={busy || description.trim().length<12 || !online} onClick={clarifyAssisted}>{t('Update assisted description')}</Button>}</div>
           </fieldset>
         </form>
@@ -314,8 +326,13 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
             <p>{advice.structured_extraction?.normalized_description}</p>
             {advice.category_suggestion?.category_id && <p>{c('intakeCategory')} · {advice.category_suggestion.category_id} {advice.category_suggestion.abstention_reason}</p>}
             {!!advice.open_questions?.length && <ul>{advice.open_questions.map((question,index)=><li key={index}>{question}</li>)}</ul>}
-            {!!advice.missing_fields?.length && <p>{c('intakeMissing')} · {advice.missing_fields.join(', ')}</p>}
-            {advice.structured_extraction?.urgency != null && <p>{t('Suggested urgency')} · {String(advice.structured_extraction.urgency)}</p>}
+            {Array.isArray(facts) && facts.length > 0 && !advice.structured_extraction?.is_protected &&
+              <p><strong>{['Check these details','इन विवरणों को जांचें','हे तपशील तपासा'][languageIndex]}</strong> · {facts.join(' · ')}</p>}
+            {!!advice.missing_fields?.length && <p>{c('intakeMissing')} · {advice.missing_fields.map(field =>
+              field === 'broad_location' ? ['Incident location','घटना का स्थान','घटनेचे ठिकाण'][languageIndex] :
+              field === 'category_id' ? c('intakeCategory') : field).join(', ')}</p>}
+            {advice.structured_extraction?.urgency === true &&
+              <p>{t('Suggested urgency')} · {['Urgent','तत्काल','तातडीचे'][languageIndex]}</p>}
             {advice.editable_draft && <div><Button onClick={()=>{
               if (!original) setOriginal(description);
               if (advice.editable_draft?.description) setDescription(advice.editable_draft.description);

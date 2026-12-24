@@ -96,13 +96,13 @@ export default function IncidentEvidenceCard({adminKey, grievanceId, cases = [],
   const canResolve = Boolean(record?.members.length && record.members.every(item => item.status === 'CLOSED'));
   return <div id="incident-evidence" className="operational-workspace">
     <Card title={t('Incident Evidence Card')} id="incident-evidence-heading">
-      <form className="operation-form" onSubmit={event => {event.preventDefault(); if (lookup.trim()) open(lookup.trim());}}>
+      <form method="post" className="operation-form" onSubmit={event => {event.preventDefault(); if (lookup.trim()) open(lookup.trim());}}>
         <Field label={t('Incident ID')}><input value={lookup} maxLength={64} onChange={event => setLookup(event.target.value)} required/></Field>
         <Button type="submit" disabled={busy || !lookup.trim()}>{t('Open incident')}</Button>
       </form>
       <details>
         <summary>{t('Create incident')}</summary>
-        <form className="operation-form" onSubmit={event => {
+        <form method="post" className="operation-form" onSubmit={event => {
           event.preventDefault();
           if (!rationale.trim()) return;
           const incidentId = newId.trim() || `INC-${crypto.randomUUID()}`;
@@ -126,7 +126,7 @@ export default function IncidentEvidenceCard({adminKey, grievanceId, cases = [],
           {t('Split member')}
         </Button> : undefined}/>
       {editable && <Card title={t('Incident coordination')} id="incident-actions">
-        <form className="operation-form" onSubmit={event => {
+        <form method="post" className="operation-form" onSubmit={event => {
           event.preventDefault();
           if (memberId) void run(() => addIncidentMember(id, memberId, adminKey), () => {setMember(''); refresh();});
         }}>
@@ -136,7 +136,7 @@ export default function IncidentEvidenceCard({adminKey, grievanceId, cases = [],
           </select></Field>
           <Button type="submit" disabled={busy || !memberId}>{t('Link grievance')}</Button>
         </form>
-        <form className="operation-form" onSubmit={event => {
+        <form method="post" className="operation-form" onSubmit={event => {
           event.preventDefault();
           if (reason.trim().length < 10 || (status === 'RESOLVED' && !canResolve)) return;
           void run(() => officerPost(`/api/incident-groups/${encodeURIComponent(id)}/status`, adminKey, {

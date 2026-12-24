@@ -88,16 +88,16 @@ def main() -> int:
         "email": "demo-citizen@example.test",
         "password": passwords["citizen"],
         "preferred_language": "en",
-        "district_code": "485",
-        "subdistrict_code": "4102",
-        "locality_code": "VILLAGE:544811",
+        "district_code": "NANDED-DEMO",
+        "subdistrict_code": "HADGAON-DEMO",
+        "locality_code": "VILLAGE:DEMO-001",
     })
     admin = provision_or_login(args.base_url, "/api/auth/bootstrap-admin", {
         "username": "demo-regional-admin",
         "email": "demo-admin@example.test",
         "password": passwords["regional_admin"],
         "preferred_language": "en",
-        "authorized_district_code": "485",
+        "authorized_district_code": "NANDED-DEMO",
         "delegated_roles": ["officer", "auditor"],
         "max_direct_staff": 20,
     }, extra_headers={"X-Auth-Bootstrap-Token": args.bootstrap_token})
@@ -108,14 +108,14 @@ def main() -> int:
         "password": passwords["officer"],
         "role": "officer",
         "department_assignment": "D002",
-        "authorized_district_code": "485",
+        "authorized_district_code": "NANDED-DEMO",
     }, token=admin_token)
     auditor = provision_or_login(args.base_url, "/api/auth/staff", {
         "username": "demo-auditor",
         "email": "demo-auditor@example.test",
         "password": passwords["auditor"],
         "role": "auditor",
-        "authorized_district_code": "485",
+        "authorized_district_code": "NANDED-DEMO",
     }, token=admin_token)
 
     print(json.dumps({

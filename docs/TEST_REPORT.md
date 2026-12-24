@@ -1,5 +1,9 @@
 # NIVARAN AI Fresh Regression Report
 
+[Current full-stack integration checks and reproduction steps](INTEGRATION_CANDIDATE.md)
+
+See the [December review](../reports/product-completion/closure/REVIEW.md) for the current route, interaction and acceptance evidence. Earlier results below describe their own checkpoints.
+
 ## Latest isolated four-portal acceptance — 9 December 2026
 
 Command: `.\scripts\run_v4_acceptance.ps1 -RestoreStandardRuntime`
@@ -379,3 +383,62 @@ curl http://127.0.0.1:8000/health
 ; API docs
 open http://127.0.0.1:8000/docs
 ```
+
+## Portal acceptance matrix, 15 December 2026
+
+[Control and API inventory](PORTAL_CONTROLS.tsv) lists source locations and route reachability. Regenerate from frontend with `node e2e/control-inventory.cjs`. The 20 routes reference 367 control declarations. Another 30 declarations belong to unlinked components. A mapped button may render many choices. A conditional control can be absent for a particular session. The inventory is static and does not assert that every declaration was activated.
+
+The table groups controls by browser scenario. See the run record for outcomes. Test names refer to frontend/e2e. The separate frontend/tests directory contains historical checks outside playwright.config.ts.
+
+| Route | Controls and behavior exercised | Scenario |
+| --- | --- | --- |
+| / | Portal cards, service links, skip link, menu, languages, Easy Mode, footer | accessibility, citizen-preview |
+| /about, /how-it-works, /help, /setu | Guide rendering, privacy and accessibility targets, responsive layout | accessibility, citizen-preview |
+| /login, /register | Staff and citizen entry, registration, credential handling, geographic search, paging, retry | phase1-account-geography, accessibility |
+| /account/recovery, /account/security | Recovery, password and session controls, revocation | phase1-account-geography |
+| /account/staff | Delegation and restricted access | phase1-account-geography |
+| /citizen | Incident location, editable advisory draft, clarification, server draft, explicit confirmation, delegated disclosure review, assisted consent, audio fallback | lifecycle, citizen-preview |
+| /citizen/dashboard | Account location, navigation, language, expiry | citizen-preview, accessibility |
+| /citizen/grievances, /citizen/notifications, /citizen/profile | Lists, notification and profile views, responsive rendering | citizen-phase2 |
+| /citizen/setu | Offline save, reconnect, synchronization, owner and replay checks, separate confirmation | citizen-phase2 |
+| /track | Receipt lookup, evidence download and denial, dispute, partial feedback, failed request and language change, corrective work, verified closure | lifecycle, citizen-phase2, citizen-preview |
+| /officer | Queue, claim, review, protected access, evidence, completion, related cases, alerts, escalation, logout | officer-v4/check.cjs, citizen-preview |
+| /admin | Scoped overview, grievances, assignments, staff, jurisdictions, departments, categories, policy, SLA, incidents, analytics, health, unauthorized users | regional-admin, lifecycle |
+| /auditor | Scoped register, Trust Trail, policy, ProofLock, evidence, review, SLA, incidents, denied mutations | auditor, lifecycle |
+
+All 53 distinct literal API paths or prefixes in the inventory matched a prefix of at least one of 107 paths in the local FastAPI OpenAPI schema. Prefix matching alone cannot establish methods, dynamic suffixes, schemas or authorization. The browser scenarios check these on exercised operations. Other conditional paths remain implemented but unverified. No payment, external delivery, live government records, background offline filing or independent certification is implied.
+
+### Run record
+
+Started at bd6e73d3a7688c1b68fe4ca5bb0f24de33d36267 on codex/portal-acceptance. The first build encountered an incomplete cached Next route manifest for /_not-found. Moving the generated .next folder aside and building cleanly produced 23 static pages. TypeScript passed with npm run typecheck. No backend, contract, schema or policy changes were required.
+
+* ./scripts/run_v4_acceptance.ps1, run-20261215-005704-a74efdd1, produced 17 passes and one failure. The new regional assertion incorrectly expected the citizen detail API to allow the admin. The API correctly returned 403. The separate officer validator passed workflow, intelligence, responsive and session checks.
+* ./scripts/run_v4_acceptance.ps1 -Suites lifecycle -ReuseBuild, run-20261215-010353-30e0d788, passed both tests after correcting the test. The denial is required, the scoped admin list must show CLOSED, and the auditor must open that receipt through Audit Explorer and verify its local chain.
+* Final distinct Chromium results were 18 passed, zero unresolved failures and zero skipped. The setup uses fresh FastAPI fixtures per suite. Test data, videos, logs and session files stay local. The suite deliberately interrupts feedback and transcription requests to test recovery. It uses synthetic audio and does not establish live microphone or transcription quality.
+* The landing page now preserves Verify Resolution in Easy Mode and links to the tracking introduction. Feedback recovery tracks a stable state instead of translated strings. English, Hindi and Marathi changes no longer unlock another response after a failed submission.
+* Axe reported no violations on the four desktop dashboard scans. Nine mobile public and account pages passed the serious and critical threshold. Public smoke checks also passed image, console, HTTP error and horizontal overflow assertions. This is sampled accessibility evidence. See [captures and dashboard results](demo-evidence/rc-20261215/).
+
+The 450 backend passes and nine skips belong to the supplied checkpoint and were not rerun. No independent evaluation or release decision is recorded here.
+
+## Resumed Windows verification on 15 December 2026
+
+The review resumed from 8caac2615f330ee27c7cdb3a4a9a81583efa6de9. The [69-row matrix](../reports/product-completion/acceptance-matrix.md) and [machine-readable copy](../reports/product-completion/acceptance-matrix.json) identify tested scope and gaps. The [control inventory](PORTAL_CONTROLS.tsv) has 21 routes and 548 source entries including API references. It is not a count of passed interactions.
+
+* Fresh full run under reports/acceptance-run/run-20261215-213752-37dd3575 passed 18 Playwright tests, zero failed and zero skipped. The separate officer runner passed too. The suite used synthetic fixtures on 3100/8124. All four dashboard axe results were empty. Public mobile checks reject serious and critical violations.
+* After the authentication layout, locale persistence, dashboard typography and reference scope updates, the production build generated 24 pages. Account and accessibility reruns passed 6/6 in run-20261215-214619-187b1692. The isolated expiry extension passed 2/2 in run-20261215-214927-70b85a82. These overlap the 18 tests above. Standalone TypeScript exited 0. No backend modifications.
+* In reports/product-completion, resume-local.log records real dashboard GETs, refresh, logout, wrong-role rejection and EN/HI/MR checks on the host. A subsequent repeated login received 429. The separate expiry checks revoke only fixture sessions and simulate the client expiry timestamp. No throttling rules changed.
+* civic-final.log records public keyboard navigation, history, local help, responsive checks and navigation timing. Four local development navigations took 1029–1745 ms in this sample. No production speed claim. interaction-verified.log covers loading, no results, successful retry, reduced motion and retained fields. Initial search checks used the fixture identifier on the host. The corrected check reads the actual district code from the selected option.
+* geography.json records parent checks across 36 regions with a subdistrict/locality sample in 35. geo-browser.log confirms the Chandigarh municipal path plus Andhra Pradesh and Goa village selection. The national route checks use the existing FastAPI geography router. No geographic database is bundled.
+* Remaining scope includes actual microphone transcription, full translation review, all control permutations and final visual approval. No independent evaluation or release decision.
+
+## Windows review, 16 December 2026
+
+The implementation checkpoint is 8c4502ea5c250c2358c90c5bd16cc141c50f4e55. The owner review remains open. The accepted backend did not change.
+
+The full rerun in reports/acceptance-run/run-20261216-041202-49410655 passed 19 Playwright tests without failures or skips and passed the separate officer workflow. The 19 tests covered two lifecycle, five account and geography, three citizen operations, three citizen preview, two regional, two auditor and two accessibility scenarios. Axe reported no violations in the sampled authenticated dashboards. No independent evaluation was performed. The earlier connection failure and later code changes are detailed in the [review](../reports/product-completion/enrich/REVIEW.md).
+
+The live Windows demo used real synthetic sign-ins for all four roles. The final route sweep checked 21 routes across three languages and three viewport widths. The [inventory](PORTAL_CONTROLS.tsv) identifies 426 control references and 125 API references. These are static counts. The [69-item acceptance matrix](../reports/product-completion/acceptance-matrix.md) distinguishes the verified exercises from outstanding combinations and manual review.
+
+No genuine speech transcription was observed. The configured API reports manual_text_fallback. Staff onboarding uses authorized provisioning. The Windows helper reads the existing local vault only. Reference geography does not grant nationwide operational access.
+
+The final Setu and officer changes were followed by a successful TypeScript check, production build, three citizen operations tests and the officer regression at four widths. These targeted checks in reports/acceptance-run/run-20261216-042841-1b26bf31 are separate from the 19-test count. The [evidence index](../reports/product-completion/enrich/evidence.json) records 368 reviewed PNG paths including repeated runs. All 69 requirements are mapped, with 61 verified, 3 partial and 5 unverified.

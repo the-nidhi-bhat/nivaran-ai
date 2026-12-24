@@ -15,7 +15,7 @@ export default function RecoveryPage() {
     <div className="v4-card account-stack">
       {done ? <Alert>{t('Password updated. Sign in with the new password.')}</Alert> : <>
         <p>{t('Enter a recovery code saved from your account. Staff also need authorization from their provisioning administrator.')}</p>
-        <form className="account-form" onSubmit={event => {
+        <form method="post" className="account-form" onSubmit={event => {
           event.preventDefault();
           const fields = new FormData(event.currentTarget);
           const password = String(fields.get('new_password'));

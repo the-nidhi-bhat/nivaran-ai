@@ -33,7 +33,7 @@ function ApproveCandidate({candidate, cases, token, onApproved, onExpired}: {
     members.every(item => !protectedCase(item) && item.status !== 'DRAFT' &&
       item.category_id === candidate.category_id && item.broad_location.trim().toLowerCase() === location.toLowerCase()));
   if (!eligible || !location) return <Alert>{t('Approval requires matching authorized category and locality.')}</Alert>;
-  return <form className="operation-form" onSubmit={event => {
+  return <form method="post" className="operation-form" onSubmit={event => {
     event.preventDefault();
     if (reason.trim().length < 10) return;
     void run(async () => {
@@ -54,13 +54,15 @@ export function RootCauseRadar({token, cases, onExpired, onChanged, onSelectCase
   const {t} = useOfficerCopy();
   const {result, retry} = useInsights(token, 0, onExpired);
   const [approved, setApproved] = useState<Record<string, string>>({});
-  const [incident, setIncident] = useState<string>();
+  // Reopen even when a manual search replaced the previously approved record.
+  const [incident, selectIncident] = useState<{id:string; revision:number}>();
+  const setIncident = (id:string) => selectIncident(previous => ({id, revision:(previous?.revision ?? 0) + 1}));
   const analysis = result?.data?.incident_analysis;
   const candidates = result?.data?.incident_candidates;
   return <div id="radar" className="operational-workspace">
     <Card title={t('Incident candidates')} id="radar-heading">
       <p>{t('Related grievances keep independent IDs, workflows, and citizen verification.')}</p>
-      {analysis?.analysis_mode && <Badge>{analysis.analysis_mode}</Badge>}
+      {analysis?.analysis_mode && <Badge>{t(analysis.analysis_mode)}</Badge>}
       {analysis?.semantic_available === false && <Alert>{t('Semantic grouping is unavailable. Manual incident coordination remains available.')}</Alert>}
       {analysis?.truncated && <Alert>{t('The server limited the cases considered in this analysis.')}</Alert>}
       {!candidates ? <IntelligenceState result={result} retry={retry}/> :
@@ -75,7 +77,7 @@ export function RootCauseRadar({token, cases, onExpired, onChanged, onSelectCase
         setApproved(previous => ({...previous, [candidate.candidate_id]: id})); setIncident(id); onChanged();
       }}/>}
     </div>)}
-    <IncidentEvidenceCard key={incident ?? 'manual'} initialIncident={incident} adminKey={token} grievanceId={grievanceId} cases={cases}
+    <IncidentEvidenceCard key={incident?.revision ?? 'manual'} initialIncident={incident?.id} adminKey={token} grievanceId={grievanceId} cases={cases}
       onSelectCase={onSelectCase} departmentName={departmentName} onExpired={onExpired} onChanged={onChanged}/>
   </div>;
 }

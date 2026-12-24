@@ -22,6 +22,23 @@ async function signIn(page: Page, username: string, password: string, path: stri
   await expect(page).toHaveURL(path);
 }
 
+test('login credentials stay out of the URL before client hydration', async ({browser}) => {
+  const context = await browser.newContext({
+    baseURL: process.env.E2E_BASE_URL || 'http://127.0.0.1:3100',
+    javaScriptEnabled: false,
+  });
+  const page = await context.newPage();
+  await page.goto('/login');
+  await page.getByLabel('Username or email').fill('test-user-identifier');
+  await page.getByLabel('Password', {exact: true}).fill('test-only-password');
+  const submission = page.waitForRequest(request => request.url().includes('/login'));
+  await page.getByRole('button', {name: 'Sign in', exact: true}).click();
+  const request = await submission;
+  expect(request.method()).toBe('POST');
+  expect(new URL(request.url()).search).toBe('');
+  await context.close();
+});
+
 test('citizen registration, recovery, session revocation and authorization', async ({page, context}) => {
   const citizen = credentials();
   const replacement = credentials().password;
@@ -172,4 +189,26 @@ test('responsive language switching, geography pagination, reset, retry and stal
   await expect(page.getByText('No locations found.').last()).toBeVisible();
   release();
   await expect(page.locator('.geo-search .geo-results')).toHaveCount(0);
+});
+
+test('local sample details create a real citizen and return to the requested filing form', async ({page}) => {
+  await page.goto('/citizen');
+  await page.locator('.citizen-entry a[href^="/register"]').click();
+  const fill = page.getByRole('button', {name:'Fill sample details'});
+  await fill.click();
+  const username=page.locator('input[name="username"]');
+  const identifier=await username.inputValue();
+  expect(identifier).toMatch(/^visitor-/);
+  await expect(page.locator('input[name="email"]')).toHaveValue(identifier+'@example.test');
+  await fill.click();
+  await expect(username).toHaveValue(identifier);
+  const password=randomBytes(24).toString('hex');
+  await page.getByLabel('New password',{exact:true}).fill(password);
+  await page.getByLabel('Confirm password',{exact:true}).fill(password);
+  const result=page.waitForResponse(r=>r.request().method()==='POST' && r.url().includes('/auth/register'));
+  await page.getByRole('button',{name:'Create account',exact:true}).click();
+  expect((await result).ok()).toBe(true);
+  await expect(page).toHaveURL('/citizen');
+  await expect(page.locator('textarea[name=description]')).toBeEditable();
+  await page.screenshot({path:test.info().outputPath('sample-citizen.png')});
 });

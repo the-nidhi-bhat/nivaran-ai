@@ -47,6 +47,9 @@ CREATE TABLE IF NOT EXISTS grievances (
   description_private TEXT NOT NULL,
   description_redacted TEXT NOT NULL,
   category_id TEXT NOT NULL REFERENCES categories(category_id),
+  effective_category_id TEXT REFERENCES categories(category_id),
+  protected_disclosure_review INTEGER NOT NULL DEFAULT 0
+    CHECK(protected_disclosure_review IN (0,1)),
   category_source TEXT NOT NULL,
   category_confidence REAL,
   broad_location TEXT NOT NULL,

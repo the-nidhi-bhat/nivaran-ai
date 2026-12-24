@@ -96,6 +96,13 @@ def write_openapi(destination: Path) -> None:
     output.write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def write_demo_geography(destination: Path) -> dict[str, object]:
+    sys.path.insert(0, str(ROOT / "backend"))
+    from app.demo_geography import build_demo_geography
+
+    return build_demo_geography(destination / "data" / "demo_geography.sqlite3")
+
+
 def write_package_readme(destination: Path) -> None:
     text = """# Standalone NIVARAN Backend Package
 
@@ -104,7 +111,6 @@ def write_package_readme(destination: Path) -> None:
 - Windows 10/11
 - Python 3.11
 - Synthetic Nanded CSVs in `data/`
-- Separately authorized read-only V2 geographic database
 
 ## Setup
 
@@ -115,7 +121,6 @@ python -m pip install -r backend\\requirements.txt
 $env:PYTHONPATH = "backend"
 $env:NIVARAN_DB_PATH = "nivaran.sqlite3"
 $env:NIVARAN_AUTH_BOOTSTRAP_TOKEN = "<random-value-at-least-32-characters>"
-$env:NATIONAL_DB_PATH = "C:\\approved\\path\\nivaran_geographic_handoff_v2.db"
 $env:NIVARAN_LLM_PROVIDER = "none"
 python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8001
 ```
@@ -126,10 +131,11 @@ python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8001
 
 ## Geographic asset
 
-Set `NATIONAL_DB_PATH` to the separately distributed read-only V2 database.
-Expected SHA-256: `C09502915EC2C572C2F6E56B374778CC9FC78090D23A6BBDA12FC5C7AFDF197E`
-Expected size: `408752128` bytes.
-This is geographic reference coverage, not nationwide government deployment.
+The package includes an offline, synthetic Nanded geography snapshot. It is
+for demonstrations and tests only; it is not official or nationwide coverage.
+To use a separately authorized operator dataset, set `NATIONAL_DB_PATH` to
+that read-only SQLite file. An invalid explicit override returns a configuration
+error and does not fall back to the demo snapshot.
 
 ## Verification
 
@@ -173,11 +179,13 @@ def main(argv: list[str] | None = None) -> int:
             shutil.copy2(source, destination / filename)
 
     prune(destination)
+    geography = write_demo_geography(destination)
     write_openapi(destination)
     write_package_readme(destination)
     print(json.dumps({
         "package": str(destination),
         "openapi": str(destination / "openapi.json"),
+        "demo_geography": geography,
     }, ensure_ascii=False))
     return 0
 

@@ -1,4 +1,4 @@
-"""Public administrative geography from the frozen Session 2 V2 snapshot."""
+"""Public administrative geography from a demo snapshot or operator override."""
 import os
 import sqlite3
 from contextlib import closing
@@ -7,21 +7,155 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from .demo_geography import DEFAULT_DEMO_PATH
+
 router = APIRouter(prefix="/geography", tags=["geography"])
-DEFAULT_PATH = (Path(__file__).resolve().parents[3] / "nivaran-ai-v4-preparation"
-                / "data/handoff/nivaran_geographic_handoff_v2.db")
+DEFAULT_PATH = DEFAULT_DEMO_PATH
+
+REQUIRED_COLUMNS = {
+    "regions": {"geo_id", "official_code", "iso_code", "active", "name_en", "name_local", "region_type"},
+    "districts": {"geo_id", "district_code", "region_ref", "active", "name_en", "name_local"},
+    "subdistricts": {"geo_id", "subdistrict_code", "district_ref", "active", "name_en", "name_local"},
+    "localities": {
+        "geo_id", "locality_code", "district_ref", "subdistrict_ref", "active",
+        "name_en", "name_local", "area_type",
+    },
+    "ulb_wards": {"ward_code", "locality_geo_id", "active"},
+    "pri_local_bodies": {"pri_code", "district_code", "parent_pri_code", "active"},
+    "gp_village_mappings": {"village_code", "pri_code"},
+    "pincode_mappings": {"pincode", "entity_type", "entity_code"},
+    "locality_district_mappings": {
+        "locality_geo_id", "district_geo_id", "quarantined", "active",
+    },
+    "geo_quarantine_registry": {
+        "entity_type", "entity_key", "quarantined", "routing_eligible",
+    },
+}
+
+LOCALITY_ROUTING_ELIGIBLE = """
+    EXISTS (
+        SELECT 1 FROM districts d
+        JOIN regions r ON r.geo_id=d.region_ref
+        WHERE d.geo_id=localities.district_ref AND d.active=1 AND r.active=1
+          AND NOT EXISTS (
+              SELECT 1 FROM geo_quarantine_registry q
+              WHERE q.entity_type='district'
+                AND q.entity_key IN (d.district_code, CAST(d.geo_id AS TEXT))
+                AND (q.quarantined=1 OR q.routing_eligible=0)
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM geo_quarantine_registry q
+              WHERE q.entity_type='region'
+                AND q.entity_key IN (r.official_code, r.iso_code, CAST(r.geo_id AS TEXT))
+                AND (q.quarantined=1 OR q.routing_eligible=0)
+          )
+    )
+    AND (
+        localities.subdistrict_ref IS NULL
+        OR EXISTS (
+            SELECT 1 FROM subdistricts s
+            WHERE s.geo_id=localities.subdistrict_ref AND s.active=1
+              AND NOT EXISTS (
+                  SELECT 1 FROM geo_quarantine_registry q
+                  WHERE q.entity_type='subdistrict'
+                    AND q.entity_key IN (s.subdistrict_code, CAST(s.geo_id AS TEXT))
+                    AND (q.quarantined=1 OR q.routing_eligible=0)
+              )
+        )
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM geo_quarantine_registry q
+        WHERE q.entity_type='locality'
+          AND q.entity_key IN (localities.locality_code, CAST(localities.geo_id AS TEXT))
+          AND (q.quarantined=1 OR q.routing_eligible=0)
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM locality_district_mappings m
+        WHERE m.locality_geo_id=localities.geo_id
+          AND m.district_geo_id=localities.district_ref
+          AND (m.quarantined=1 OR COALESCE(m.active, 0)!=1)
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM geo_quarantine_registry q
+        WHERE q.entity_type='locality_district_mapping'
+          AND q.entity_key LIKE CAST(localities.geo_id AS TEXT) || ':'
+                                  || CAST(localities.district_ref AS TEXT) || ':%'
+          AND (q.quarantined=1 OR q.routing_eligible=0)
+    )
+"""
+
+
+def _configured_path() -> tuple[Path, bool]:
+    if "NATIONAL_DB_PATH" in os.environ:
+        configured = os.environ["NATIONAL_DB_PATH"].strip()
+        if not configured:
+            raise ValueError("NATIONAL_DB_PATH is set but empty")
+        return Path(configured).expanduser(), True
+    return DEFAULT_PATH, False
+
+
+def _validate_schema(db: sqlite3.Connection) -> None:
+    available = {
+        row["name"]
+        for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
+    }
+    missing_tables = sorted(set(REQUIRED_COLUMNS) - available)
+    if missing_tables:
+        raise ValueError("Geography database is missing required tables")
+    for table, expected in REQUIRED_COLUMNS.items():
+        columns = {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}
+        if not expected.issubset(columns):
+            raise ValueError("Geography database has an incompatible schema")
+
+
+def ensure_demo_snapshot() -> None:
+    if "NATIONAL_DB_PATH" in os.environ or DEFAULT_PATH.exists():
+        return
+    from .demo_geography import build_demo_geography
+
+    build_demo_geography(DEFAULT_PATH)
+
+
+def geography_health() -> dict[str, object]:
+    try:
+        path, is_override = _configured_path()
+        with closing(sqlite3.connect(
+            path.resolve().as_uri() + "?mode=ro&immutable=1",
+            uri=True,
+            check_same_thread=False,
+        )) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA query_only=ON")
+            _validate_schema(db)
+        status = "connected"
+    except (OSError, sqlite3.DatabaseError, ValueError):
+        is_override = "NATIONAL_DB_PATH" in os.environ
+        status = "configuration_error" if is_override else "unavailable"
+    return {
+        "mode": "operator_override" if is_override else "synthetic_demo",
+        "scope": "operator_supplied" if is_override else "synthetic_nanded_district_demonstration",
+        "connection_status": status,
+        "read_only": True,
+        "required_table_count": len(REQUIRED_COLUMNS),
+    }
 
 
 def database():
-    path = Path(os.getenv("NATIONAL_DB_PATH") or DEFAULT_PATH)
     try:
+        path, _ = _configured_path()
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1",
                                      uri=True, check_same_thread=False)) as db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA query_only=ON")
+            _validate_schema(db)
             yield db
-    except (sqlite3.DatabaseError, OSError) as exc:
-        raise HTTPException(503, "Geographic reference database unavailable") from exc
+    except (sqlite3.DatabaseError, OSError, ValueError) as exc:
+        detail = (
+            "Geographic reference configuration is invalid"
+            if "NATIONAL_DB_PATH" in os.environ
+            else "Geographic reference database unavailable"
+        )
+        raise HTTPException(503, detail) from exc
 
 
 DB = Annotated[sqlite3.Connection, Depends(database)]
@@ -108,25 +242,33 @@ def district_subdistricts(district_code: str, db: DB, p: Paging):
 
 @router.get("/localities")
 def localities(db: DB, p: Paging):
-    return p.query(db, "localities", "localities", "active=1", order="name_en, geo_id")
+    return p.query(db, "localities", "localities",
+                   f"active=1 AND ({LOCALITY_ROUTING_ELIGIBLE})", order="name_en, geo_id")
 
 
 @router.get("/localities/{locality_code}")
 def locality(locality_code: str, db: DB):
-    return detail(db, "localities", "active=1 AND locality_code=?", (locality_code,))
+    return detail(
+        db, "localities",
+        f"active=1 AND locality_code=? AND ({LOCALITY_ROUTING_ELIGIBLE})",
+        (locality_code,),
+    )
 
 
 @router.get("/states/{state_code}/localities")
 def state_localities(state_code: str, db: DB, p: Paging):
     key = region(state_code, db)["geo_id"]
-    return p.query(db, "localities", "localities", """active=1 AND district_ref IN
-                   (SELECT geo_id FROM districts WHERE active=1 AND region_ref=?)""", (key,), "name_en, geo_id")
+    return p.query(db, "localities", "localities", f"""active=1 AND ({LOCALITY_ROUTING_ELIGIBLE})
+                   AND district_ref IN (SELECT geo_id FROM districts WHERE active=1 AND region_ref=?)""",
+                   (key,), "name_en, geo_id")
 
 
 @router.get("/subdistricts/{subdistrict_code}/localities")
 def taluk_localities(subdistrict_code: str, db: DB, p: Paging):
     key = subdistrict(subdistrict_code, db)["geo_id"]
-    return p.query(db, "localities", "localities", "active=1 AND subdistrict_ref=?", (key,), "name_en, geo_id")
+    return p.query(db, "localities", "localities",
+                   f"active=1 AND ({LOCALITY_ROUTING_ELIGIBLE}) AND subdistrict_ref=?",
+                   (key,), "name_en, geo_id")
 
 
 @router.get("/municipalities")
@@ -225,8 +367,13 @@ def candidates(db, p, term, entity, exact):
             continue
         match = "name_en=? COLLATE NOCASE OR name_local=? COLLATE NOCASE" if exact else (
             "instr(lower(name_en),lower(?))>0 OR instr(lower(name_local),lower(?))>0")
+        predicate = f"({match} OR {code}=? OR geo_id=?)"
+        if kind == "locality":
+            # SQLite CASE short-circuits. Run the correlated parent and
+            # quarantine checks only after the name/code matches.
+            predicate = f"CASE WHEN {predicate} THEN ({LOCALITY_ROUTING_ELIGIBLE}) ELSE 0 END"
         selects.append(f"SELECT '{kind}' AS entity_type, geo_id, {code} AS code, name_en, name_local "
-                       f"FROM {table} WHERE active=1 AND ({match} OR {code}=? OR geo_id=?)")
+                       f"FROM {table} WHERE active=1 AND {predicate}")
         params.extend((term, term, term, term))
     return p.query(db, "results", "(" + " UNION ALL ".join(selects) + ")", params=params,
                    order="name_en COLLATE NOCASE, entity_type, geo_id")
@@ -272,21 +419,22 @@ def validate_location(district_code: str, db: DB, locality_code: str | None = No
     result = {"district_code": district_code, "locality_code": locality_code, "valid": False,
               "operationally_authorized": False, "supporting_records": 0}
     try:
+        from .authorization import resolve_geographic_scope
+
+        resolve_geographic_scope(district_code=district_code, locality_code=locality_code)
         d = district(district_code, db)
         loc = locality(locality_code, db) if locality_code is not None else None
     except HTTPException as exc:
         if exc.status_code != 404:
-            raise
-        return {**result, "reason": "UNKNOWN_LOCATION"}
-    if loc:
-        rows = db.execute("""SELECT quarantined FROM locality_district_mappings
-                          WHERE active=1 AND locality_geo_id=? AND district_geo_id=?""",
-                          (loc["geo_id"], d["geo_id"])).fetchall()
-        quarantined = db.execute("""SELECT 1 FROM geo_quarantine_registry WHERE entity_type='locality'
-                                 AND entity_key=? AND quarantined=1""", (loc["locality_code"],)).fetchone()
-        if quarantined or any(r["quarantined"] for r in rows):
-            return {**result, "reason": "QUARANTINED"}
-        if loc["district_ref"] is None or (loc["district_ref"] != d["geo_id"] and not rows):
-            return {**result, "reason": "DISTRICT_UNRESOLVED_OR_MISMATCH"}
+            if exc.status_code != 422:
+                raise
+        detail_text = str(exc.detail).upper()
+        reason = (
+            "QUARANTINED" if "QUARANTINED" in detail_text else
+            "INACTIVE_GEOGRAPHIC_MAPPING" if "INACTIVE" in detail_text else
+            "UNKNOWN_LOCATION" if "UNKNOWN" in detail_text else
+            "DISTRICT_UNRESOLVED_OR_MISMATCH"
+        )
+        return {**result, "reason": reason}
     return {**result, "valid": True, "reason": "ADMINISTRATIVE_MATCH", "district_name": d["name_en"],
             "locality_name": loc["name_en"] if loc else "", "supporting_records": 2 if loc else 1}

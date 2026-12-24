@@ -1,5 +1,6 @@
 'use client';
 
+import {portalFetch} from '@/lib/api';
 import {useEffect, useRef, useState} from 'react';
 import {Check, CheckCheck, Circle, Clock, History, LockKeyhole, RotateCcw, Search, ShieldCheck} from 'lucide-react';
 import {API, ApiError, jsonRequest, request, type Department} from '@/lib/api';
@@ -42,7 +43,7 @@ export default function Track() {
   const [note,setNote] = useState('');
   const [reason,setReason] = useState<DisputeReason>('other');
   const [verified,setVerified] = useState(false);
-  const [notice,setNotice] = useState<string|null>(null);
+  const [notice,setNotice] = useState<'uncertain'|'stale'|{status:string}|null>(null);
   const [busy,setBusy] = useState<'lookup'|'feedback'|null>(null);
   const [online,setOnline] = useState(true);
   const locked = useRef(false);
@@ -108,7 +109,7 @@ export default function Track() {
     const account = getSessionToken();
     if (!account) return;
     try {
-      const response = await fetch(API + '/api/private-evidence/' + encodeURIComponent(file.evidence_id)
+      const response = await portalFetch(API + '/api/private-evidence/' + encodeURIComponent(file.evidence_id)
         + '/versions/' + file.version + '?download=true', {
         headers: {Authorization: 'Bearer ' + account}, cache: 'no-store', signal: AbortSignal.timeout(30000),
       });
@@ -126,7 +127,7 @@ export default function Track() {
     }
   }
   async function feedback() {
-    if (!data || !choice || locked.current || !online || notice===label('uncertain') || notice===label('stale') || !verified) return;
+    if (!data || !choice || locked.current || !online || refreshNeeded || !verified) return;
     if (choice !== 'resolved' && note.trim().length < 5) return;
     locked.current=true;
     setBusy('feedback');
@@ -152,12 +153,12 @@ export default function Track() {
       setNote('');
       setReason('other');
       setVerified(false);
-      setNotice(t('feedback') + ' ' + (stages[updated.status]?.[index] ?? label('unknown')));
+      setNotice({status:updated.status});
       try { setData(await loadCase(data.grievance_id)); }
-      catch { setNotice(label('stale')); }
+      catch { setNotice('stale'); }
     } catch (e) {
       if (e instanceof ApiError && e.status===403) clear();
-      else { setChoice(null); setVerified(false); setNotice(label('uncertain')); }
+      else { setChoice(null); setVerified(false); setNotice('uncertain'); }
       setError(errorPhrase(e));
     } finally { locked.current=false; setBusy(null); }
   }
@@ -167,7 +168,7 @@ export default function Track() {
   const completion = data?.audit?.filter(event=>event.action==='WORK_COMPLETED').at(-1);
   const awaiting = data?.status==='AWAITING_CITIZEN';
   const canRespond = data && ['ASSIGNED','HUMAN_REVIEW','AWAITING_CITIZEN','REOPENED','PARTIALLY_RESOLVED'].includes(data.status);
-  const refreshNeeded = notice===label('uncertain') || notice===label('stale');
+  const refreshNeeded = typeof notice === 'string';
   const contract = data?.resolution_contract;
   const workOrders = data?.work_orders ?? [];
   const latestWorkOrder = workOrders.at(-1);
@@ -175,10 +176,10 @@ export default function Track() {
   const explanationRequired = choice === 'partial' || choice === 'not_resolved';
   const sendReady = Boolean(choice) && verified && (!explanationRequired || note.trim().length >= 5);
 
-  return <main className={styles.page}>
-    <header className={styles.intro}><p className={styles.kicker}>NIVARAN / PROOFLOCK</p><h1>{t('track')}</h1><p>{portal('Verify or track using your account. Older unowned cases require their private tracking code.')}</p></header>
+  return <main className={`${styles.page} v4 public-page`} lang={locale}>
+    <header id="verification" tabIndex={-1} className={styles.intro}><p className={styles.kicker}>NIVARAN / PROOFLOCK</p><h1>{t('track')}</h1><p>{portal('Verify or track using your account. Older unowned cases require their private tracking code.')}</p></header>
     <section className={styles.panel} aria-label={t('track')}>
-      <form onSubmit={event=>{event.preventDefault();void load();}}>
+      <form method="post" onSubmit={event=>{event.preventDefault();void load();}}>
         <fieldset disabled={!!busy} className={track.lookup}>
           <label className={styles.field}>{t('ref')}<input autoCapitalize="characters" spellCheck={false} autoComplete="off" value={id} aria-invalid={fieldError==='invalidRef'} onChange={e=>{clear();setId(e.target.value);}} placeholder="NIV-..."/></label>
           <label className={styles.field}><span><LockKeyhole size={16} aria-hidden="true"/> {t('token')}{signedIn ? ' ('+portal('Optional for an account case')+')' : ''}</span><input type="password" autoComplete="off" value={token} aria-invalid={fieldError==='noToken'} onChange={e=>{clear();setToken(e.target.value);}}/></label>
@@ -233,7 +234,7 @@ export default function Track() {
           </> : <p>{portal('Resolution requirements are not available for this case.')}</p>}
         </section>
 
-        {notice && <p role="status" className={styles.note}>{notice}</p>}
+        {notice && <p role="status" className={styles.note}>{typeof notice === 'string' ? label(notice) : t('feedback') + ' ' + (stages[notice.status]?.[index] ?? label('unknown'))}</p>}
         {data && error && <p role="alert" className={styles.error}>{t(error)}</p>}
         {refreshNeeded && <button disabled={!!busy||!online} onClick={load}>{label('refresh')}</button>}
         {canRespond && !refreshNeeded && <section className={track.verdict} aria-label={t('outcome')}>

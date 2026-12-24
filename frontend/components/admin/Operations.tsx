@@ -12,9 +12,10 @@ import {useAdminCopy} from './copy';
 import {useCaseSet} from './Overview';
 
 function useOperationContext() {
+  const {t}=useAdminCopy();
   const {token, user, expire, refresh, openCase} = useAdmin();
   const directory = useAdminData<Directory>('/api/admin/departments');
-  const names = new Map(directory.result?.data?.departments.map(item => [item.department_id, item.department_name]));
+  const names = new Map(directory.result?.data?.departments.map(item => [item.department_id, t(item.department_name)]));
   return {token, user: {...user, department_assignment: null}, onExpired: expire, onChanged: refresh, onSelectCase: openCase,
     departmentName: (id?: string | null) => id ? names.get(id) ?? id : '—'};
 }
@@ -25,7 +26,8 @@ export function Incidents() {
   const ctx = useOperationContext();
   const records = useAdminData<{incidents: Incident[]}>('/api/admin/incidents');
   const cases = useCaseSet();
-  const [selected, setSelected] = useState<string>();
+  // A manual lookup can change the card without changing the selected table row.
+  const [selected, setSelected] = useState<{id:string; revision:number}>();
   return <>
     <Card title={t('Recorded regional incidents')} id="regional-incidents">
       <Data source={records}>{data => <Records title="Recorded regional incidents" headers={['Incident ID', 'Status', 'Grouping rationale', 'Members', 'Created', 'Action']}
@@ -33,13 +35,13 @@ export function Incidents() {
           item.incident_id, <Badge>{t(item.status)}</Badge>,
           item.rationale === '[PROTECTED_INCIDENT_RATIONALE_WITHHELD]' ? t('Withheld') : safeOperationalNote(item.rationale),
           item.grievance_ids.join(', '), date(item.created_at),
-          <Button onClick={() => setSelected(item.incident_id)}>{t('Open incident')}</Button>,
+          <Button onClick={() => setSelected(previous => ({id:item.incident_id, revision:(previous?.revision ?? 0) + 1}))}>{t('Open incident')}</Button>,
         ]}))}/>}</Data>
       {selected && <Button onClick={() => setSelected(undefined)}>{t('Show incident candidates')}</Button>}
     </Card>
     <Data source={cases}>{rows => {
       const converted = rows.map(forOfficer);
-      return selected ? <IncidentEvidenceCard key={selected} adminKey={ctx.token} initialIncident={selected} cases={converted}
+      return selected ? <IncidentEvidenceCard key={selected.revision} adminKey={ctx.token} initialIncident={selected.id} cases={converted}
         onChanged={ctx.onChanged} onExpired={ctx.onExpired} onSelectCase={ctx.onSelectCase} departmentName={ctx.departmentName}/> :
         <RootCauseRadar {...ctx} cases={converted}/>;
     }}</Data>

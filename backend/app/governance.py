@@ -407,10 +407,11 @@ def regional_admin_grievances(
             if needle in str(row["grievance_id"]).casefold()
             or needle in str(row["category_id"]).casefold()
             or needle in str(row["status"]).casefold()
-            or needle in str(row["broad_location"]).casefold()
             or (
                 not row["sensitive"] and not row["identity_hiding"]
-                and needle in str(row["description_redacted"]).casefold()
+                and not row["protected_disclosure_review"]
+                and (needle in str(row["description_redacted"]).casefold()
+                     or needle in str(row["broad_location"]).casefold())
             )
         ]
     cases.sort(key=lambda row: row["created_at"] or "", reverse=True)
@@ -418,14 +419,17 @@ def regional_admin_grievances(
     page_rows = cases[(page - 1) * limit:page * limit]
     result = []
     for row in page_rows:
-        protected = bool(row["sensitive"] or row["identity_hiding"])
+        protected = bool(
+            row["sensitive"] or row["identity_hiding"]
+            or row["protected_disclosure_review"]
+        )
         result.append(
             {
                 "grievance_id": row["grievance_id"],
                 "category_id": row["category_id"],
                 "department_id": row["department_id"],
                 "status": row["status"],
-                "broad_location": row["broad_location"],
+                "broad_location": "[PROTECTED]" if protected else row["broad_location"],
                 "description_redacted": (
                     "[IDENTITY-PROTECTED]" if row["identity_hiding"]
                     else "[PROTECTED]" if protected
@@ -433,6 +437,7 @@ def regional_admin_grievances(
                 ),
                 "sensitive": bool(row["sensitive"]),
                 "identity_hiding": bool(row["identity_hiding"]),
+                "protected_disclosure_review": bool(row["protected_disclosure_review"]),
                 "due_at": row["due_at"],
                 "created_at": row["created_at"],
             }
@@ -886,6 +891,7 @@ def regional_admin_incidents(request: Request, actor: Actor = Depends(get_actor)
                 protected_member = any(
                     allowed_cases[member_id]["sensitive"]
                     or allowed_cases[member_id]["identity_hiding"]
+                    or allowed_cases[member_id]["protected_disclosure_review"]
                     for member_id in member_ids
                 )
                 results.append(
@@ -1027,7 +1033,10 @@ def auditor_audit(
             actor_label = "STAFF" if role != "citizen" else "CITIZEN"
         else:
             actor_label = actor_value
-        protected = bool(case["sensitive"] or case["identity_hiding"])
+        protected = bool(
+            case["sensitive"] or case["identity_hiding"]
+            or case["protected_disclosure_review"]
+        )
         events.append(
             {
                 **row,

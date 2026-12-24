@@ -185,14 +185,15 @@ def intake_node(state: ComplaintState) -> Dict[str, Any]:
     """Node 1: M2 IntakeService + optional LLM advisory (advisory only, never authoritative)."""
     intake = IntakeInput(
         raw_description=state["raw_description"],
+        clarification=state.get("citizen_clarification_response", ""),
         language_hints=state.get("language", "en"),
     )
     draft = IntakeService(k=3).build_structured_draft(intake)
 
     llm_advisory: Dict[str, Any] = {"mode": "disabled", "real_call": False}
     try:
-        from app.llm import get_llm_adapter
-        adapter = get_llm_adapter()
+        from app.llm import AdvisoryProvider, get_llm_adapter
+        adapter: AdvisoryProvider = get_llm_adapter()
         llm_result = adapter.analyze_grievance(
             state["raw_description"],
             language=state.get("language", "en"),
@@ -208,6 +209,9 @@ def intake_node(state: ComplaintState) -> Dict[str, Any]:
             "error": llm_result.error,
             "category_output_status": llm_result.category_output_status,
         }
+        trace("structured_validation", {"component":"intake", "real_call":llm_result.real_call,
+              "tool_status": "accepted" if llm_result.ok and llm_result.structured else "fallback",
+              "latency_ms":llm_result.latency_ms})
         if llm_result.ok and llm_result.structured:
             s = llm_result.structured
             if s.get("summary") and not draft.get("llm_summary"):
@@ -327,13 +331,16 @@ def policy_gate_node(state: ComplaintState) -> Dict[str, Any]:
         protected = bool(
             snapshot["sensitive"]
             or snapshot["identity_hiding"]
-            or not snapshot["auto_resolution_allowed"]
+            or persisted.get("protected_disclosure_review", False)
         )
         human_review = persisted["status"] == "HUMAN_REVIEW" or protected
         route = "human_review" if human_review else "eligible"
         return {
             "candidate_category_id": persisted["category_id"],
-            "effective_category_id": persisted["category_id"],
+            "effective_category_id": persisted.get(
+                "effective_category_id",
+                snapshot.get("category_id", persisted["category_id"]),
+            ),
             "policy_confidence": 1.0,
             "policy_snapshot": snapshot,
             "is_protected": protected,
@@ -382,9 +389,7 @@ def policy_gate_node(state: ComplaintState) -> Dict[str, Any]:
     identity_hiding = bool(flags.get("identity_hiding", False))
     auto_resolution_allowed = bool(flags.get("auto_resolution_allowed", False))
 
-    is_protected = (
-        sensitive or identity_hiding or not auto_resolution_allowed or meaning_protected
-    )
+    is_protected = sensitive or identity_hiding or meaning_protected
 
     policy = CategoryPolicy(
         category_id=effective or "UNKNOWN",
@@ -394,10 +399,7 @@ def policy_gate_node(state: ComplaintState) -> Dict[str, Any]:
     )
     decision = requires_human_review(policy, policy_confidence)
 
-    # Enforce human review whenever protection was found by meaning or the
-    # category disallows auto-resolution, regardless of what the ranker said.
-    # (Guards the latent gap where policy.py ignores auto_resolution_allowed.)
-    force_review = meaning_protected or (bool(effective) and not auto_resolution_allowed)
+    force_review = meaning_protected
 
     if force_review or decision.human_review or not decision.allowed:
         route = "human_review"
@@ -561,12 +563,14 @@ def audit_node(state: ComplaintState) -> Dict[str, Any]:
         identity_hiding=bool(flags.get("identity_hiding", False)),
         auto_resolution_allowed=bool(flags.get("auto_resolution_allowed", False)),
     )
-    # No completion evidence exists at filing time → auto-close must be denied.
+    # This graph observes the transaction but cannot accept a citizen verdict.
+    simulated = state.get("action_result", {}).get("status") == "AWAITING_CITIZEN"
     # Use deterministic policy_confidence, never raw E5 cosine.
     close_decision = evaluate_auto_close(
         policy,
         ClosureEvidence(
-            work_order_completed=False,
+            work_order_completed=simulated,
+            simulated_routing_verified=simulated,
             officer_completion_verified=False,
             citizen_confirmed_fixed=False,
         ),
@@ -718,7 +722,14 @@ def run_graph(
         }
         if (
             not required.issubset(confirmed_operation)
-            or confirmed_operation["status"] not in {"ASSIGNED", "HUMAN_REVIEW"}
+            or (confirmed_operation["status"] not in {"ASSIGNED", "HUMAN_REVIEW"}
+                and not (confirmed_operation["status"] == "AWAITING_CITIZEN"
+                         and confirmed_operation.get("simulated_service") == "SIMULATED_ROUTING_VERIFIED"
+                         and confirmed_operation["work_order_created"] is True
+                         and confirmed_operation.get("protected_disclosure_review") is False
+                         and confirmed_operation["policy_snapshot"].get("auto_resolution_allowed") is True
+                         and confirmed_operation["policy_snapshot"].get("sensitive") is False
+                         and confirmed_operation["policy_snapshot"].get("identity_hiding") is False))
             or not policy_fields.issubset(confirmed_operation["policy_snapshot"])
         ):
             raise WorkflowConflict("Verified confirmation result is incomplete")

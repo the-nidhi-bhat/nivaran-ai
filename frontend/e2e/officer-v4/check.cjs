@@ -63,21 +63,32 @@ async function operations(browser, desktop, bearer) {
   await expect(desktop.locator('section[aria-labelledby="operational-grievance"]')).toContainText(fixture.evidenceCase);
   await expect(desktop.getByText('AI advisory has no workflow authority.')).toBeVisible();
   await capture(desktop, 'case-workbench.png');
-  await section(desktop, 'Policy Decision Certificate');
-  await expect(desktop.locator('section[aria-labelledby="policy-certificate-record"]')).toContainText('Policy version');
+  await desktop.locator('section[aria-labelledby="operational-grievance"]').getByRole('button',{name:'Policy Decision Certificate'}).click();
+  await expect(desktop.locator('section[aria-labelledby="policy-certificate-record"]')).toContainText('Policy version',{timeout:20000});
   await expect(desktop.locator('section[aria-labelledby="policy-certificate-record"]')).toContainText(fixture.evidenceCase);
   await capture(desktop, 'policy-certificate.png');
   await apiCall(bearer, workbench(fixture.protectedCase), undefined, 403);
   await apiCall(bearer, '/api/trust/cases/' + fixture.outsideCase, undefined, 403);
 
   await section(desktop, 'ProofLock 2.0');
+  const outage='**/api/officer/grievances/*/workbench';
+  await desktop.route(outage,r=>r.abort());
   await pick(desktop, fixture.closedCase);
+  const previewRetry=desktop.locator('.command-preview-panel').getByRole('button',{name:'Retry'});
+  await expect(previewRetry).toBeVisible({timeout:15000});
+  await desktop.unroute(outage);
+  await previewRetry.click();
   await expect(desktop.locator('section[aria-labelledby="prooflock-status"]')).toContainText('Citizen-verified resolution');
   await capture(desktop, 'prooflock.png');
+  await desktop.route(outage,r=>r.abort());
   await pick(desktop, fixture.disputedCase);
+  const detailRetry=desktop.locator('.operational-workspace').getByRole('button',{name:'Retry'}).first();
+  await expect(detailRetry).toBeVisible({timeout:15000});
+  await desktop.unroute(outage);
+  await detailRetry.click();
   await expect(desktop.locator('section[aria-labelledby="prooflock-status"]')).toContainText('Disputed resolution');
   await expect(desktop.getByRole('button', {name: 'Record completion assertion'})).toHaveCount(0);
-  await section(desktop, 'Human review');
+  await desktop.locator('section[aria-labelledby="prooflock-status"]').getByRole('button',{name:'Human review'}).click();
   for (const [choice, event] of [['reject', 'REVIEW_REJECTED'], ['escalate', 'REVIEW_ESCALATED'], ['approve', 'REVIEW_APPROVED']]) {
     await desktop.getByRole('combobox', {name: 'Human decision', exact: true}).selectOption(choice);
     await expect(desktop.getByRole('button', {name: 'Record human decision'})).toBeDisabled();
@@ -91,6 +102,12 @@ async function operations(browser, desktop, bearer) {
   assert.equal(reviewed.work_orders.length, 2);
   await section(desktop, 'Work Orders');
   await expect(desktop.getByText('Corrective work order', {exact: true})).toBeVisible();
+  const orderButtons=desktop.getByRole('list',{name:'Select work order'}).getByRole('button');
+  await expect(orderButtons).toHaveCount(2);
+  await orderButtons.nth(1).click();
+  await expect(orderButtons.nth(1)).toHaveAttribute('aria-pressed','true');
+  await orderButtons.first().click();
+  await expect(orderButtons.first()).toHaveAttribute('aria-pressed','true');
   await choose(desktop, 'Claim work order');
   await acknowledged(desktop);
   await expect(desktop.getByRole('button', {name: 'Claim work order', exact: true})).toHaveCount(0);

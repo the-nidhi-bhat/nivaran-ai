@@ -1,180 +1,192 @@
-<p align="center">
-  <img src="docs/assets/nivaran-banner.svg" alt="NIVARAN AI — From Complaint to Verified Resolution. CLOSED is not RESOLVED." width="100%">
-</p>
+# NIVARAN AI
 
-<p align="center">
-  <strong>From Complaint to Verified Resolution.</strong><br>
-  <strong>CLOSED ≠ RESOLVED</strong>
-</p>
+**A repair claim should give the citizen a decision, not just a notification.**
 
-<p align="center"><strong>Team VOX4RA · HackFusion 4</strong></p>
+Team VOX4RA · HackFusion 4 · English · हिन्दी · मराठी
 
-<p align="center">
-  <a href="https://github.com/the-nidhi-bhat/nivaran-ai/actions/workflows/tests.yml"><img src="https://github.com/the-nidhi-bhat/nivaran-ai/actions/workflows/tests.yml/badge.svg?branch=main" alt="Backend CI"></a>
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white" alt="Python 3.11 and 3.12"></a>
-  <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-API-6B4EFF?logo=fastapi&logoColor=white" alt="FastAPI"></a>
-  <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-Web-111827?logo=next.js&logoColor=white" alt="Next.js"></a>
-  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.x-7C3AED?logo=typescript&logoColor=white" alt="TypeScript"></a>
-</p>
+[Try it locally](#run-locally) · [Follow one grievance](#a-four-minute-demonstration) · [Check the evidence](#verification) · [Read the API contract](docs/API_CONTRACT.md)
 
-NIVARAN AI is a human-centered grievance workflow prototype designed to make the path from citizen report to verified outcome accountable. Citizens retain control of submission and can confirm or dispute eligible outcomes; officers record work, while deterministic policy and human review govern sensitive decisions.
+## Closed ≠ Resolved
 
-## The principle
+A school’s public tap has been dry since Tuesday. An officer reports a repair. The next morning, there is still no water. If the ticket disappears at the first completion claim, the person who knows the repair failed has to start again.
 
-An officer's completion report is an assertion—not proof of resolution. **CLOSED ≠ RESOLVED**: eligible cases close only after citizen confirmation.
+NIVARAN keeps that report attached to the **same grievance ID**. The citizen can inspect the evidence, dispute the claim and review the corrective work. An auditor can later trace why the case changed state and who was authorized to change it.
 
-## Four roles. One accountable workflow.
+This is an independent public-service prototype. The demonstration uses synthetic Nanded records. Geographic reference coverage does not imply a government partnership, live agency assignment or field deployment.
 
-| Role | Responsibility |
-|---|---|
-| **Citizen** | Prepare and confirm a grievance; track, verify, or dispute its progress. |
-| **Officer** | Work authorized cases and record completion evidence. |
-| **Regional Administrator** | Oversee authorized operations within delegated jurisdiction. |
-| **Auditor** | Review scoped records through read-only views. |
+## Who can do what?
 
-Authorization and policy are enforced by the server, not by the interface.
+| Portal | What the person does | Where authority stops |
+|---|---|---|
+| Citizen · `/citizen/dashboard` | Prepare a report, confirm submission, track work and accept or challenge a repair | Access is limited to authorized records. A saved draft is not a submission. |
+| Officer · `/officer` | Work the assigned queue, record actions and supply evidence | Assignment and jurisdiction checks apply. A completion claim cannot substitute for citizen verification. |
+| Regional administrator · `/admin` | Oversee scoped cases, manage staff, review disputes and authorize corrective work | Review privileges depend on scope and delegation. Protected information stays masked. |
+| Auditor · `/auditor` | Inspect authorized decisions, policy reasons and history | Read-only access grants no power to change a grievance. |
 
-## Eight core innovations
-
-1. **ProofLock** — citizen verification and corrective work preserve the grievance history.
-2. **Policy Gate** — deterministic rules control category eligibility, protected-case handling, and routing.
-3. **Setu** — local drafts can continue across connectivity gaps; a draft is not a submission.
-4. **Saathi** — consent-based help prepares routine drafts while the citizen controls final wording and submission.
-5. **Trust Trail** — structured events make workflow changes inspectable.
-6. **Case Memory** — filtered retrieval provides advisory evidence, never authority to act.
-7. **RootCause Radar** — reviewable signals suggest related cases without merging complaints.
-8. **SLA Rescue** — explainable due-date rules surface operational warnings.
-
-## System architecture
-
-```mermaid
-flowchart TB
-  Roles["Citizen · Officer · Regional administrator · Auditor"] --> Web["Next.js portals"]
-  Web --> API["FastAPI API boundary"]
-  API --> Auth["Authentication · role · ownership · jurisdiction"]
-  Auth --> Core["Application services<br/>Deterministic Policy Gate · ProofLock<br/>Filtered Case Memory · audit events"]
-  Core --> DB[("SQLite")]
-  Model["Optional local model"] -. "advisory only" .-> Advisory["Unvalidated suggestion"]
-  Advisory -. "draft assistance only" .-> Web
-  Core -. "optional sanitized private export" .-> Langfuse["Langfuse"]
-```
-
-### ProofLock lifecycle
-
-```mermaid
-stateDiagram-v2
-  [*] --> DRAFT: server draft created
-  DRAFT --> ASSIGNED: citizen confirms and policy allows
-  DRAFT --> HUMAN_REVIEW: protected or unresolved scope
-  ASSIGNED --> AWAITING_CITIZEN: officer completion assertion
-  AWAITING_CITIZEN --> CLOSED: eligible case and citizen confirms
-  AWAITING_CITIZEN --> REOPENED: citizen disputes
-  AWAITING_CITIZEN --> PARTIALLY_RESOLVED: citizen reports partial outcome
-  REOPENED --> ASSIGNED: authorized corrective work
-  PARTIALLY_RESOLVED --> ASSIGNED: authorized corrective work
-  HUMAN_REVIEW --> ASSIGNED: authorized human review permits routing
-```
-
-### Agentic AI workflow
+### From first report to verified repair
 
 ```mermaid
 flowchart TD
-  Input["Citizen describes an issue"] --> Intake["FastAPI intake"]
-  Intake --> Graph["LangGraph orchestration"]
-  Graph --> Classifier["Deterministic classifier"]
-  Graph -. "optional local model" .-> Model["Unvalidated advisory suggestion"]
-  Classifier --> Draft["Citizen reviews an editable draft"]
-  Model -. "advisory text only" .-> Draft
-  Draft --> Confirm["Citizen confirms submission"]
-  Confirm --> Gate["Category Master and deterministic Policy Gate"]
-  Gate --> Decision{"Policy outcome"}
-  Decision -->|"Eligible routine case"| Route["Authorized assignment"]
-  Decision -->|"Protected or uncertain"| Human["Human review or safe abstention"]
-  Route --> Work["Officer records work"]
-  Work --> Verify["Citizen verifies outcome"]
-  Verify -->|"Confirmed"| Closed["CLOSED"]
-  Verify -->|"Disputed or partial"| Corrective["Corrective workflow"]
-  Corrective --> Route
+  D[Server draft] --> C{Citizen confirms?}
+  C -->|Edit| D
+  C -->|Yes| P{Policy and routing checks}
+  P -->|Needs review| H[Authorized human review]
+  H -->|Work authorized| W[Assigned work order]
+  P -->|Routine and eligible| W
+  W --> E[Officer records completion and evidence]
+  E --> V{Citizen reviews latest claim}
+  V -->|Unresolved or partial| R[Reopened with dispute]
+  R --> A[Review and authorize corrective work]
+  A --> W
+  V -->|Fixed| G{Closure policy}
+  G -->|Eligible| F[Closed with verification]
+  G -->|Protected| S[Authorized final review]
+  S -->|Approved| F
 ```
 
-Model output is advisory; it cannot set authoritative categories, route work, clear human review, or close a case. Deterministic classification, the Policy Gate, human review, and citizen confirmation remain in control. See the [AI architecture](docs/AI_ARCHITECTURE.md) and [security and trust model](docs/SECURITY_AND_TRUST.md) for implementation boundaries.
+**AI understands and recommends. Policy authorizes. Humans supervise. Citizens verify.**
 
-## Technology
+- **ProofLock** connects feedback to the relevant work order. A rejected claim stays in the history when a new order is issued. Silence does not establish that the problem was fixed.
+- **Policy Gate** applies Category Master rules for sensitivity, identity protection, department routing, deadlines and closure eligibility. A model suggestion cannot overrule those rules.
+- **Trust Trail** exposes the recorded actions and reasons available to the viewer. Chain checks help identify inconsistent history. They cannot prove a physical repair happened.
+- **Setu** keeps offline drafts in the browser. Retrying synchronization uses a stable operation identifier. A server receipt and a separate confirmation distinguish a filed grievance from a local copy.
+- **Saathi** supports consent-based assisted preparation. The citizen retains control of the draft and submission.
+- **Multilingual access** includes a language switch, Easy Mode and editable voice input. Speech is experimental. Check names, dates and negation against the recording, or type directly.
 
-**Frontend:** Next.js 15, React, TypeScript
+## Architecture
 
-**Backend:** Python, FastAPI, SQLite
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI[Next.js and React portals]
+    UI <--> IDB[(IndexedDB draft queue)]
+  end
+  subgraph API[FastAPI application]
+    Auth[Session and scope checks]
+    Flow[Grievance and work-order handlers]
+    Policy[Category Master and policy checks]
+    AI[Optional classification, retrieval and speech]
+    Auth --> Flow
+    Flow <--> Policy
+    Flow <--> AI
+  end
+  UI -->|HTTP requests| Auth
+  Flow <--> DB[(SQLite cases, accounts and audit history)]
+  Flow <--> Evidence[Private evidence storage]
+  Flow --> Geo[(Geographic reference)]
+```
 
-**Workflow and retrieval:** LangGraph, deterministic policy, BM25, optional cached local models
+The boxes inside FastAPI describe modules in one application. SQLite stores transactional state. The geography reference is separate. Argon2id protects stored passwords. The TypeScript client consumes the [API contract](docs/API_CONTRACT.md). For example, `POST /api/grievances` creates a draft and `POST /api/grievances/{id}/confirm` requests submission.
 
-**Quality:** pytest, Playwright, axe accessibility smoke checks, GitHub Actions
+BM25 is the default retrieval method. Cached multilingual E5 can suggest incident groups for review without merging individual complaints. Local faster-whisper can transcribe consented audio. The core demonstration works without paid inference, remote tracing or a cloud account. Model availability and the quality of the response are separate questions.
 
-## Verified engineering
+## Run locally
 
-- **14** Playwright checks passed across fresh, isolated portal fixtures.
-- Automated accessibility scans ran on **all four portals**.
-- The standard frontend production build passed and generated **23 pages**.
-- Role, ownership, jurisdiction, protected-case, and citizen-confirmation boundaries are enforced server-side.
+Use Git, Python 3.11, Node.js 20 or later, npm and PowerShell on Windows. The commands below use the repository’s Windows CPU constraints. GitHub Actions separately exercises the backend on Linux with Python 3.12.
 
-These are project verification results, not a claim of production certification or independent model quality. See the [test report](docs/TEST_REPORT.md), [independent evaluation manifest](docs/INDEPENDENT_EVALUATION_MANIFEST.md), and [known limitations](docs/KNOWN_LIMITATIONS.md) for full evidence and measurement boundaries.
-
-## Run locally on Windows
-
-**Requirements:** Git, Python 3.11, Node.js 20 LTS, and PowerShell.
+### 1. Install and prepare synthetic geography
 
 ```powershell
 git clone https://github.com/the-nidhi-bhat/nivaran-ai.git
 Set-Location nivaran-ai
-
 py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt -c backend\constraints-win311-cpu.txt
-
-Push-Location frontend
-npm ci
-Pop-Location
-
-$env:NIVARAN_LLM_PROVIDER = "none"
-$env:NIVARAN_USE_E5 = "0"
-$env:HF_HUB_OFFLINE = "1"
-$env:TRANSFORMERS_OFFLINE = "1"
-$env:NIVARAN_AUTH_BOOTSTRAP_TOKEN = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
-.\scripts\start_dev.ps1 -DbPath (Join-Path (Get-Location) "data\nivaran-dev.sqlite3")
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt -c backend/constraints-win311-cpu.txt
+npm --prefix frontend ci
+.\.venv\Scripts\python.exe scripts/build_demo_geography.py
 ```
 
-After the API starts, provision synthetic demo accounts:
+The builder uses the checked-in synthetic fixture. The API initializes its application database on startup. Back up existing databases and private evidence before using a newer version. Keep `NATIONAL_DB_PATH` unset for the ordinary demo. An explicit operator override must point to a valid, authorized reference.
+
+### 2. Start both services and provision test accounts
+
+From the repository root in one PowerShell session, generate a temporary bootstrap secret without printing it.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\provision_demo_accounts.py
+$env:NIVARAN_AUTH_BOOTSTRAP_TOKEN = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
+$env:NIVARAN_LLM_PROVIDER = "none"
+$env:NIVARAN_USE_E5 = "0"
+.\scripts\start_dev.ps1 -DbPath (Join-Path (Get-Location) "data/nivaran-dev.sqlite3")
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The API health check is [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health); local API documentation is [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs). The bootstrap script prompts for credentials; keep them private and out of source control.
+Wait for [API health](http://127.0.0.1:8000/health) to respond. Then run the provisioner from the same session. It prompts for private passwords. Use unique synthetic credentials. Never put passwords in a URL or commit them.
 
-## Repository map
-
-```text
-backend/       API, policy, workflow, and backend tests
-frontend/      Four role-based portals and browser tests
-docs/          Architecture, contracts, safeguards, and evidence
-evals/         Evaluation schemas and aggregate scoring tools
-scripts/       Local setup, acceptance, and evaluation utilities
+```powershell
+.\.venv\Scripts\python.exe scripts/provision_demo_accounts.py
+Remove-Item Env:NIVARAN_AUTH_BOOTSTRAP_TOKEN
 ```
 
-## Documentation
+Open [the site](http://localhost:3000), [portal directory](http://localhost:3000/portals) or [interactive API docs](http://127.0.0.1:8000/docs). Stop the two development processes with Ctrl+C in their terminals. Restart without the bootstrap variable after initial provisioning. Regular citizens can also register through the site.
 
-- **Product and design:** [Product scope](docs/PRODUCT_SCOPE.md) · [Architecture](docs/ARCHITECTURE.md) · [AI architecture](docs/AI_ARCHITECTURE.md)
-- **Contracts and safeguards:** [API contract](docs/API_CONTRACT.md) · [Security and trust](docs/SECURITY_AND_TRUST.md) · [Known limitations](docs/KNOWN_LIMITATIONS.md)
-- **Evidence:** [Test report](docs/TEST_REPORT.md) · [Independent evaluation](docs/INDEPENDENT_EVALUATION_MANIFEST.md) · [Documentation index](docs/INDEX.md)
-- **Contributing:** [Contribution guide](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Security reporting](SECURITY.md)
+**Prepared demonstration machine only.** The [one-click Windows demo](docs/FOUR_ROLE_DEMO.md) requires the isolated development server, approved synthetic database and current user’s encrypted vault. Ordinary installs use normal sign-in. Never forward the demo ports or enable the bridge on a public host.
+
+### Configuration and privacy
+
+| Settings | Purpose |
+|---|---|
+| `NIVARAN_DB_PATH`, `NIVARAN_PRIVATE_EVIDENCE_DIR` | Application database and restricted evidence location |
+| `NATIONAL_DB_PATH` | Optional read-only geographic reference |
+| `NIVARAN_AUTH_BOOTSTRAP_TOKEN`, `NIVARAN_CORS_ORIGINS` | Initial administrator provisioning and permitted browser origins |
+| `NEXT_PUBLIC_NIVARAN_API_BASE` | Public API address baked into the frontend build. Never put secrets in public variables. |
+| `NIVARAN_LLM_PROVIDER`, `NIVARAN_USE_E5`, `NIVARAN_GROUPING_E5`, `NIVARAN_WHISPER_MODEL` | Optional inference and local model selection |
+
+See [the environment template](.env.example) and [security model](docs/SECURITY_AND_TRUST.md). Use fictional details. Keep private recordings, evidence, credentials and traces out of Git. Do not send raw personal information to a model provider. An offline draft can remain on the device. Avoid shared browsers for private reporting.
+
+## A four-minute demonstration
+
+Use separate browser profiles and pre-provisioned accounts in the same synthetic district. Choose a routine water-supply case with a matching officer. Keep the receipt ID visible throughout.
+
+| Time | Show the audience |
+|---|---|
+| 0:00–0:50 | **Citizen.** Report “The public water tap beside the school has been dry since Tuesday.” Review the category and location. Show the draft, confirm and copy the ID. |
+| 0:50–1:30 | **Officer.** Find the ID, claim the assigned work and record the first repair with synthetic evidence. Refresh the citizen view. |
+| 1:30–2:10 | **Citizen.** Inspect the evidence and report that water still does not flow. Show the reopened status and the original claim. |
+| 2:10–3:10 | **Administrator and officer.** Review the dispute, authorize correction, then record the second repair and updated evidence. |
+| 3:10–3:35 | **Citizen.** Check the latest claim and confirm that the problem is fixed. |
+| 3:35–4:00 | **Auditor.** Look up that same ID in Audit Explorer. Show the recorded decisions, verification and read-only history. |
+
+## Verification
+
+Run these checks from a disposable clone at the repository root. The CI geography builder writes a test database there. Use a disposable environment for the browser suite because it builds against fixture ports 3100 and 8124. Stop any conflicting frontend build first.
+
+```powershell
+$env:PYTHONPATH = "backend"
+.\.venv\Scripts\python.exe -m pytest backend/tests/test_geography.py -q
+.\.venv\Scripts\python.exe scripts/build_ci_geography.py
+$env:NATIONAL_DB_PATH = (Resolve-Path .ci-geography.sqlite3).Path
+.\.venv\Scripts\python.exe -m pytest backend/tests --ignore=backend/tests/test_geography.py -q
+Remove-Item Env:NATIONAL_DB_PATH
+npm --prefix frontend run typecheck
+npm --prefix frontend run lint
+node frontend/e2e/check-locales.cjs
+npm --prefix frontend run build
+Push-Location frontend
+npx playwright install chromium
+Pop-Location
+pwsh -NoProfile -File scripts/run_v4_acceptance.ps1
+```
+
+For the full backend suite use the [CI fixture sequence](.github/workflows/tests.yml). Run geography separately before setting the small CI override for the remaining tests. In particular, that fixture cannot test nationwide place-name ambiguity. The lint script runs TypeScript. There is no separate ESLint or frontend unit-test script.
+
+| Evidence | Result and scope |
+|---|---|
+| Integration checkpoint `a93fe02` | [Push CI](https://github.com/the-nidhi-bhat/nivaran-ai/actions/runs/50449023886) passed 465 tests with nine skips across the two test steps. |
+| Windows geography | Default 19 passed, five skipped. With the authorized national snapshot 23 passed, one demo-only skip. |
+| Release verification | Fresh results and limitations are recorded in the [release report](docs/RELEASE_VERIFICATION.md). See [Actions](https://github.com/the-nidhi-bhat/nivaran-ai/actions) for the exact commit under review. |
+| Human voice acceptance | Open. Two synthesized utterances demonstrate errors, not human microphone accuracy. |
+
+### Where to inspect the code
+
+- [Frontend](frontend) contains the Next.js routes, role components and [Playwright journeys](frontend/e2e).
+- [Backend](backend/app) contains authentication, authorization, intake, policy, evidence handling and persistence. [Regression tests](backend/tests) exercise the boundaries.
+- [Data](data) contains demonstration inputs. [Scripts](scripts) build fixtures, start the application and run evaluation tools.
+- [Documentation](docs) contains the [scope](docs/PRODUCT_SCOPE.md), [integration guide](docs/INTEGRATION_CANDIDATE.md) and [known limitations](docs/KNOWN_LIMITATIONS.md).
+
+## What remains
+
+The next speech milestone is a consented, multilingual human pilot with physical microphone checks and separate word and character error reporting. Independent evaluation and operational deployment review remain separate. The prototype does not dispatch real agency services or establish that a reported repair occurred in the field.
 
 ## Team VOX4RA
 
-- **Nidhi** — Team Lead, Backend & AI
-- **Arati** — Frontend & Documentation
-- **Samrudhi** — Backend
-- **Shreya** — Multilingual Support, Accessibility & Documentation
+**Nidhi** led the team and worked on backend and AI. **Arati** worked on frontend and user experience. **Samruddhi** worked on the backend. **Shreya** worked on multilingual support, accessibility and documentation. See the [contributor record](docs/CONTRIBUTOR_INTEGRATION_MATRIX.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
-## Contribution and license
-
-Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Project-wide licensing is **pending rights-holder authorization**; no root `LICENSE` is present. See the [license proposal](LICENSE_PROPOSAL.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
-
-> NIVARAN AI is an independent HackFusion 4 hackathon prototype, not a government service. Demonstration records use synthetic data.
+Follow [CONTRIBUTING.md](CONTRIBUTING.md) and the [repository guidelines](docs/CONTRIBUTING.md). Project-wide licensing is pending rights-holder authorization. There is no root `LICENSE`. The [license proposal](LICENSE_PROPOSAL.md) is a proposal only.

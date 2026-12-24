@@ -1,6 +1,8 @@
 import {useAdminCopy} from '@/components/admin/copy';
 
 const labels: Record<string, [string, string]> = {
+  'healthy':['सामान्य','सुरळीत'],
+  'DETERMINISTIC_BASELINE_NOT_PREDICTIVE_AI':['नियमों पर आधारित विश्लेषण, एआई पूर्वानुमान नहीं','नियमांवर आधारित विश्लेषण, एआय अंदाज नाही'],
   'Auditor Portal': ['लेखा परीक्षा पोर्टल','लेखापरीक्षण पोर्टल'],
   'Auditor navigation': ['लेखा परीक्षा नेविगेशन','लेखापरीक्षण मार्गक्रमण'],
   'Auditor Dashboard': ['लेखा परीक्षा डैशबोर्ड','लेखापरीक्षण डॅशबोर्ड'],
@@ -91,6 +93,8 @@ const labels: Record<string, [string, string]> = {
   'CITIZEN': ['नागरिक','नागरिक'],
   'STAFF': ['कर्मचारी','कर्मचारी'],
   'POLICY_ENGINE': ['नीति प्रणाली','धोरण प्रणाली'],
+  'AI_SYSTEM': ['स्वचालित प्रणाली','स्वयंचलित प्रणाली'],
+  'ROUTINE_DISPATCH': ['नियमित कार्य आवंटन','नियमित काम वाटप'],
   'AI_ADVISOR': ['एआई सलाहकार','एआय सल्लागार'],
 };
 

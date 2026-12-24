@@ -6,7 +6,7 @@ explicit citizen confirmation remain the sole authorities for actions.
 
 Supported providers (configurable via NIVARAN_LLM_PROVIDER):
 - local: transformers-based local model (default: Qwen/Qwen2.5-1.5B-Instruct)
-- openai_compatible: any OpenAI-compatible API (requires NIVARAN_LLM_API_KEY, NIVARAN_LLM_BASE_URL)
+- openai_compatible: privacy-blocked for grievance data
 - none: deterministic fallback only (no LLM inference)
 
 Environment variables:
@@ -17,6 +17,6 @@ Environment variables:
 - NIVARAN_LLM_TIMEOUT: request timeout seconds (default: 30)
 - NIVARAN_LLM_MAX_TOKENS: max generation tokens (default: 512)
 """
-from .adapter import LLMAdapter, LLMResult, get_llm_adapter
+from .adapter import AdvisoryProvider, LLMAdapter, LLMResult, get_llm_adapter
 
-__all__ = ["LLMAdapter", "LLMResult", "get_llm_adapter"]
+__all__ = ["AdvisoryProvider", "LLMAdapter", "LLMResult", "get_llm_adapter"]
