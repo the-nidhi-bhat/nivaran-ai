@@ -1,0 +1,358 @@
+[
+  {
+    "region": "Andaman And Nicobar Islands",
+    "kind": "UT",
+    "districts": 3,
+    "sample": [
+      "Nicobars",
+      "Car Nicobar",
+      "Arong"
+    ]
+  },
+  {
+    "region": "Andhra Pradesh",
+    "kind": "STATE",
+    "districts": 28,
+    "sample": [
+      "Alluri Sitharama Raju",
+      "Ananthagiri",
+      "Addategela"
+    ]
+  },
+  {
+    "region": "Arunachal Pradesh",
+    "kind": "STATE",
+    "districts": 27,
+    "sample": [
+      "Anjaw",
+      "Chaglagam Circle",
+      "Abohagam"
+    ]
+  },
+  {
+    "region": "Assam",
+    "kind": "STATE",
+    "districts": 35,
+    "sample": [
+      "Bajali",
+      "Bajali (Pt)",
+      "Akaya 1St Part"
+    ]
+  },
+  {
+    "region": "Bihar",
+    "kind": "STATE",
+    "districts": 38,
+    "sample": [
+      "Araria",
+      "Araria",
+      "Araria"
+    ]
+  },
+  {
+    "region": "Chandigarh",
+    "kind": "UT",
+    "districts": 1,
+    "sample": null
+  },
+  {
+    "region": "Chhattisgarh",
+    "kind": "STATE",
+    "districts": 33,
+    "sample": [
+      "Balod",
+      "Arjunda",
+      "Arjunda"
+    ]
+  },
+  {
+    "region": "Delhi",
+    "kind": "UT",
+    "districts": 13,
+    "sample": [
+      "Central",
+      "Karol Bagh",
+      "Shadipur"
+    ]
+  },
+  {
+    "region": "Goa",
+    "kind": "STATE",
+    "districts": 3,
+    "sample": [
+      "Kushavati",
+      "Canacona",
+      "Agonda"
+    ]
+  },
+  {
+    "region": "Gujarat",
+    "kind": "STATE",
+    "districts": 34,
+    "sample": [
+      "Ahmedabad",
+      "Asarva",
+      "Asarva"
+    ]
+  },
+  {
+    "region": "Haryana",
+    "kind": "STATE",
+    "districts": 23,
+    "sample": [
+      "Ambala",
+      "Ambala",
+      "Addu Majra (278)"
+    ]
+  },
+  {
+    "region": "Himachal Pradesh",
+    "kind": "STATE",
+    "districts": 12,
+    "sample": [
+      "Bilaspur",
+      "Bharari",
+      "Badsai (292)"
+    ]
+  },
+  {
+    "region": "Jammu And Kashmir",
+    "kind": "UT",
+    "districts": 20,
+    "sample": [
+      "Anantnag",
+      "Anantnag",
+      "Anzuwallah"
+    ]
+  },
+  {
+    "region": "Jharkhand",
+    "kind": "STATE",
+    "districts": 24,
+    "sample": [
+      "Bokaro",
+      "Bermo",
+      "Armo"
+    ]
+  },
+  {
+    "region": "Karnataka",
+    "kind": "STATE",
+    "districts": 31,
+    "sample": [
+      "Bagalkote",
+      "Badami",
+      "Adagal"
+    ]
+  },
+  {
+    "region": "Kerala",
+    "kind": "STATE",
+    "districts": 14,
+    "sample": [
+      "Alappuzha",
+      "Ambalappuzha",
+      "Alappuzha West"
+    ]
+  },
+  {
+    "region": "Ladakh",
+    "kind": "UT",
+    "districts": 8,
+    "sample": [
+      "Changthang",
+      "Anlay",
+      "Anlay"
+    ]
+  },
+  {
+    "region": "Lakshadweep",
+    "kind": "UT",
+    "districts": 1,
+    "sample": [
+      "Lakshadweep District",
+      "Agatti",
+      "Agatti"
+    ]
+  },
+  {
+    "region": "Madhya Pradesh",
+    "kind": "STATE",
+    "districts": 55,
+    "sample": [
+      "Agar-Malwa",
+      "Agar",
+      "Abhaypur"
+    ]
+  },
+  {
+    "region": "Maharashtra",
+    "kind": "STATE",
+    "districts": 36,
+    "sample": [
+      "Ahilyanagar",
+      "Akole",
+      "Aabitkhind"
+    ]
+  },
+  {
+    "region": "Manipur",
+    "kind": "STATE",
+    "districts": 16,
+    "sample": [
+      "Bishnupur",
+      "Bishnupur",
+      "Bishnupur Awang"
+    ]
+  },
+  {
+    "region": "Meghalaya",
+    "kind": "STATE",
+    "districts": 12,
+    "sample": [
+      "East Garo Hills",
+      "Dambo Rongjeng",
+      "Ambare Ading"
+    ]
+  },
+  {
+    "region": "Mizoram",
+    "kind": "STATE",
+    "districts": 11,
+    "sample": [
+      "Aizawl",
+      "Aibawk",
+      "Aibawk"
+    ]
+  },
+  {
+    "region": "Nagaland",
+    "kind": "STATE",
+    "districts": 17,
+    "sample": [
+      "Chumoukedima",
+      "Chumukedima",
+      "5th Mile Model"
+    ]
+  },
+  {
+    "region": "Odisha",
+    "kind": "STATE",
+    "districts": 30,
+    "sample": [
+      "Anugola",
+      "Anugola",
+      "Amantapur"
+    ]
+  },
+  {
+    "region": "Puducherry",
+    "kind": "UT",
+    "districts": 2,
+    "sample": [
+      "Karaikal",
+      "Karaikal",
+      "Akkaravattam"
+    ]
+  },
+  {
+    "region": "Punjab",
+    "kind": "STATE",
+    "districts": 23,
+    "sample": [
+      "Amritsar",
+      "Ajnala",
+      "Abu Said (250)"
+    ]
+  },
+  {
+    "region": "Rajasthan",
+    "kind": "STATE",
+    "districts": 41,
+    "sample": [
+      "Ajmer",
+      "Ajmer",
+      "Aagla Kankar"
+    ]
+  },
+  {
+    "region": "Sikkim",
+    "kind": "STATE",
+    "districts": 6,
+    "sample": [
+      "Gangtok",
+      "Gangtok",
+      "Barbing"
+    ]
+  },
+  {
+    "region": "Tamil Nadu",
+    "kind": "STATE",
+    "districts": 38,
+    "sample": [
+      "Ariyalur",
+      "Andimadam",
+      "Alagapuram"
+    ]
+  },
+  {
+    "region": "Telangana",
+    "kind": "STATE",
+    "districts": 33,
+    "sample": [
+      "Adilabad",
+      "Adilabad Rural",
+      "Ankapur"
+    ]
+  },
+  {
+    "region": "The Dadra And Nagar Haveli And Daman And Diu",
+    "kind": "UT",
+    "districts": 3,
+    "sample": [
+      "Dadra And Nagar Haveli",
+      "Dadra & Nagar Haveli",
+      "Ambabari"
+    ]
+  },
+  {
+    "region": "Tripura",
+    "kind": "STATE",
+    "districts": 8,
+    "sample": [
+      "Dhalai",
+      "Ambassa",
+      "Ambassa"
+    ]
+  },
+  {
+    "region": "Uttar Pradesh",
+    "kind": "STATE",
+    "districts": 75,
+    "sample": [
+      "Agra",
+      "Agra",
+      "Abhaypura"
+    ]
+  },
+  {
+    "region": "Uttarakhand",
+    "kind": "STATE",
+    "districts": 13,
+    "sample": [
+      "Almora",
+      "Almora",
+      ".Batgal Routela"
+    ]
+  },
+  {
+    "region": "West Bengal",
+    "kind": "STATE",
+    "districts": 23,
+    "sample": [
+      "Alipurduar",
+      "Alipurduar - I",
+      "Alipurduar Rly.Jnc. (Ct)"
+    ]
+  }
+]

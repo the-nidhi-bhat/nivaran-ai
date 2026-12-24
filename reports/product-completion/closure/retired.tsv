@@ -1,0 +1,31 @@
+group	source	original lines	original status	reason
+UI-144	components/account/StaffPortal.tsx	30	unlinked	No routed consumer or dynamic import. Superseded by RegionalAdmin and AuditorPortal
+UI-145	components/account/StaffPortal.tsx	31	unlinked	No routed consumer or dynamic import. Superseded by RegionalAdmin and AuditorPortal
+UI-146	components/account/StaffPortal.tsx	32	unlinked	No routed consumer or dynamic import. Superseded by RegionalAdmin and AuditorPortal
+UI-147	components/account/StaffPortal.tsx	38	unlinked	No routed consumer or dynamic import. Superseded by RegionalAdmin and AuditorPortal
+UI-245	components/citizen/SaathiConsent.tsx	3	unlinked	No routed consumer or dynamic import. Superseded by SaathiPanel
+UI-297	components/officer/AuditTimeline.tsx	63	unverified	No routed consumer or dynamic import. Superseded by TrustTrail scoped view and IntelligenceState. Sole caller only renders AuditTimeline with loaded data
+UI-299	components/officer/AuditTimeline.tsx	80,86	unverified	No routed consumer or dynamic import. Superseded by TrustTrail scoped view and IntelligenceState. Sole caller only renders AuditTimeline with loaded data
+UI-300	components/officer/CaseDetail.tsx	73	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-301	components/officer/CaseDetail.tsx	74	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-304	components/officer/CaseQueue.tsx	49,52	unlinked	No routed consumer or dynamic import. Superseded by CommandQueue
+UI-305	components/officer/CaseQueue.tsx	66	unlinked	No routed consumer or dynamic import. Superseded by CommandQueue
+UI-306	components/officer/CaseQueue.tsx	91	unlinked	No routed consumer or dynamic import. Superseded by CommandQueue
+UI-307	components/officer/CaseQueue.tsx	94	unlinked	No routed consumer or dynamic import. Superseded by CommandQueue
+UI-308	components/officer/CaseQueue.tsx	100	unlinked	No routed consumer or dynamic import. Superseded by CommandQueue
+UI-309	components/officer/CaseQueue.tsx	106	unlinked	No routed consumer or dynamic import. Superseded by CommandQueue
+UI-324	components/officer/HumanReviewWorkbench.tsx	172	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-325	components/officer/HumanReviewWorkbench.tsx	209	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-326	components/officer/HumanReviewWorkbench.tsx	240	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-327	components/officer/HumanReviewWorkbench.tsx	274	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-328	components/officer/HumanReviewWorkbench.tsx	275	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-329	components/officer/HumanReviewWorkbench.tsx	277	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-330	components/officer/HumanReviewWorkbench.tsx	280	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-331	components/officer/HumanReviewWorkbench.tsx	283	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-332	components/officer/HumanReviewWorkbench.tsx	288	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-333	components/officer/HumanReviewWorkbench.tsx	291	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-403	components/officer/WorkOrders.tsx	41,43	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-404	components/officer/WorkOrders.tsx	53	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-405	components/officer/WorkOrders.tsx	71	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-406	components/officer/WorkOrders.tsx	74	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
+UI-407	components/officer/WorkOrders.tsx	77	unlinked	No routed consumer or dynamic import. Superseded by OperationalWorkspace
