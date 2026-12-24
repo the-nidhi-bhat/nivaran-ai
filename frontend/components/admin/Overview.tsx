@@ -149,8 +149,8 @@ export function Analytics() {
   const catalogue = useAdminData<Catalogue>('/api/admin/categories');
   const departments = useAdminData<Directory>('/api/admin/departments');
   const operational = useAdminData<OperationalSummary>('/api/officer/dashboard');
-  const categories = new Map(catalogue.result?.data?.category_master.map(item => [item.category_id, item.category]));
-  const names = new Map(departments.result?.data?.departments.map(item => [item.department_id, item.department_name]));
+  const categories = new Map(catalogue.result?.data?.category_master.map(item => [item.category_id, t(item.category)]));
+  const names = new Map(departments.result?.data?.departments.map(item => [item.department_id, t(item.department_name)]));
   return <>
     <Metrics values={[
       ['Total grievances', summary.case_count], ['Overdue grievances', operational.result?.data?.overdue_count],

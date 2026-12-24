@@ -143,7 +143,7 @@ jobs:
       - name: Run geography availability tests
         env:
           PYTHONPATH: backend
-        run: python -m pytest backend/tests/test_geography.py -q
+        run: python -m pytest backend/tests/test_geography.py -q -rs
       - name: Run policy and API tests
         env:
           PYTHONPATH: backend
@@ -154,6 +154,6 @@ jobs:
           TRANSFORMERS_OFFLINE: "1"
           OMP_NUM_THREADS: "2"
           MKL_NUM_THREADS: "2"
-        run: python -m pytest backend/tests --ignore=backend/tests/test_geography.py -q
+        run: python -m pytest backend/tests --ignore=backend/tests/test_geography.py -q -rs
       - name: Run honest data audit
         run: python evals/data_audit.py

@@ -95,7 +95,7 @@ function Profile({token, user, expire}: {token: string; user: Account; expire: (
       <dl className="citizen-facts">
         <dt>{t('Username')}</dt><dd>{account.username}</dd>
         <dt>{t('Account ID')}</dt><dd>#{account.user_id}</dd>
-        <dt>{t('Role')}</dt><dd>{account.role.replace('_', ' ')}</dd>
+        <dt>{t('Role')}</dt><dd>{account.role==='citizen'?t('Citizen'):account.role.replace('_', ' ')}</dd>
         <dt>{t('Registered residential location')}</dt><dd>
           {[location.district?.name, location.subdistrict?.name, location.locality?.name].filter(Boolean).join(' / ')
             || t('No residential location saved.')}

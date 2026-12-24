@@ -1,5 +1,6 @@
 'use client';
 
+import {serviceLabel} from '../shared/service-labels';
 import {EmptyState, Field} from '@/components/design-system/Primitives';
 import type {Department, OfficerCase} from '@/lib/api';
 import CaseMemory from './CaseMemory';
@@ -20,7 +21,7 @@ export default function OfficerTools({token, section, selected, workbench, user,
 }) {
   const {t, locale} = useOfficerCopy();
   const cases = list?.data?.cases ?? [];
-  const departmentName = (id?: string | null) => departments?.find(item => item.department_id === id)?.department_name ?? id ?? '—';
+  const departmentName = (id?: string | null) => serviceLabel(departments?.find(item => item.department_id === id)?.department_name ?? id ?? '—',locale);
   function openCase(id: string, next = 'case-detail') {
     const record = cases.find(item => item.grievance_id === id);
     if (!record) return;

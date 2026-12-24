@@ -8,7 +8,7 @@ export const commandCopy: Record<string, readonly [string, string]> = {
   'Profile and Settings': ['प्रोफ़ाइल और सेटिंग्स', 'प्रोफाइल आणि सेटिंग्ज'],
   'Logout': ['सत्र समाप्त करें', 'सत्र समाप्त करा'],
   'Accessibility': ['सुलभता', 'सुलभता'],
-  'Easy Mode': ['आसान मोड', 'सोपे मोड'],
+  'Easy Mode': ['आसान मोड', 'सोपे पर्याय'],
   'Skip to content': ['मुख्य सामग्री पर जाएं', 'मुख्य मजकुराकडे जा'],
   'Synthetic district demonstration': ['काल्पनिक जिला प्रदर्शन', 'काल्पनिक जिल्हा प्रात्यक्षिक'],
   'Welcome': ['स्वागत है', 'स्वागत आहे'],

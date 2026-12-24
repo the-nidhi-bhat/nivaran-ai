@@ -47,12 +47,29 @@ def test_restart_delivers_current_verification_reminder_once(tmp_path, monkeypat
         assert len(rows) == 2
         for due, completed in rows:
             assert datetime.fromisoformat(due) - datetime.fromisoformat(completed) == timedelta(days=2)
+        def snapshot():
+            with closing(connect(path)) as db:
+                status = db.execute("SELECT status FROM grievances WHERE grievance_id=?", (gid,)).fetchone()[0]
+                events = [tuple(row) for row in db.execute(
+                    "SELECT action, created_at, rule_code FROM audit_events WHERE grievance_id=? ORDER BY rowid", (gid,)
+                )]
+            return status, events
+
+        original_status, original_events = snapshot()
+        assert sum(action == "WORK_COMPLETED" for action, _, _ in original_events) >= 2
     future = main.now() + timedelta(days=3)
     monkeypatch.setattr(main, "now", lambda: future)
     monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
     monkeypatch.setenv("NIVARAN_SLA_AUTO_SCAN_INTERVAL", "900")
     for _ in range(2):
         with TestClient(main.create_app(path)) as client:
+            status, events = snapshot()
+            assert status == original_status
+            assert events[:len(original_events)] == original_events
+            listing = client.get("/api/citizen/grievances", headers=owner)
+            assert listing.is_success
+            assert [case["grievance_id"] for case in listing.json()["cases"]] == [gid]
+            assert gid not in client.get("/api/citizen/grievances", headers=other).text
             feed = client.get("/api/notifications", headers=owner)
             assert feed.is_success, feed.text
             keys = [n["event_key"] for n in feed.json()["notifications"]]

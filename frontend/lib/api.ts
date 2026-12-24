@@ -4,8 +4,20 @@ export type DraftResponse={grievance_id:string;citizen_token:string;status:strin
 export type Grievance={grievance_id:string;description_redacted:string;category_id:string;status:string;broad_location:string;due_at?:string;audit?:Array<{action:string;rule_code:string;reason:string;created_at:string}>};
 export type AuditEvent={event_id:string;grievance_id:string;actor:string;action:string;rule_code:string|null;reason:string;created_at:string};
 export class ApiError extends Error{readonly status:number;constructor(message:string,status:number){super(message);this.status=status;}}
+export async function portalFetch(url:string,options:RequestInit={}){
+  const headers=new Headers(options.headers);
+  if(headers.get('Authorization')!=='Bearer local-review')return fetch(url,options);
+  if(!url.startsWith(API+'/api/'))throw new Error('Invalid API request');
+  headers.delete('Authorization');
+  headers.set('X-Review-Tab',sessionStorage.getItem('review-tab')||'');
+  headers.set('X-Nivaran-Review','1');
+  headers.set('X-Review-Action','request');
+  headers.set('X-Review-Method',options.method||'GET');
+  headers.set('X-Review-Path',url.slice(API.length));
+  return fetch('/api/local-review',{...options,credentials:'same-origin',method:'POST',headers,cache:'no-store'});
+}
 export async function request<T>(path:string, opts:RequestInit={}):Promise<T>{
-  const res=await fetch(API+path,{...opts,signal:opts.signal ?? AbortSignal.timeout(60000),cache:'no-store'});
+  const res=await portalFetch(API+path,{...opts,signal:opts.signal ?? AbortSignal.timeout(60000),cache:'no-store'});
   const data=await res.json().catch(()=>{
     if(res.ok) throw new ApiError('The service returned an unreadable response.',502);
     return {};

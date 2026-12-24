@@ -548,7 +548,7 @@ def officer_workbench(
         "broad_location": "[PROTECTED]" if protected else row["broad_location"],
         "description_redacted": (
             "[IDENTITY-PROTECTED]" if row["identity_hiding"]
-            else "[PROTECTED]" if row["protected_disclosure_review"]
+            else "[PROTECTED]" if protected
             else row["description_redacted"]
         ),
         "protected": protected,

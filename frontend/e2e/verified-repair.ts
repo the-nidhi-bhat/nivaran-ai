@@ -23,12 +23,29 @@ export async function verifyRepair({page, request, browser}: Pick<PlaywrightTest
   await page.getByRole('link',{name:'Report New Grievance'}).click();
   await page.getByRole('button',{name:'Easy Mode',exact:true}).last().click();
   const complaint=page.getByRole('textbox',{name:'Describe the problem',exact:true});
+  await page.screenshot({path:test.info().outputPath('filing.png'),fullPage:true});
   await complaint.fill('The public water tap has been dry for 3 days.');
   await page.getByLabel('Allow advisory analysis of this sample complaint').check();
+  // Hold one advisory call long enough to exercise cancellation before any model runs.
+  let release!:()=>void;
+  const held=new Promise<void>(resolve=>{release=resolve});
+  await page.route('**/api/intake/draft',async route=>{await held;await route.abort().catch(()=>{});},{times:1});
+  const pending=page.waitForRequest(r=>r.url().endsWith('/api/intake/draft')&&r.method()==='POST');
+  await page.getByRole('button',{name:/Analyze/}).click();
+  await pending;
+  try {
+    await page.getByRole('button',{name:'Stop analysis'}).click();
+    await expect(page.getByText(/Analysis stopped/)).toBeVisible();
+    await expect(complaint).toHaveValue('The public water tap has been dry for 3 days.');
+  } finally { release(); }
   const advice=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/intake/draft', {timeout:30000});
   await page.getByRole('button',{name:/Analyze/}).click();
   expect((await advice).status()).toBe(200);
   await expect(page.getByText(/Check these details.*for 3 days/)).toBeVisible();
+  const prepared=(await (await advice).json()).editable_draft;
+  await page.getByRole('button',{name:'Apply prepared draft'}).click();
+  await expect(complaint).toHaveValue(prepared.description);
+  await complaint.fill('The public water tap has been dry for 3 days.');
   await page.getByLabel('Your clarification').fill('Please record that the tap is near the school entrance.');
   const clarified=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/intake/clarify');
   await page.getByRole('button',{name:'Update draft',exact:true}).click();
@@ -40,6 +57,13 @@ export async function verifyRepair({page, request, browser}: Pick<PlaywrightTest
   await page.getByRole('button',{name:/Nanded.*D001/}).click();
   await page.getByRole('combobox',{name:'Suggested category',exact:true}).selectOption('C003');
   await page.getByLabel('Incident landmark or description').fill('Public tap by the school entrance');
+  if (regionalReview) {
+    const file=page.getByLabel(/Optional private evidence/);
+    await file.setInputFiles({name:'oversized.pdf',mimeType:'application/pdf',buffer:Buffer.alloc(2097153)});
+    await expect(file).toHaveAttribute('aria-invalid','true');
+    await file.setInputFiles({name:'sample.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF')});
+    await expect(file).toHaveAttribute('aria-invalid','false');
+  }
   await page.getByRole('button',{name:'Normal Mode',exact:true}).click();
   await expect(complaint).toHaveValue('The public water tap has been dry for 3 days.');
   await page.locator('.citizen-tools select').selectOption('hi');
@@ -50,12 +74,19 @@ export async function verifyRepair({page, request, browser}: Pick<PlaywrightTest
   await page.getByRole('button',{name:'Edit details',exact:true}).click();
   await complaint.fill('The public water tap beside the school has been dry since Tuesday.');
   await page.getByRole('button',{name:'Continue',exact:true}).click();
+  const attachmentSaved=regionalReview ? page.waitForResponse(r=>r.url().includes('/api/private-evidence/cases/') && r.request().method()==='POST') : undefined;
   const created=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/grievances' && response.request().method()==='POST');
   await page.getByRole('button',{name:'Save draft and continue',exact:true}).click();
   const draft=await created;
   expect(draft.status()).toBe(201);
   expect(draft.request().postDataJSON().district_code).toBe('D001');
   const ref=(await draft.json()).grievance_id;
+  if(attachmentSaved){
+    const saved=await attachmentSaved;
+    expect(saved.status()).toBe(201);
+    expect(new URL(saved.url()).pathname).toBe('/api/private-evidence/cases/'+ref);
+    await expect(page.getByText('Private evidence saved.',{exact:true})).toBeVisible();
+  }
   const submit=page.getByRole('button',{name:'Confirm and submit',exact:true});
   await expect(submit).toBeDisabled();
   let confirmCount=0;
@@ -101,7 +132,7 @@ export async function verifyRepair({page, request, browser}: Pick<PlaywrightTest
       expect(uploaded.status()).toBe(201);
       attachment = await uploaded.json();
       await officer.getByLabel('Evidence caption', {exact: true}).fill(caption);
-      await officer.getByRole('button', {name: 'Record evidence metadata', exact: true}).click();
+      await officer.getByRole('button', {name: 'Record evidence metadata', exact: true}).click({timeout:30000});
       await expect(officer.getByText(caption, {exact: true}).first()).toBeVisible();
       await officer.getByLabel('Completion note', {exact: true}).fill(caption);
       const completed = officer.waitForResponse(r => r.url().endsWith('/complete') && r.request().method() === 'POST');
@@ -113,6 +144,7 @@ export async function verifyRepair({page, request, browser}: Pick<PlaywrightTest
       await page.locator('form').getByRole('button').first().click();
       await expect(page.getByRole('heading', {name: 'Has your problem been fixed?'})).toBeVisible();
       await expect(page.getByText(resolved ? /Synthetic second repair restored/ : /Synthetic first repair at/).first()).toBeVisible();
+      await page.screenshot({path:test.info().outputPath(resolved?'corrected.png':'prooflock.png'),fullPage:true});
       const filePath = '/api/private-evidence/' + attachment.evidence_id + '/versions/' + attachment.version;
       const downloaded = page.waitForResponse(r => new URL(r.url()).pathname === filePath && new URL(r.url()).searchParams.get('download') === 'true');
       await page.getByRole('button', {name: /Download evidence/}).last().click();
@@ -188,4 +220,5 @@ export async function verifyRepair({page, request, browser}: Pick<PlaywrightTest
   }
   await page.evaluate(()=>sessionStorage.setItem('nivaran_access_token_expiry',String(Date.now()-1000)));
   await expect(page.getByText('Your session is no longer active. Sign in again.')).toBeVisible();
+  return ref;
 }

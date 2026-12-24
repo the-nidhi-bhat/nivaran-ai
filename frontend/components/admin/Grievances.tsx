@@ -49,8 +49,8 @@ export function Grievances() {
   }
   const categoryList = categories.result?.data?.category_master ?? [];
   const departmentList = departments.result?.data?.departments ?? [];
-  const category = new Map(categoryList.map(item => [item.category_id, item.category]));
-  const department = new Map(departmentList.map(item => [item.department_id, item.department_name]));
+  const category = new Map(categoryList.map(item => [item.category_id, t(item.category)]));
+  const department = new Map(departmentList.map(item => [item.department_id, t(item.department_name)]));
 
   return <Card title={t('Regional grievance register')} id="admin-register">
     <div className="admin-filters">
@@ -59,10 +59,10 @@ export function Grievances() {
         <option value="">{t('All')}</option>{Object.keys(summary.status_counts).map(status => <option key={status} value={status}>{t(status)}</option>)}
       </select></Field>
       <Field label={t('Category')}><select value={filters.category_id} onChange={event => change('category_id', event.target.value)}>
-        <option value="">{t('All')}</option>{categoryList.map(row => <option key={row.category_id} value={row.category_id}>{row.category_id} · {row.category}</option>)}
+        <option value="">{t('All')}</option>{categoryList.map(row => <option key={row.category_id} value={row.category_id}>{row.category_id} · {t(row.category)}</option>)}
       </select></Field>
       <Field label={t('Department')}><select value={filters.department} onChange={event => change('department', event.target.value)}>
-        <option value="">{t('All')}</option>{departmentList.map(row => <option key={row.department_id} value={row.department_id}>{row.department_name}</option>)}
+        <option value="">{t('All')}</option>{departmentList.map(row => <option key={row.department_id} value={row.department_id}>{t(row.department_name)}</option>)}
       </select></Field>
       <Field label={t('Reported locality')}><input value={filters.area} maxLength={120} onChange={event => change('area', event.target.value)}/></Field>
       <Field label={t('Submitted from (UTC)')}><input type="date" value={filters.from} onChange={event => change('from', event.target.value)}/></Field>

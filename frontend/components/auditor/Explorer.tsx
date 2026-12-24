@@ -164,7 +164,7 @@ export function Health() {
       {id: 'schema', cells: [t('Schema version'), value.schema_version]},
       {id: 'authorization', cells: [t('Regional authorization schema'), t(value.regional_authorization_ready ? 'Ready' : 'Unavailable')]},
       {id: 'geo', cells: [t('Geographic reference service'), t(geography.result?.data ? 'Ready' : geography.result?.error ? 'Unavailable' : 'Loading results…')]},
-      {id: 'insights', cells: [t('Analysis mode'), analysis.result?.data?.analysis_mode ?? t('Unavailable')]},
+      {id: 'insights', cells: [t('Analysis mode'), t(analysis.result?.data?.analysis_mode ?? 'Unavailable')]},
       {id: 'delivery', cells: [t('External delivery'), t(value.external_delivery)]},
     ]}/>}</Data>
     <p>{t('Audit integrity is checked per case. Private retrieval diagnostics are unavailable.')}</p>

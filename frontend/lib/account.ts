@@ -1,3 +1,4 @@
+import {portalFetch} from '@/lib/api';
 import {API, ApiError, request} from './api';
 import {clearSession, getSessionToken, setSessionToken} from './auth';
 import type {Locale} from './i18n';
@@ -60,7 +61,7 @@ export const recoverPassword = (recovery_code: string, new_password: string) =>
   accountRequest<{login_required: boolean}>('/recover', {body: {recovery_code, new_password}});
 
 export async function signOut(token: string) {
-  const response = await fetch(API + '/api/auth/logout', {method: 'POST', cache: 'no-store',
+  const response = await portalFetch(API + '/api/auth/logout', {method: 'POST', cache: 'no-store',
     headers: {Authorization: `Bearer ${token}`}, signal: AbortSignal.timeout(15000)});
   if (!response.ok && response.status !== 401) throw new ApiError('Logout failed', response.status);
   forgetSession(token);

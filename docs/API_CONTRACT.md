@@ -402,3 +402,7 @@ or resolved synthetic case. An empty list indicates no such supported terms.
 No historical narrative or identity is returned. Direct confirmation can
 return the existing human review state with reason `CLARIFICATION_REQUIRED`
 for incompatible claims, conflicting quantities or instruction overrides.
+
+### Staff redaction for historical incidents
+
+A staff review grant does not authorize reading unrelated incidents. For an accessible incident, protected member descriptions and locations remain masked even when the caller has separate review privileges. The group rationale is replaced by `[PROTECTED_INCIDENT_RATIONALE_WITHHELD]` when any member is protected. The queue, review context and workbench withhold sensitive-only description text. These restrictions preserve existing field types and paths.

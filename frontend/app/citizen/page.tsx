@@ -36,10 +36,10 @@ async function restoreLocation(value: Codes, signal: AbortSignal) {
 }
 
 function Report({token,expire,userId}:{token:string;expire:()=>void;userId:number}) {
-  const {t,locale,date,easyMode,setEasyMode} = useCitizenPortalCopy();
+  const {t,locale,date,easyMode} = useCitizenPortalCopy();
   const c = citizenText(locale);
   const languageIndex = langIndex[locale];
-  const selectedDraft = useSearchParams().get('draft')?.toUpperCase() ?? '';
+  const selectedDraft = useSearchParams()?.get('draft')?.toUpperCase() ?? '';
   const [stage,setStage] = useState<'input'|'review'|'confirm'|'receipt'>('input');
   const [description,setDescription] = useState('');
   const [original,setOriginal] = useState('');
@@ -170,7 +170,13 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
         error instanceof Error && error.name==='AbortError'?'cancelled':'intakeFailed'));
     } finally {analysisAbort.current=undefined;setAnalysis(false);}
   }
+  const invalidFile = evidence && (!evidence.size || evidence.size>2*1024*1024 ||
+    !['image/png','image/jpeg','application/pdf','audio/wav','audio/x-wav'].includes(evidence.type));
+  const fileHelp = ['Choose a non-empty PNG, JPEG, PDF or WAV file up to 2 MiB.',
+    'PNG, JPEG, PDF या WAV फ़ाइल चुनें। फ़ाइल खाली या 2 MiB से बड़ी नहीं होनी चाहिए।',
+    'रिकामी नसलेली 2 MiB पर्यंतची PNG, JPEG, PDF किंवा WAV फाइल निवडा.'][languageIndex];
   function review() {
+    if (invalidFile) {setError(fileHelp);return;}
     if (!valid) {
       setError(c(description.trim().length<12?'needDescription':!chosen?'needCategory':'needLocation'));
       return;
@@ -260,12 +266,14 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
     <header className="citizen-heading"><h1 ref={heading} tabIndex={-1}>{title}</h1><p>{c('demo')}</p></header>
     {!online && <Alert>{c('offline')}</Alert>}
     {error && <Alert error>{error}</Alert>}{notice && <Alert>{notice}</Alert>}
+    {!helperSent && !helperConsent && <ol className="filing-progress" aria-label={c('report')}>
+      {(['input','review','confirm','receipt'] as const).map((value,i)=>
+        <li key={value} aria-current={stage===value?'step':undefined} className={i<['input','review','confirm','receipt'].indexOf(stage)?'done':''}>
+          {i+1}. {[c('report'),c('review'),c('submit'),c('receipt')][i]}
+        </li>)}
+    </ol>}
     {stage==='input' && !helperSent && <>
       <Card title={easyMode ? c('question') : c('describe')} id="citizen-description">
-        <div className="citizen-actions">
-          <Button onClick={()=>setEasyMode(true)} aria-pressed={easyMode}>{t('Easy Mode')}</Button>
-          <Button onClick={()=>setEasyMode(false)} aria-pressed={!easyMode}>{t('Normal Mode')}</Button>
-        </div>
         <form method="post" className="citizen-form" noValidate onSubmit={event=>{event.preventDefault();review();}}>
           <fieldset disabled={busy||analysis}>
             <Field label={c('describe')}><textarea id="complaint-description" name="description" rows={easyMode?5:7} maxLength={4000} value={description} onChange={event=>{
@@ -288,8 +296,10 @@ function Report({token,expire,userId}:{token:string;expire:()=>void;userId:numbe
             {!canonical.district_code && <p>{t('Without a verified district, the report may require human review before assignment.')}</p>}
             <Field label={t('Incident landmark or description')}><input id="complaint-location" maxLength={120} value={landmark} onChange={event=>setLandmark(event.target.value)}/></Field>
             {!helperConsent && !uploaded && <Field label={t('Optional private evidence (PNG, JPEG, PDF or WAV)')}>
-              <input type="file" accept="image/png,image/jpeg,application/pdf,audio/wav" onChange={event=>setEvidence(event.target.files?.[0])}/>
+              <input type="file" aria-describedby="evidence-help" aria-invalid={!!invalidFile}
+                accept="image/png,image/jpeg,application/pdf,audio/wav,audio/x-wav" onChange={event=>{setEvidence(event.target.files?.[0]);setError('');}}/>
             </Field>}
+              {!helperConsent && !uploaded && <p id="evidence-help" role={invalidFile?'alert':undefined}>{fileHelp}</p>}
             <div className="citizen-actions"><Button type="submit" variant="primary">{c('proceed')}</Button>{helperConsent && <Button disabled={busy || description.trim().length<12 || !online} onClick={clarifyAssisted}>{t('Update assisted description')}</Button>}</div>
           </fieldset>
         </form>

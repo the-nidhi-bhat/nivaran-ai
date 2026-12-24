@@ -2,6 +2,14 @@ import {commandCopy} from './command-copy';
 import {useLocale} from '@/lib/locale-context';
 
 const translations = {
+  'NO_METADATA_MATCHING_PAIRS':['श्रेणी, स्थान और समय से मेल खाने वाला कोई जोड़ा नहीं मिला','वर्ग, ठिकाण व वेळ यांनुसार जुळणारी जोडी आढळली नाही'],
+  'NO_SEMANTIC_CANDIDATES':['अर्थ के आधार पर कोई समूह नहीं सुझाया गया','आशयानुसार कोणताही गट सुचवलेला नाही'],
+  'MULTILINGUAL_E5_REVIEW_CANDIDATES':['बहुभाषी E5 से समीक्षा के लिए सुझाए गए समूह','बहुभाषिक E5 ने पुनरावलोकनासाठी सुचवलेले गट'],
+  'State':['स्थिति','स्थिती'],
+  'e.g. NIV-… or AUTO_CLOSE':['जैसे NIV-… या AUTO_CLOSE','उदा. NIV-… किंवा AUTO_CLOSE'],
+  'Resolution evidence file': ['समाधान के प्रमाण की फ़ाइल','निराकरणाच्या पुराव्याची फाइल'],
+  'Upload resolution evidence': ['समाधान का प्रमाण अपलोड करें','निराकरणाचा पुरावा अपलोड करा'],
+  'Sign in to load this workspace.': ['यह कार्यक्षेत्र खोलने के लिए साइन इन करें।','हे कार्यक्षेत्र उघडण्यासाठी साइन इन करा.'],
   "Automated dispatch": ["स्वचालित कार्य आवंटन", "स्वयंचलित काम वाटप"],
   "ROUTINE DISPATCH": ["नियमित कार्य आवंटन", "नियमित काम वाटप"],
   "Overview": ["अवलोकन", "आढावा"],

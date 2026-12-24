@@ -96,7 +96,7 @@ export default function TrustTrail({token, selected, workbench, onExpired, openC
     {!selected ? <>
       <Alert>{t('Select a grievance to open its recorded decision ledger.')}</Alert>
       {overview?.data ? <div className="officer-page command-tools"><AuditTimeline events={overview.data.map(event => ({...event, reason: ''}))}
-        loading={false} error={null} unauthorized={false} canRefresh onRetry={retry} filter={filter} onFilterChange={setFilter}/></div>
+        onRetry={retry} filter={filter} onFilterChange={setFilter}/></div>
         : <IntelligenceState result={overview} retry={retry}/>}
     </> : result?.data ? <>
       <div className="operation-links"><Button onClick={openCertificate}>{t('Policy Decision Certificate')}</Button><Button onClick={retry}>{t('Refresh results')}</Button></div>

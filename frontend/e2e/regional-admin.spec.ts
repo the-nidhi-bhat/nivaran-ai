@@ -25,6 +25,11 @@ async function navigate(page: Page, name: string) {
   if (await mobile.isVisible() && (await mobile.getAttribute('aria-expanded')) !== 'true') await mobile.click();
   await nav.getByRole('button', {name, exact: true}).click();
   await expect(page.getByRole('heading', {name, level: 1, exact: true})).toBeVisible();
+  await expect(page.locator('.v4-skeleton:visible')).toHaveCount(0);
+  await expect(page.getByText('Loading results.',{exact:true})).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+  await page.screenshot({path:test.info().outputPath('section-'+name.replace(/[^a-z0-9]+/gi,'-')+'.png'),fullPage:true});
+
 }
 
 test('citizens and officers cannot open the regional workspace or its summary API', async ({page}) => {
@@ -38,7 +43,7 @@ test('citizens and officers cannot open the regional workspace or its summary AP
   }
 });
 
-test('regional administrator uses scoped governance, oversight and operations', async ({page}) => {
+test('regional administrator uses scoped governance, oversight and operations', async ({page,request}) => {
   test.setTimeout(150000);
   const data = fixture!;
   const staffName = 'admin-qa-' + randomBytes(5).toString('hex');
@@ -59,6 +64,15 @@ test('regional administrator uses scoped governance, oversight and operations', 
 
   await navigate(page, 'Grievance Management');
   const register = page.getByRole('region', {name: 'Regional grievance register'}).filter({has: page.getByRole('searchbox')});
+  await expect(register.getByRole('row').first()).toBeVisible();
+  const forward=register.getByRole('button',{name:'Next',exact:true});
+  if(await forward.isVisible()){
+    await forward.click();
+    await expect(register.getByText(/^Page 2 \//)).toBeVisible();
+    await register.getByRole('button',{name:'Previous',exact:true}).click();
+    await expect(register.getByText(/^Page 1 \//)).toBeVisible();
+    console.log('UI-177 UI-178 page changes passed');
+  }
   await register.getByRole('searchbox').fill(data.outsideCase);
   await expect(register.getByRole('status')).toContainText('0 Matching grievances');
   await register.getByRole('searchbox').fill(data.protectedCase);
@@ -79,8 +93,13 @@ test('regional administrator uses scoped governance, oversight and operations', 
   expect((await assigned).status()).toBe(200);
   await expect(page.getByRole('region', {name: 'Assign or transfer work order'}).getByText('Change recorded.')).toBeVisible();
 
+  await page.getByRole('button',{name:'Policy Decision Certificate',exact:true}).first().click();
+  await page.getByRole('button',{name:'Back to case overview'}).click();
+  await expect(assignment).toBeVisible();
   await navigate(page, 'User and Officer Management');
   await page.getByRole('region', {name: 'Directly managed staff'}).getByRole('link', {name: 'Staff Provisioning'}).click();
+  await page.getByRole('button',{name:'Create staff account',exact:true}).waitFor();
+  await page.screenshot({path:test.info().outputPath('staff-entry.png'),fullPage:true});
   await page.getByLabel('Username', {exact: true}).fill(staffName);
   await page.getByLabel('Email', {exact: true}).fill(staffName + '@example.test');
   await page.getByLabel('New password', {exact: true}).fill(staffPassword);
@@ -103,10 +122,10 @@ test('regional administrator uses scoped governance, oversight and operations', 
   await staffRow.getByLabel('Reason').fill('Restore the synthetic account after governance verification.');
   await staffRow.getByRole('button', {name: 'Save staff changes'}).click();
   await expect(staffRow.locator('.v4-badge')).toHaveText('Active');
-  const enrollment = await page.request.post(api + '/api/auth/login', {data: {identifier: staffName, password: staffPassword}});
+  const enrollment = await request.post(api + '/api/auth/login', {data: {identifier: staffName, password: staffPassword}});
   expect(enrollment.status()).toBe(200);
   const enrollmentSession = (await enrollment.json()).access_token;
-  const issued = await page.request.post(api + '/api/auth/recovery-code', {
+  const issued = await request.post(api + '/api/auth/recovery-code', {
     data: {password: staffPassword}, headers: {Authorization: 'Bearer ' + enrollmentSession},
   });
   expect(issued.status()).toBe(200);
@@ -114,7 +133,18 @@ test('regional administrator uses scoped governance, oversight and operations', 
   await staffRow.getByRole('button', {name: 'Authorize staff recovery'}).click();
   expect((await approval).status()).toBe(200);
 
+  let failedRegionReads=0;
+  await page.route('**/geography/regions?limit=1',r=>{failedRegionReads++;return r.abort()});
   await navigate(page, 'Geographic Jurisdictions');
+  const retryArea=page.getByRole('region',{name:'Assigned regional coverage'}).getByRole('button',{name:'Retry',exact:true}).first();
+  // Let the two automatic retries finish before exercising the manual retry.
+  await expect.poll(()=>failedRegionReads,{timeout:15000}).toBeGreaterThanOrEqual(3);
+  await expect(retryArea).toBeVisible();
+  await page.unroute('**/geography/regions?limit=1');
+  const recovered=page.waitForResponse(r=>r.url().endsWith('/geography/regions?limit=1')&&r.ok());
+  await retryArea.click();
+  await recovered;
+  await expect(page.getByText('Geographic reference data is unavailable.')).toHaveCount(0);
   await expect(page.getByRole('region', {name: 'Assigned regional coverage'})).toContainText('D001');
   await navigate(page, 'Departments');
   const area = page.getByRole('region', {name: 'Configure a department service area'});
@@ -164,11 +194,28 @@ test('regional administrator uses scoped governance, oversight and operations', 
   await expect(incidentTable.getByText(new RegExp(data.closedCase))).toBeVisible();
   await page.getByRole('button', {name: new RegExp('Split member.*' + data.closedCase)}).click();
   await expect(incidentTable.getByText(new RegExp(data.closedCase))).toHaveCount(0);
+  await coordination.getByRole('combobox',{name:'Incident status',exact:true}).selectOption('DISMISSED');
   await coordination.getByLabel('Reason').fill('Dismiss this synthetic incident coordination record.');
   const dismissed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/incident-groups/' + incident + '/status' && response.request().method() === 'POST', {timeout: 12000});
   await coordination.getByRole('button', {name: 'Update incident status'}).click();
   expect((await dismissed).status()).toBe(200);
-  await expect(incidentTable.getByRole('row').filter({hasText: incident})).toContainText('DISMISSED');
+  const dismissedRow=incidentTable.getByRole('row').filter({hasText: incident});
+  await expect(dismissedRow).toContainText('DISMISSED');
+  await dismissedRow.getByRole('button',{name:'Open incident'}).click();
+  await expect(evidence.getByRole('textbox',{name:'Incident ID',exact:true})).toHaveValue(incident);
+  await evidence.getByRole('textbox',{name:'Incident ID',exact:true}).fill('INC-UNAVAILABLE');
+  await evidence.getByRole('button',{name:'Open incident',exact:true}).click();
+  await expect(page.getByRole('heading',{name:incident,exact:true})).toHaveCount(0);
+  await dismissedRow.getByRole('button',{name:'Open incident'}).click();
+  await expect(page.getByRole('heading',{name:incident,exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Show incident candidates'}).click();
+  await expect(page.getByRole('button',{name:'Show incident candidates'})).toHaveCount(0);
+  await evidence.getByRole('textbox',{name:'Incident ID',exact:true}).fill(incident);
+  await evidence.getByRole('button',{name:'Open incident',exact:true}).click();
+  const member=page.getByRole('button',{name:data.evidenceCase,exact:true}).first();
+  await expect(member).toBeVisible();
+  await member.click();
+  await expect(page.getByRole('heading',{name:'Grievance details',exact:true})).toBeVisible({timeout:30000});
 
   await navigate(page, 'Escalations');
   await page.getByRole('combobox', {name: 'Simulated clock', exact: true}).selectOption('5');
@@ -179,6 +226,8 @@ test('regional administrator uses scoped governance, oversight and operations', 
   await page.getByRole('button', {name: 'Persist SLA escalations'}).click();
   expect((await scan).status()).toBe(200);
   await expect(page.getByRole('table', {name: 'Recorded SLA escalations'}).getByText(data.evidenceCase, {exact: true})).toBeVisible();
+  await page.getByRole('table',{name:'Recorded SLA escalations'}).getByRole('button',{name:data.evidenceCase,exact:true}).first().click();
+  await expect(page.getByRole('heading',{name:'Grievance details',exact:true})).toBeVisible({timeout:30000});
   await page.getByRole('button', {name: /^Notifications/}).click();
   const acknowledgement = page.waitForResponse(response => response.url().endsWith('/acknowledge'), {timeout: 12000});
   await page.getByRole('button', {name: /^Acknowledge/}).first().click();

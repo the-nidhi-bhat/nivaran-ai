@@ -36,3 +36,29 @@ def test_rejects_invalid_recording_pairs(
 
     with pytest.raises(ValueError):
         load_local_recordings(tmp_path)
+
+
+def test_script_normalization_and_weighted_metrics():
+    from scripts.benchmark_human_speech import scores, summarize_rows
+    assert scores("क़लम।", "क़लम")["cer"] == 0
+    assert scores("पाणी नाही.", "पाणी")["wer"] == 0.5
+    assert scores("एक", "एक दोन तीन")["wer"] == 2
+    assert scores("पाणी", "पानी")["cer"] > 0
+    with pytest.raises(ValueError):
+        scores("।", "")
+    rows = [dict(group="mr", audio_seconds=1, latency_seconds=1, **scores(ref, hyp))
+            for ref, hyp in [("एक", ""), ("एक दोन तीन", "एक दोन तीन")]]
+    assert summarize_rows(rows)["mr"]["wer"] == 0.25
+
+
+@pytest.mark.parametrize("language,word_edits,characters", [("hi", 11, 20), ("mr", 14, 36)])
+def test_synthetic_scoring_fixtures(language, word_edits, characters):
+    import json
+    from scripts.benchmark_human_speech import scores
+    path = Path(__file__).resolve().parents[2] / "docs" / "speech-samples" / f"{language}-01.json"
+    sample = json.loads(path.read_text(encoding="utf-8"))
+    raw = scores(sample["reference"], sample["wav"])
+    assert raw["word_edits"] == word_edits
+    assert raw["character_edits"] == characters
+    browser = scores(sample["reference"], sample["chromium"])
+    assert browser["word_edits"] == {"hi": 11, "mr": 16}[language]

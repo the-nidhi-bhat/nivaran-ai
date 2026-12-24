@@ -41,8 +41,11 @@ def require(response, expected):
     assert response.status_code == expected, (response.request.url.path, response.status_code)
     return response
 
+# Optional disposable UI fixture only. Production policy and ordinary suite data are unchanged.
+expanded = '--expanded-controls' in sys.argv
 with TestClient(app) as client:
     admin = require(client.post('/api/auth/bootstrap-admin', json={
+        **({'delegated_roles': ['officer', 'auditor', 'regional_admin']} if expanded else {}),
         'username': 'admin-v4-qa', 'email': 'admin-v4-qa@example.test', 'password': password,
         'authorized_district_code': 'D001',
     }, headers={'X-Auth-Bootstrap-Token': os.environ['NIVARAN_AUTH_BOOTSTRAP_TOKEN']}), 201)
@@ -53,6 +56,8 @@ with TestClient(app) as client:
     for i, locality in enumerate(['Workshop Road','Market Extension','Station Approach','River Road','East Service Lane','Canal Road',
                                   'Industrial Layout','Depot Approach','Temple Road','School Lane','College Road','Municipal Market','West Junction']):
         location = {'district_code': 'D001', 'subdistrict_code': 'S001', 'locality_code': 'L001'}
+        if expanded:
+            location = {'district_code': 'D001'}
         if i == 11:
             location = {'district_code': 'D002', 'subdistrict_code': 'S002', 'locality_code': 'L002'}
         draft = require(client.post('/api/grievances', headers=auth(citizen_login), json={
@@ -96,7 +101,29 @@ with TestClient(app) as client:
     require(client.post(f'/api/grievances/{protected_id}/confirm', headers=auth(citizen_login),
                        json={'citizen_token': protected['citizen_token']}), 200)
     require(client.get(f'/api/officer/grievances/{protected_id}/workbench', headers=auth(officer)), 403)
-    print('Seeded 12 authorized cases and one out-of-scope case.', flush=True)
+    if expanded:
+        for role in ('regional_admin', 'auditor'):
+            username = 'fixture-' + role.replace('_', '-')
+            require(client.post('/api/auth/staff', headers=auth(admin), json={
+                **({'authorized_subdistrict_code': 'S001'} if role == 'regional_admin' else {}),
+                'username': username, 'email': username+'@example.test', 'role': role,
+                'password': password, 'authorized_district_code': 'D001',
+            }), 201)
+        for i in range(23):
+            location = 'Sample Square' if i < 2 else f'Sample Street {i}'
+            report = require(client.post('/api/grievances', headers=auth(citizen_login), json={
+                'description': ('A burst drinking water pipe is flooding the bus stop outside the public library.'
+                                if i < 2 else f'Synthetic water supply interruption in street number {i}.'),
+                'category_id': 'C003', 'broad_location': location, 'district_code': 'D001',
+                **({'subdistrict_code': 'S001', 'locality_code': 'L001'} if i < 2 else {}),
+            }), 201).json()
+            key = report['grievance_id']
+            require(client.post(f'/api/grievances/{key}/confirm', headers=auth(citizen_login),
+                                json={'citizen_token': report['citizen_token']}), 200)
+            with connect(app.state.db_path) as con:
+                con.execute("UPDATE grievances SET due_at='2020-01-01T00:00:00+00:00' WHERE grievance_id=?", (key,))
+    else:
+        print('Seeded 12 authorized cases and one out-of-scope case.', flush=True)
     (out / 'browser-input.json').write_text(json.dumps({'officer': staff['username'], 'citizen': citizen['username'], 'password': password,
                                                         'evidenceCase': ids[-1], 'outsideCase': ids[11], 'disputedCase': ids[10],
                                                         'closedCase': ids[9], 'protectedCase': protected_id,

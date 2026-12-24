@@ -368,6 +368,19 @@ class IntakeBodyLimit:
         await self.app(scope, replay, send)
 
 
+def _protected_member(row):
+    return bool(row["identity_hiding"] or row["sensitive"] or row["protected_disclosure_review"])
+
+
+def _incident_member_view(row):
+    # A review delegation never unseals free text on a shared incident.
+    result = dict(row)
+    if _protected_member(row):
+        marker = "[IDENTITY-PROTECTED]" if row["identity_hiding"] else "[PROTECTED]"
+        result.update(description_redacted=marker, broad_location=marker)
+    return result
+
+
 def create_app(db_path=None,data_dir=None):
     default_db = Path(__file__).resolve().parents[2] / 'nivarandemo.sqlite3'
     raw = db_path or os.environ.get('NIVARAN_DB_PATH')
@@ -1294,10 +1307,17 @@ def create_app(db_path=None,data_dir=None):
                 raise HTTPException(422, f'Audio too long (max {int(max_seconds)} seconds)')
 
             from .voice.transcribe import VoiceTranscriber
-            transcriber = VoiceTranscriber(model_size=os.environ.get('NIVARAN_WHISPER_MODEL', 'small'))
+            # Reuse weights only. Recordings, hints and results are request-local.
+            model_size = os.environ.get('NIVARAN_WHISPER_MODEL', 'small')
+            indic_dir = os.environ.get('NIVARAN_INDIC_MODEL_DIR', '').strip()
+            transcriber = getattr(app.state, 'voice_engine', None)
+            if transcriber is None or (transcriber.model_size, transcriber.indic_dir) != (model_size, indic_dir):
+                transcriber = VoiceTranscriber(model_size=model_size, indic_dir=indic_dir)
             asr_language = None if lang == 'auto' else lang
             inference_started = time.perf_counter()
             result = transcriber.transcribe(tmp_path, language=asr_language)
+            if result.real_call:
+                app.state.voice_engine = transcriber
             detected_language = (
                 result.detected_language
                 if result.detected_language in {'en', 'hi', 'mr'} else None
@@ -2777,7 +2797,7 @@ def create_app(db_path=None,data_dir=None):
                     'description_redacted': (
                         (
                             '[IDENTITY-PROTECTED]' if row['identity_hiding']
-                            else '[PROTECTED]' if row['protected_disclosure_review']
+                            else '[PROTECTED]' if row['sensitive'] or row['protected_disclosure_review']
                             else row['description_redacted']
                         )
                         if row['grievance_id'] in review_ids else
@@ -3006,7 +3026,7 @@ def create_app(db_path=None,data_dir=None):
             'category_id': row['category_id'],
             'description_redacted': (
                 '[IDENTITY-PROTECTED]' if row['identity_hiding']
-                else '[PROTECTED]' if row['protected_disclosure_review']
+                else '[PROTECTED]' if row['sensitive'] or row['protected_disclosure_review']
                 else row['description_redacted']
             ),
             'district_code': row['district_code'],
@@ -3529,42 +3549,16 @@ def create_app(db_path=None,data_dir=None):
                    WHERE m.incident_id = ?''',
                 (incident_id,),
             ).fetchall()
-            review_ids = {
-                row['grievance_id']
-                for row in visible_case_rows(con, actor, 'review.read')
-            }
         return {
             'incident_id': group['incident_id'],
             'status': group['status'],
-            'rationale': group['rationale'],
+            'rationale': (
+                '[PROTECTED_INCIDENT_RATIONALE_WITHHELD]'
+                if any(_protected_member(member) for member in members)
+                else group['rationale']
+            ),
             'created_at': group['created_at'],
-            'members': [
-                {
-                    **dict(member),
-                    'description_redacted': (
-                        '[IDENTITY-PROTECTED]' if member['identity_hiding']
-                        else '[PROTECTED]'
-                    ) if (
-                        (
-                            member['sensitive'] or member['identity_hiding']
-                            or member['protected_disclosure_review']
-                        )
-                        and member['grievance_id'] not in review_ids
-                    ) else member['description_redacted'],
-                    'broad_location': (
-                        member['broad_location']
-                        if not (
-                            member['sensitive'] or member['identity_hiding']
-                            or member['protected_disclosure_review']
-                        )
-                        or member['grievance_id'] in review_ids
-                        else '[IDENTITY-PROTECTED]'
-                        if member['identity_hiding']
-                        else '[PROTECTED]'
-                    ),
-                }
-                for member in members
-            ],
+            'members': [_incident_member_view(member) for member in members],
         }
 
     @app.post('/api/incident-members', status_code=201)
@@ -3839,41 +3833,11 @@ def create_app(db_path=None,data_dir=None):
                    WHERE m.incident_id = ?''',
                 (incident_id,),
             ).fetchall()
-            review_ids = {
-                row['grievance_id']
-                for row in visible_case_rows(con, actor, 'review.read')
-            }
         if not members:
             raise HTTPException(404,'No members found for incident group')
         return {
             'incident_id': incident_id,
-            'members': [
-                {
-                    **dict(member),
-                    'description_redacted': (
-                        '[IDENTITY-PROTECTED]' if member['identity_hiding']
-                        else '[PROTECTED]'
-                    ) if (
-                        (
-                            member['sensitive'] or member['identity_hiding']
-                            or member['protected_disclosure_review']
-                        )
-                        and member['grievance_id'] not in review_ids
-                    ) else member['description_redacted'],
-                    'broad_location': (
-                        member['broad_location']
-                        if not (
-                            member['sensitive'] or member['identity_hiding']
-                            or member['protected_disclosure_review']
-                        )
-                        or member['grievance_id'] in review_ids
-                        else '[IDENTITY-PROTECTED]'
-                        if member['identity_hiding']
-                        else '[PROTECTED]'
-                    ),
-                }
-                for member in members
-            ],
+            'members': [_incident_member_view(member) for member in members],
         }
 
     return app

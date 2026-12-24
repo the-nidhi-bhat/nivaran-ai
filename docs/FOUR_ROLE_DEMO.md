@@ -1,5 +1,15 @@
 # Four-role local demonstration
 
+## Explore Demo on this Windows review machine
+
+Open [Explore Demo](http://127.0.0.1:3320/portals) in Brave. Select **Launch Demo** under Citizen, Officer, Regional Administrator or Auditor. Sign out when finished. Regular sign-in and citizen registration remain available alongside this flow. Use synthetic details only. National place names do not confer operational assignments.
+
+The operator starts the opt-in environment with `pwsh -File scripts/Start-LocalReview.ps1 -LocalDemo -National`. Omit both switches for the ordinary local review. The national option requires the approved local snapshot. The evaluator needs no terminal or passwords.
+
+The launch route requires development mode, a launch secret, exact loopback origin and host, same-origin fetch metadata and a custom POST header. The API checks the configured database, synthetic department fingerprint and active demo identities before reading the current Windows user's DPAPI vault. It uses normal login and role checks. The tab identifier selects an HttpOnly SameSite cookie with an opaque random handle. The backend holds the bearer credential until expiry or logout. Restarting the review API clears that mapping. Normal login throttling still applies. A missing vault, invalid source or unsupported environment cannot grant access. This feature assumes a trusted local Windows machine. Do not forward the ports.
+
+## Separate manual setup for a fresh database
+
 Use the [Windows setup](../README.md#run-locally-on-windows) with PowerShell 7,
 a fresh local database and the bundled synthetic geography. Leave NATIONAL_DB_PATH
 unset. Keep the generated bootstrap token in the starting shell while provisioning.
@@ -85,3 +95,33 @@ provisioner.
 | Officer | [1280 px](demo-evidence/portals/officer.png) | [390 px](demo-evidence/portals/officer-mobile.png) |
 | Regional administrator | [1280 px](demo-evidence/portals/regional-admin.png) | [390 px](demo-evidence/portals/regional-admin-mobile.png) |
 | Auditor | [1280 px](demo-evidence/portals/auditor.png) | [390 px](demo-evidence/portals/auditor-mobile.png) |
+
+## Local candidate restart on the provisioned Windows machine
+
+Use the following only for the 15 December demo database. For a fresh clone follow README setup and provisioning instead. Stop any previous demo on these ports first. In PowerShell from the repository root run
+
+```powershell
+if (!(Test-Path data/rc-dec15.sqlite3)) { throw "Use README provisioning for a new installation." }
+$env:NIVARAN_LLM_PROVIDER = "none"
+$env:NIVARAN_USE_E5 = "0"
+$env:HF_HUB_OFFLINE = "1"
+$env:TRANSFORMERS_OFFLINE = "1"
+$env:NATIONAL_DB_PATH = $null
+$env:NIVARAN_AUTH_BOOTSTRAP_TOKEN = $null
+$env:NIVARAN_PRIVATE_EVIDENCE_DIR = "$PWD/.acceptance-private/rc-evidence"
+./scripts/start_dev.ps1 -FrontendPort 3302 -BackendPort 8302 -DbPath "$PWD/data/rc-dec15.sqlite3"
+```
+
+Open [the local portal](http://127.0.0.1:3302) after startup. The production build uses the same ports. For a private local password lookup use `./scripts/Get-DemoCredentials.ps1 -ShowPasswords` under the provisioning Windows account. Keep that terminal off screen during the demo. Sign in using separate profiles and follow the receipt workflow above. Use synthetic content only. See the [acceptance matrix](TEST_REPORT.md#portal-acceptance-matrix-15-december-2026).
+
+## National references on port 3320
+
+The approved sibling resource is `../nivaran-ai-v4-preparation/data/handoff/nivaran_geographic_handoff_v2.db`. Its SHA-256 is `c09502915ec2c572b2f6e56b374778cc9fc78090d23a6bbda12fc5c7afdf197e`. The project source register describes an LGD mirror snapshot. Keep it outside Git. The 28 states, 8 Union Territories and 790 districts are reference coverage only. No operational assignments were added. District-level municipalities can be selected without a subdistrict where the records have no subdistrict parent.
+
+### Owner review on the provisioned Windows laptop
+
+Select **Explore the four-role demo**, then **Launch Demo**. If the development-only button is unavailable, check the launch flags, Windows account and database identity. Do not share credentials. Regular password sign-in is independent of demo launch. A 429 response means the login limit was reached. Allow the window to expire before trying again.
+
+Choose **Sign Up** and **Fill sample details** for a new synthetic citizen. Use a fresh test password. Submitting creates an account in the local database. Start at **Report a grievance** to return to filing after registration. For staff, use an authorized administrator and the staff provisioning screen. Staff roles cannot register through the citizen form.
+
+The Learning Centre lists external public websites. They open separately and receive no case payload from NIVARAN. The photo source register is in frontend/public/civic/credits.txt.
